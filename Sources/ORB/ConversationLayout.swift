@@ -35,4 +35,12 @@ enum ConversationLayout {
         guard inspectorPresented, screenWidth > 0 else { return true }
         return screenWidth >= sessionSidebarWithInspectorMinWidth
     }
+
+    /// Whether a new width measurement replaces the stored one. While the
+    /// inspector is open the stored width is latched (after a first
+    /// measurement), because the sidebar decision changes the measured width
+    /// and re-deciding from it would loop.
+    static func acceptsWidthMeasurement(current: CGFloat, inspectorPresented: Bool) -> Bool {
+        !inspectorPresented || current <= 0
+    }
 }

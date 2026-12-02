@@ -112,7 +112,16 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             }
             mainArea
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
+        // Latched while the inspector is open: hiding or showing the session
+        // sidebar changes this width, so re-deciding from it would feed back
+        // into layout (AppKit aborts the window after too many constraint
+        // passes). Measured with the inspector closed, or once if it opens
+        // before any measurement.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if ConversationLayout.acceptsWidthMeasurement(current: screenWidth, inspectorPresented: showSettings) {
+                screenWidth = width
+            }
+        }
         .background(playgroundBackground)
         .focusedSceneValue(\.conversationActions, conversationActions)
         .onAppear {

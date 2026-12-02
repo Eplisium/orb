@@ -23,6 +23,13 @@ struct HConversationLayoutTests {
         #expect(ConversationLayout.showsSessionSidebar(screenWidth: 0, inspectorPresented: true))
     }
 
+    @Test("Width is latched while the inspector is open, so the sidebar decision cannot feed back into layout")
+    func widthLatchedWhileInspectorOpen() {
+        #expect(ConversationLayout.acceptsWidthMeasurement(current: 752, inspectorPresented: false))
+        #expect(ConversationLayout.acceptsWidthMeasurement(current: 0, inspectorPresented: true))
+        #expect(!ConversationLayout.acceptsWidthMeasurement(current: 752, inspectorPresented: true))
+    }
+
     @Test("At the 960-pt minimum window the session sidebar steps aside for the inspector")
     func narrowWindowHidesSidebar() {
         // 960 − 208 (app sidebar ideal) and 960 − 250 (sidebar max), and 960 with it hidden.
