@@ -33,7 +33,9 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     @State private var selectedSessionIDs = Set<UUID>()
     @State private var selectedModelId = ""
     @AppStorage private var defaultModelId: String
-    @State private var showSettings = false
+    @State private var showSettings: Bool
+    /// Width of the whole screen (the detail column); see ConversationLayout.
+    @State private var screenWidth: CGFloat = 0
     @State private var showModelPicker = false
     @State private var modelSearchText = ""
     @State private var isPreparingAttachments = false
@@ -54,11 +56,13 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     static var transcriptPadding: CGFloat { 28 }
 
     init(mode: Mode, viewModel: BrowserViewModel, chatService: ChatService,
-         hasAPIKey: @escaping () -> Bool = { KeychainManager.hasAPIKey }) {
+         hasAPIKey: @escaping () -> Bool = { KeychainManager.hasAPIKey },
+         settingsInitiallyShown: Bool = false) {
         self.mode = mode
         self.viewModel = viewModel
         self.chatService = chatService
         self.hasAPIKeyProvider = hasAPIKey
+        _showSettings = State(initialValue: settingsInitiallyShown)
         let spec = mode.spec
         _messageText = StudioState(wrappedValue: "", "\(spec.storagePrefix).messageText")
         _undoSnapshot = StudioState(wrappedValue: nil, "\(spec.storagePrefix).undoSnapshot")
@@ -98,12 +102,17 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            conversationSidebar
-            Rectangle()
-                .fill(.orbSurface(0.07))
-                .frame(width: 1)
+            // Steps aside while the inspector is open in a narrow window, so
+            // the three parts never outgrow the window (ConversationLayout).
+            if ConversationLayout.showsSessionSidebar(screenWidth: screenWidth, inspectorPresented: showSettings) {
+                conversationSidebar
+                Rectangle()
+                    .fill(.orbSurface(0.07))
+                    .frame(width: ConversationLayout.dividerWidth)
+            }
             mainArea
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
         .background(playgroundBackground)
         .focusedSceneValue(\.conversationActions, conversationActions)
         .onAppear {
@@ -167,7 +176,13 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             messageArea
             composer
         }
-        .inspector(isPresented: $showSettings) { settingsInspector.inspectorColumnWidth(min: 280, ideal: 320, max: 420) }
+        .inspector(isPresented: $showSettings) {
+            settingsInspector.inspectorColumnWidth(
+                min: ConversationLayout.inspectorMinWidth,
+                ideal: ConversationLayout.inspectorIdealWidth,
+                max: ConversationLayout.inspectorMaxWidth
+            )
+        }
         .modifier(mode.decoration(context))
         .overlay(alignment: .bottom) { undoToast }
     }
@@ -245,7 +260,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 tokensPerSecond: chatService.runState.context?.conversationID == chatService.activeConversation?.id ? chatService.tokensPerSecond : 0
             )
         }
-        .frame(width: 224)
+        .frame(width: ConversationLayout.sessionSidebarWidth)
         .background(.ultraThinMaterial.opacity(0.72))
     }
 
@@ -366,6 +381,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                     .foregroundStyle(accent)
                 Text(shortModelName(currentModelId))
                     .lineLimit(1)
+                    .truncationMode(.tail)
                 Image(systemName: "chevron.down")
                     .orbFont(size: 11, weight: .bold)
                     .foregroundStyle(.tertiary)
@@ -377,7 +393,10 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             .clipShape(RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
-        .fixedSize()
+        // Full name whenever it fits (sized before the title); the name only
+        // truncates where a rigid button used to push the window off-screen.
+        .fixedSize(horizontal: false, vertical: true)
+        .layoutPriority(2)
         .optionalHelp(spec.modelPickerHelp)
         .disabled(chatService.isStreaming)
         .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
