@@ -292,7 +292,8 @@ struct KeyStatusTests {
         _ = store.saveSecret("sk", forReference: CredentialRole.inference.keychainAccount)
         let live = OnboardingController(
             credentials: store, outcomeStore: InMemoryOnboardingStore(),
-            makeSignIn: { FakeSignIn(.hang) }, reviewMode: false, openURL: { _ in }
+            makeSignIn: { FakeSignIn(.hang) }, reviewMode: false, openURL: { _ in },
+            activateApp: {}
         )
         #expect(live.flow.hasInferenceKey)
         let review = OnboardingController(
@@ -319,7 +320,8 @@ struct OnboardingControllerTests {
             outcomeStore: outcome,
             makeSignIn: { signIn },
             reviewMode: false,
-            openURL: { opened.urls.append($0) }
+            openURL: { opened.urls.append($0) },
+            activateApp: {}
         )
     }
 
@@ -508,7 +510,8 @@ struct OnboardingKeyValidationTests {
     private func make(_ store: CredentialSecretStore) -> OnboardingController {
         OnboardingController(
             credentials: store, outcomeStore: InMemoryOnboardingStore(),
-            makeSignIn: { FakeSignIn(.hang) }, reviewMode: false, openURL: { _ in }
+            makeSignIn: { FakeSignIn(.hang) }, reviewMode: false, openURL: { _ in },
+            activateApp: {}
         )
     }
 

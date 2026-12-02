@@ -174,13 +174,14 @@ struct W1IntegWiringTests {
 
     @Test("Chat and Agent sidebars delete with Undo and use mode-aware banners")
     func undoableSidebars() {
-        for (file, mode) in [("ChatView.swift", "chat"), ("AgentView.swift", "agent")] {
-            let source = W1IntegSource.read(file)
-            #expect(source.contains(".environment(\\.conversationDeleteIsUndoable, true)"), "\(file)")
-            #expect(source.contains("PlaygroundErrorBanner(message: error, mode: .\(mode))"), "\(file)")
-            #expect(source.contains("deleteMessageUndoable(message.id, from: conversation.id, includingReply: true)"), "\(file)")
-            #expect(!source.contains("chatService.deleteConversation($0)"), "\(file)")
-        }
+        // Chat and Agent share ConversationScreen; each mode supplies its PlaygroundMode.
+        let source = W1IntegSource.read("ConversationScreen.swift")
+        #expect(source.contains(".environment(\\.conversationDeleteIsUndoable, true)"))
+        #expect(source.contains("PlaygroundErrorBanner(message: error, mode: spec.playgroundMode)"))
+        #expect(source.contains("deleteMessageUndoable(message.id, from: conversation.id, includingReply: true)"))
+        #expect(!source.contains("chatService.deleteConversation($0)"))
+        #expect(W1IntegSource.read("ChatView.swift").contains("playgroundMode: .chat"))
+        #expect(W1IntegSource.read("AgentView.swift").contains("playgroundMode: .agent"))
     }
 
     @MainActor

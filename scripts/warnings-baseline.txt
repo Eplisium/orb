@@ -1,2 +1,2 @@
-total=100
-sources=22
+total=98
+sources=20

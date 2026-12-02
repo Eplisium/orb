@@ -33,3 +33,4 @@ codesign/
 
 # Backup copies of built bundles (e.g. ORB.app.bak-main/)
 *.app.bak*
+*.dSYM/

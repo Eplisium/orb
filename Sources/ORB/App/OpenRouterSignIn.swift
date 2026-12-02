@@ -109,8 +109,10 @@ final class OpenRouterSignInModel: ObservableObject {
 
     /// The browser had focus while the user approved; return them to ORB.
     static func bringORBToFront() {
-        NSApp.activate()
-        (NSApp.mainWindow ?? NSApp.windows.first { $0.canBecomeMain && $0.isVisible })?.makeKeyAndOrderFront(nil)
+        // `NSApp` is nil until NSApplication.shared is touched (e.g. in tests).
+        guard let app = NSApp else { return }
+        app.activate()
+        (app.mainWindow ?? app.windows.first { $0.canBecomeMain && $0.isVisible })?.makeKeyAndOrderFront(nil)
     }
 }
 
