@@ -100,7 +100,7 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Architecture
 
-ORB is a single SwiftPM executable target (`Sources/ORB`) plus one test target (`Tests/ORBTests`). Views and services are `@MainActor`, and MCP connections are actors. Streaming uses a `URLSessionDataDelegate` transport that passes each network chunk into an incremental SSE decoder, so tokens render as soon as they arrive. Persistence is SQLite in WAL mode under `~/Library/Application Support/ORB/`, with idempotent migrations and a fallback to a temporary in-memory database if the file can't be opened, is corrupt, or was written by a newer ORB. Generated assets are stored content-addressed (SHA-256) next to the database.
+ORB is a SwiftPM package with a UI-free core library (`Sources/ORBCore`), a design-system library (`Sources/ORBDesign`), the app executable that links both (`Sources/ORB`), and one test target (`Tests/ORBTests`). Views and services are `@MainActor`, and MCP connections are actors. Streaming uses a `URLSessionDataDelegate` transport that passes each network chunk into an incremental SSE decoder, so tokens render as soon as they arrive. Persistence is SQLite in WAL mode under `~/Library/Application Support/ORB/`, with idempotent migrations and a fallback to a temporary in-memory database if the file can't be opened, is corrupt, or was written by a newer ORB. Generated assets are stored content-addressed (SHA-256) next to the database.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map and data flow.
 

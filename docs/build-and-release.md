@@ -13,6 +13,8 @@ swift build -c release --product ORB             # optimized app
 
 Run the full suite serially (`--no-parallel`): some streaming tests measure wall-clock timing. SwiftPM uses Swift Build (the default since Swift 6.4) and writes products to `.build/out/Products/{Debug,Release}`; `.build/debug` and `.build/release` are symlinks to those folders.
 
+The package has three targets: the `ORBCore` and `ORBDesign` static libraries and the `ORB` executable that links them (see [ARCHITECTURE.md](ARCHITECTURE.md#modules)). `--product ORB` builds all three; `swift build --target ORBCore` builds just the UI-free core. Because the libraries link statically, the packaged app is still a single executable with no frameworks or dylibs to embed.
+
 Release builds are already linked with `-dead_strip`. SwiftPM adds `-Xlinker -dead_strip` to every release link (check with `swift build -c release -v`), so `Package.swift` doesn't set it.
 
 ## Package the app
@@ -70,7 +72,7 @@ To symbolicate a crash address: `atos -o ORB.app.dSYM/Contents/Resources/DWARF/O
 
 ```bash
 bash scripts/lint_format.sh --summary     # count findings per rule; changes nothing
-bash scripts/format.sh Sources/ORB/Foo.swift Tests/ORBTests/FooTests.swift   # format specific files
+bash scripts/format.sh Sources/ORBCore/Foo.swift Tests/ORBTests/FooTests.swift   # format specific files
 ```
 
 CI runs the lint as an **advisory** step: the count goes in the job summary and never fails the build. The tree hasn't been reformatted yet, so format only the files you touch, or put a whole-tree `scripts/format.sh` run in its own commit. After that commit, make the CI step blocking (`--strict`, no `continue-on-error`).

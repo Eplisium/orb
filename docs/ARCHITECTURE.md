@@ -1,13 +1,25 @@
 # ORB architecture
 
-A short map of how ORB is put together. It describes responsibilities, not every type. File names refer to `Sources/ORB/` unless noted.
+A short map of how ORB is put together. It describes responsibilities, not every type. File names are relative to their module directory (`Sources/ORB/`, `Sources/ORBCore/`, or `Sources/ORBDesign/`); paths under the two libraries are prefixed with the module name.
 
 ## Package layout
 
-| Target | Path | Kind |
-|---|---|---|
-| `ORB` | `Sources/ORB` | SwiftPM executable (SwiftUI app, macOS 15+) |
-| `ORBTests` | `Tests/ORBTests` | Swift Testing suite plus JSON/SSE/MCP fixtures |
+| Target | Path | Kind | Depends on |
+|---|---|---|---|
+| `ORBCore` | `Sources/ORBCore` | Static library: UI-free models, persistence, networking, agent tools, MCP, credentials | Apple frameworks only |
+| `ORBDesign` | `Sources/ORBDesign` | Static library: design tokens and shared SwiftUI components | Apple frameworks only |
+| `ORB` | `Sources/ORB` | SwiftPM executable (SwiftUI app, macOS 15+): app shell, feature views, `@MainActor` services | `ORBCore`, `ORBDesign` |
+| `ORBTests` | `Tests/ORBTests` | Swift Testing suite plus JSON/SSE/MCP fixtures | all three (`@testable`) |
+
+### Modules
+
+The package is split so an edit recompiles only its own module and its dependents, and so layering is enforced by the compiler rather than by convention:
+
+- **`ORBCore`** must not import SwiftUI or AppKit and must not depend on `ORBDesign` or `ORB`. It holds `Models`, `DatabaseManager` and the other stores, `OpenRouterClient`/`OpenRouterStream`, the API adapters, `MCPConnection`/`MCPRegistry`, `NativeAgentTools`, `ToolPolicy`, credentials/Keychain, durable job records, experiments, and `ORBLog`. It is the first candidate for Swift 6 language mode.
+- **`ORBDesign`** depends on no other ORB module. It holds color, typography, metric, surface, and motion tokens, `AppearancePrefs`, `FlowLayout`, and shared components.
+- **`ORB`** is the app: `@main`, the shell, every view, and the `@MainActor` services that drive them (`ChatService`, `NativeAgentRunner`, `TestRunner`, `JobController`, `ApprovalCoordinator`, …).
+
+Cross-module API uses `package` access, never `public` — nothing is exported outside this package. Only declarations used across a boundary are `package`; a struct constructed from another module declares an explicit `package init` that mirrors its memberwise initializer. When a core type needs UI behaviour, the UI part lives in the app as an extension in a `+UI.swift`-style file (for example `ConversationExporter+UI.swift`, `ORBControlTools+ChatService.swift`). Tests use `@testable import` for all three modules; source-audit tests locate files through `Tests/ORBTests/ORBSourceTree.swift`, which searches every module directory. All targets keep Swift 5 language mode with the same targeted strict-concurrency flags. The libraries link statically into the one `ORB` executable, so `build_app.sh` and the bundle layout are unchanged.
 
 There are no third-party dependencies. The app uses only Apple frameworks: SwiftUI, AppKit, Foundation, Combine, Observation, Charts, AVFoundation, ImageIO, Quartz (Quick Look), UniformTypeIdentifiers, UserNotifications, Security, CryptoKit, LocalAuthentication, and SQLite3. `build_app.sh` wraps the optimized release binary (or the debug one with `--debug`) in an `.app` bundle and writes its `Info.plist`, including the Apple Events usage string the Agent's AppleScript tools need. The icon is pre-rendered by `scripts/make_icon.swift` into `Resources/AppIcon.icns`.
 
@@ -17,7 +29,7 @@ There are no third-party dependencies. The app uses only Apple frameworks: Swift
 ┌──────────────── App shell ────────────────┐
 │ ORBApp, ContentView, App/ (router, shell,  │
 │ command palette, onboarding, lock, settings│
-│ scene), DesignSystem/                      │
+│ scene) · ORBDesign module                 │
 ├──────────────── Feature views ────────────┤
 │ Browser · Chat · Agent · Generate studio ·│
 │ Library · Test Suite · Settings           │
@@ -27,8 +39,8 @@ There are no third-party dependencies. The app uses only Apple frameworks: Swift
 ├──────────────── Core ─────────────────────┤
 │ OpenRouterClient/Stream · NativeAgent*    │
 │ MCPConnection/Registry (actors)           │
-│ Core/{API,Auth,Security,Jobs,Assets,      │
-│       Management} · Experiments/          │
+│ ORBCore: API · Auth · Security · Jobs ·   │
+│   Assets · Management · Experiments       │
 ├──────────────── Persistence ──────────────┤
 │ DatabaseManager (SQLite, WAL) ·           │
 │ ConversationStore · AssetStore ·          │
@@ -40,7 +52,7 @@ There are no third-party dependencies. The app uses only Apple frameworks: Swift
 
 - `ORBApp.swift` is the `@main` entry point. It creates the window and command menus.
 - `App/` holds the shell model, `AppRouter` (route identity and transitions), `CommandPalette`, `OnboardingView` (key entry or PKCE sign-in), `AppLock`/`LockScreenView` (Touch ID or password via `LAContext`), and `SettingsScene`.
-- `DesignSystem/` holds color, typography, metric, and motion tokens plus shared components (`ORBCard`, `ORBChip`, `ORBToast`, …).
+- The `ORBDesign` module holds color, typography, metric, and motion tokens plus shared components (`ORBCard`, `ORBChip`, `ORBToast`, …).
 
 ### OpenRouter networking
 
@@ -48,29 +60,29 @@ There are no third-party dependencies. The app uses only Apple frameworks: Swift
 - `OpenRouterClient` sends authenticated requests with retries (backoff, jitter, `Retry-After`), idle and finish-grace timeouts, and key redaction in errors.
 - `OpenRouterStream` is an incremental SSE decoder. It emits reasoning, content, tool-call, usage, and finish events. When one frame holds both reasoning and content, reasoning is emitted first.
 - The streaming transport is a `URLSessionDataDelegate` that yields each network chunk into an `AsyncThrowingStream`. It deliberately avoids `URLSession.AsyncBytes`.
-- `Core/API/` holds the Responses, Messages, and Batch adapters and the `ReasoningDetail` model. Its SSE framer drains complete lines/events before applying limits to subsequent bytes, independent of network chunk boundaries. `ReasoningDetail` retains unknown provider fields, unexpected known-field JSON shapes, and explicit nulls; only matching typed text/summary fields are displayable. Explicit typed replacements supersede retained fallback values. Batch per-item HTTP success requires an explicit 2xx embedded response status and no item error; permissive decoding retains raw payloads without claiming endpoint-body validity.
-- `Core/Management/` is a read-only (GET-only) management inventory client.
+- `ORBCore/API/` holds the Responses, Messages, and Batch adapters and the `ReasoningDetail` model. Its SSE framer drains complete lines/events before applying limits to subsequent bytes, independent of network chunk boundaries. `ReasoningDetail` retains unknown provider fields, unexpected known-field JSON shapes, and explicit nulls; only matching typed text/summary fields are displayable. Explicit typed replacements supersede retained fallback values. Batch per-item HTTP success requires an explicit 2xx embedded response status and no item error; permissive decoding retains raw payloads without claiming endpoint-body validity.
+- `ORBCore/Management/` is a read-only (GET-only) management inventory client.
 
 ### Chat and Agent
 
 - `ChatService` coordinates Chat and Agent sessions, run state, publish coalescing (`StreamPublishCoalescer`), reasoning timing, and persistence.
 - `NativeAgentRunner` runs the function-calling loop: it streams a turn, normalizes and validates tool calls (`ToolArgumentNormalizer`), checks the policy, asks for approval, executes, and feeds results back. When the turn budget runs out, it makes one final tool-free summary turn rather than discarding the run.
 - `NativeAgentTools` implements the native tools: files, cancellable process-group shell commands, AppleScript, screen capture, input events, memory, and planning.
-- `Core/Security/ToolPolicy` is the single deny-by-default capability policy. It controls both which tools are offered and which calls execute. `WorkspacePathGuard` confines ORB's own file tools, not shell commands. A missing `ApprovalCoordinator` denies gated calls unless the Agent caller explicitly selects OP Mode auto-approval. Test Suite uses a fresh approval coordinator for each model run and denies calls when its UI is unavailable.
+- `ORBCore/Security/ToolPolicy` is the single deny-by-default capability policy. It controls both which tools are offered and which calls execute. `WorkspacePathGuard` confines ORB's own file tools, not shell commands. A missing `ApprovalCoordinator` denies gated calls unless the Agent caller explicitly selects OP Mode auto-approval. Test Suite uses a fresh approval coordinator for each model run and denies calls when its UI is unavailable.
 - `MCPConnection` (actor) is a JSON-RPC client for a stdio subprocess. An ordered nonblocking writer keeps cancellation/deadlines independent of a stalled reader; interrupted partial frames close the transport rather than corrupting later messages. `MCPRegistry` reconciles complete launch configurations and rejects obsolete startup/RPC results. Bounded collision-resistant server/tool keys fit provider naming limits; actual RPC names are recovered from advertised descriptors. Legacy Keychain secret references are unchanged. Cancellation during optional resource/prompt discovery propagates to startup cleanup rather than publishing a partial connection; ordinary discovery errors remain optional. Startup also checks that its original process is still running/current after each await, rejecting transport loss before publishing descriptors. Registry lifecycle waiters unregister on cancellation without cancelling the owner; cancelled initial startup remains retryable and does not publish a server error.
 - `MessageTranscript` stores the presentation-only order of reasoning, text, and tool segments. It is kept separate from the wire `content` and `reasoning_details`.
 
 ### Generate studio and media
 
 - `MediaServices` has clients for images, video, audio, files, and embeddings/rerank. Image/Video services and Speech/transcription/embedding/rerank `ModalityModelChoices` own shared discovery tasks; departing view cancellation does not strand replacement callers. `MediaEndpointURL` validates every polling URL against `https://openrouter.ai/api/…` before attaching credentials.
-- `Core/Jobs/JobController` keeps a durable record of each video job before polling starts, so jobs can resume after relaunch without being submitted (and paid for) again. Controller queries use checked single-statement reads of core and media fields; failed preparation/iteration or invalid persisted identities block mutations and surface `lastPersistenceError`, rather than treating partial data as empty fields or a missing job. Core and media fields commit together in one checked upsert, including checked parameter bindings; this is not a durable retry queue for failed submissions.
-- `Core/Assets/AssetStore` provides content-addressed (SHA-256) atomic writes. `SavedCreations` indexes outputs for the Library. Streamed input files are consumed only after both metadata and Library index commits; failures retain the service-owned download for retry/export. Video polling validates the expected job ID before updating state and merges absent cost from the previous/durable job. New saved videos commit an optional remote job identity with the Library entry; download retries recover that entry and retry a failed separate SQLite link, including after reopening. Older manifests remain readable, but their missing identity cannot be reconstructed automatically.
+- `Jobs/JobController` (with its record types in `ORBCore/Jobs/JobRecord`) keeps a durable record of each video job before polling starts, so jobs can resume after relaunch without being submitted (and paid for) again. Controller queries use checked single-statement reads of core and media fields; failed preparation/iteration or invalid persisted identities block mutations and surface `lastPersistenceError`, rather than treating partial data as empty fields or a missing job. Core and media fields commit together in one checked upsert, including checked parameter bindings; this is not a durable retry queue for failed submissions.
+- `ORBCore/Assets/AssetStore` provides content-addressed (SHA-256) atomic writes. `SavedCreations` indexes outputs for the Library. Streamed input files are consumed only after both metadata and Library index commits; failures retain the service-owned download for retry/export. Video polling validates the expected job ID before updating state and merges absent cost from the previous/durable job. New saved videos commit an optional remote job identity with the Library entry; download retries recover that entry and retry a failed separate SQLite link, including after reopening. Older manifests remain readable, but their missing identity cannot be reconstructed automatically.
 - Library pending removals are store-owned so separate windows cannot purge each other's Undo bytes. Attachment/inventory SQLite-read failures (including partial iteration or undecodable rows) stop deletion. Single-item Library/Video/Speech and generated Image/Speech exports share managed-destination validation (including filesystem aliases and SQLite sidecars), stage beside the destination, and atomically rename only after a successful copy/write. Bulk export retains its separate no-overwrite behavior. Chat/Agent assistant image cards use `AssistantImageExport` to couple JPEG/PNG bytes to the save panel's suffix/content type and route writes through the same managed-destination exporter; only successful writes show Exported, while encoding/write failures appear inline.
 - `RemoteFileList` owns the remote Files page's pagination for the whole app session (the local Library is separate). One shared page task is joined by every caller, so a departing view cannot strand a replacement; list results, errors and cleanup are generation-guarded so a stale GET can never restore a deleted row or overwrite a newer list. Confirmed deletes and successful uploads invalidate any GET begun before the mutation and then reconcile from a fresh first page. Malformed pages are bounded: duplicate IDs never render twice and a repeated cursor (including `A → B → A`) stops pagination with a visible message.
 
 ### Credentials
 
-- `Core/Auth/CredentialStore` separates the inference and management roles into different Keychain accounts.
+- `ORBCore/Auth/CredentialStore` separates the inference and management roles into different Keychain accounts.
 - `KeychainOpenAccess` holds the current Keychain service. Legacy migration runs only after a confirmed missing current item; denied, unavailable, or malformed reads cannot replace current credentials or tombstones. Migration mirrors with add-only semantics. Opaque per-reference revisions invalidate account data and late responses across service instances without exposing credentials.
 - `PKCECoordinator` handles browser sign-in with S256 PKCE over a loopback callback. It fails closed on replay or on an origin, path, or state mismatch.
 
@@ -94,7 +106,7 @@ Conversation loads use checked SQLite reads: preparation and mid-iteration failu
 
 ### Experiments
 
-`TestScenarios`, `TestRunner`, and `Experiments/ExperimentEvaluation` keep two things apart. *Completion status* says whether the run finished. The *verdict* says whether deterministic artifact checks passed. A text answer alone is never marked as passed, and spend ceilings check reported model-plus-helper dollars between model runs. They are not hard provider budgets. Model usage and task-local helper accounting remain separate ledger charges; any unknown component stops a budgeted batch while known subtotals are preserved.
+`TestScenarios`, `TestRunner`, and `ORBCore/Experiments/ExperimentEvaluation` keep two things apart. *Completion status* says whether the run finished. The *verdict* says whether deterministic artifact checks passed. A text answer alone is never marked as passed, and spend ceilings check reported model-plus-helper dollars between model runs. They are not hard provider budgets. Model usage and task-local helper accounting remain separate ledger charges; any unknown component stops a budgeted batch while known subtotals are preserved.
 
 ## Testing approach
 
