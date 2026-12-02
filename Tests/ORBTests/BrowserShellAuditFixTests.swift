@@ -258,7 +258,7 @@ struct BrowserViewModelAuditTests {
     @Test("forwarding service changes does not keep the view model alive")
     func forwardingDoesNotRetain() {
         var vm: BrowserViewModel? = auditVM(GatedLoader())
-        weak var released = vm
+        weak let released = vm
         vm = nil
         #expect(released == nil)
     }

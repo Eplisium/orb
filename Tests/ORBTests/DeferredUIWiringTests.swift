@@ -338,7 +338,7 @@ struct MCPEnvironmentResolutionTests {
     func referencesResolveToSecrets() throws {
         let reference = MCPServerConfig.legacySecretReference(serverName: "Exa MCP", variable: "EXA_API_KEY")
         let store = InMemoryCredentialStore()
-        store.saveSecret("resolved-secret-value", forReference: reference)
+        _ = store.saveSecret("resolved-secret-value", forReference: reference)
         let config = makeConfig(secretEnv: ["EXA_API_KEY": reference], env: ["DEBUG": "1"])
 
         let resolved = try MCPConnection.resolvedEnvironment(
@@ -357,7 +357,7 @@ struct MCPEnvironmentResolutionTests {
     func resolvedSecretShadowsStalePlaintext() throws {
         let reference = MCPServerConfig.legacySecretReference(serverName: "Exa MCP", variable: "API_KEY")
         let store = InMemoryCredentialStore()
-        store.saveSecret("current-secret", forReference: reference)
+        _ = store.saveSecret("current-secret", forReference: reference)
         let config = makeConfig(secretEnv: ["API_KEY": reference], env: ["API_KEY": "stale-plaintext"])
 
         let resolved = try MCPConnection.resolvedEnvironment(base: [:], config: config, store: store)
@@ -378,7 +378,7 @@ struct MCPEnvironmentResolutionTests {
 
         // An empty stored value is just as unusable as a missing one.
         let blankStore = InMemoryCredentialStore()
-        blankStore.saveSecret("", forReference: reference)
+        _ = blankStore.saveSecret("", forReference: reference)
         #expect(throws: MCPEnvironmentError.missingSecret(
             server: "Exa MCP", variable: "API_KEY", reference: reference
         )) {

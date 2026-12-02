@@ -230,7 +230,7 @@ struct ChatServiceTests {
     @Test("first Chat send creates a Chat conversation")
     func firstChatSendCreatesChatModeConversation() async throws {
         let (service, _, _) = service(scripts: [.init(events: [.contentDelta(choiceIndex: 0, text: "ok"), .done])])
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         #expect(service.conversations.first?.mode == .chat)
     }
@@ -251,7 +251,7 @@ struct ChatServiceTests {
     func streamUpdatesCapturedConversationAfterSelectionChanges() async throws {
         let (service, _, _) = service(scripts: [.init(events: [.contentDelta(choiceIndex: 0, text: "A"), .contentDelta(choiceIndex: 0, text: "B"), .done], delay: .milliseconds(15))])
         let target = service.newConversation(modelId: "test/model", mode: .chat)
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         let other = service.newConversation(modelId: "other/model", mode: .chat)
         service.selectConversation(other)
         try await waitUntilIdle(service)
@@ -267,7 +267,7 @@ struct ChatServiceTests {
             delay: .milliseconds(50)
         )])
         let running = service.newConversation(modelId: "test/model", mode: .chat)
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         let assistantID = service.activeConversation!.messages.last!.id
         let other = service.newConversation(modelId: "other/model", mode: .chat)
 
@@ -353,7 +353,7 @@ struct ChatServiceTests {
         )
         #expect(agentService.isStreaming)
 
-        await chatService.sendMessage("talk to me", modelId: "test/chat")
+        chatService.sendMessage("talk to me", modelId: "test/chat")
         try await waitUntilIdle(chatService)
 
         #expect(chatService.activeConversation?.messages.last?.content == "chat finished")
@@ -372,7 +372,7 @@ struct ChatServiceTests {
             .init(events: [.contentDelta(choiceIndex: 0, text: "old"), .done]),
             .init(events: [.contentDelta(choiceIndex: 0, text: "new"), .done])
         ], store: store)
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         let oldID = service.activeConversation!.messages.last!.id
         await service.regenerateLastResponse(modelId: "test/model")
@@ -391,7 +391,7 @@ struct ChatServiceTests {
             .init(events: [.contentDelta(choiceIndex: 0, text: "old"), .done]),
             .init(events: [.contentDelta(choiceIndex: 0, text: "new"), .done])
         ])
-        await service.sendMessage("hello", modelId: "test/old")
+        service.sendMessage("hello", modelId: "test/old")
         try await waitUntilIdle(service)
         let conversationID = service.activeConversation!.id
 
@@ -410,7 +410,7 @@ struct ChatServiceTests {
             .init(events: [.contentDelta(choiceIndex: 0, text: "old"), .done]),
             .init(events: [], terminalError: URLError(.cannotConnectToHost))
         ])
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         let previous = service.activeConversation!.messages.last!
 
@@ -428,7 +428,7 @@ struct ChatServiceTests {
         let first = ChatUsage(promptTokens: 2, completionTokens: 3, totalTokens: 5, cost: 0.01)
         let final = ChatUsage(promptTokens: 2, completionTokens: 4, totalTokens: 6, cost: 0.02)
         let (service, _, _) = service(scripts: [.init(events: [.contentDelta(choiceIndex: 0, text: "ok"), .usage(first), .usage(final), .done])])
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.totalTokens == 6)
         #expect(service.activeConversation?.totalCost == 0.02)
@@ -442,7 +442,7 @@ struct ChatServiceTests {
         let events = pieces.map { OpenRouterStreamEvent.contentDelta(choiceIndex: 0, text: $0) } + [.done]
         let (service, _, _) = service(scripts: [.init(events: events)])
         let started = ContinuousClock.now
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         let elapsed = started.duration(to: .now)
         #expect(service.activeConversation?.messages.last?.content == pieces.joined())
@@ -461,7 +461,7 @@ struct ChatServiceTests {
             )],
             store: store
         )
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         let conversationID = service.activeConversation!.id
 
         for _ in 0..<100 where service.streamingContent != "partial" {
@@ -617,7 +617,7 @@ struct ChatServiceTests {
         defer { publishes.cancel() }
         let started = ContinuousClock.now
         if mode == .chat {
-            await service.sendMessage("hello", modelId: "test/model")
+            service.sendMessage("hello", modelId: "test/model")
         } else {
             await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         }
@@ -907,7 +907,7 @@ struct ChatServiceTests {
         let error = OpenRouterAPIError(code: 500, message: "A failed", errorType: "provider_error", providerName: nil)
         let (service, _, _) = service(scripts: [.init(events: [.apiError(error)], delay: .milliseconds(25))])
         let owner = service.newConversation(modelId: "test/model", mode: .chat)
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         let other = service.newConversation(modelId: "other/model", mode: .chat)
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.id == other.id)
@@ -921,7 +921,7 @@ struct ChatServiceTests {
     func partialProviderError() async throws {
         let providerError = OpenRouterAPIError(code: 500, message: "provider died", errorType: "provider_error", providerName: nil)
         let (service, _, _) = service(scripts: [.init(events: [.contentDelta(choiceIndex: 0, text: "partial"), .apiError(providerError)])])
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.messages.last?.content == "partial")
         #expect(service.activeConversation?.messages.last?.status == .failed)
@@ -934,10 +934,10 @@ struct ChatServiceTests {
             .init(events: [.contentDelta(choiceIndex: 0, text: "partial")], terminalError: OpenRouterClientError.abruptEOF),
             .init(events: [.contentDelta(choiceIndex: 0, text: "short"), .finishReason(choiceIndex: 0, reason: "length")])
         ])
-        await service.sendMessage("one", modelId: "test/model")
+        service.sendMessage("one", modelId: "test/model")
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.messages.last?.status == .interrupted)
-        await service.sendMessage("two", modelId: "test/model")
+        service.sendMessage("two", modelId: "test/model")
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.messages.last?.status == .truncated)
         #expect(service.activeConversation?.messages.last?.finishReason == "length")
@@ -946,7 +946,7 @@ struct ChatServiceTests {
     @Test("empty successful content becomes a failed placeholder")
     func emptyAssistantIsRemovedOrMarkedFailedWhenNoContentArrives() async throws {
         let (service, _, _) = service(scripts: [.init(events: [.done])])
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.messages.last?.status == .failed)
         #expect(service.activeConversation?.messages.last?.content.isEmpty == true)
@@ -955,8 +955,8 @@ struct ChatServiceTests {
     @Test("stop is idempotent and a busy run cannot be replaced")
     func stopAndBusy() async throws {
         let (service, _, _) = service(scripts: [.init(events: [.contentDelta(choiceIndex: 0, text: "late"), .done], delay: .milliseconds(50))])
-        await service.sendMessage("one", modelId: "test/model")
-        await service.sendMessage("two", modelId: "test/model")
+        service.sendMessage("one", modelId: "test/model")
+        service.sendMessage("two", modelId: "test/model")
         #expect(service.lastError?.contains("already") == true)
         service.stopStreaming()
         service.stopStreaming()
@@ -970,7 +970,7 @@ struct ChatServiceTests {
         let store = MemoryConversationStore()
         let client = HangingOpenRouterClient(events: [])
         let service = ChatService(client: client, store: store, apiKeyProvider: { "fixture-key" })
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         // Once the run reports .streaming the consumer is suspended in next()
         // of the never-finishing stream — the exact cancellation window.
         for _ in 0..<500 where service.runState.phase != .streaming { try await Task.sleep(for: .milliseconds(2)) }
@@ -1011,7 +1011,7 @@ struct ChatServiceTests {
         let store = MemoryConversationStore()
         let client = HangingOpenRouterClient(events: [.contentDelta(choiceIndex: 0, text: "partial")])
         let service = ChatService(client: client, store: store, apiKeyProvider: { "fixture-key" })
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         // The coalescer only publishes "partial" while the consumer is already
         // suspended again in next(), waiting for the next token.
         for _ in 0..<500 where service.streamingContent != "partial" { try await Task.sleep(for: .milliseconds(2)) }
@@ -1033,7 +1033,7 @@ struct ChatServiceTests {
             .init(events: [.contentDelta(choiceIndex: 0, text: "original answer"), .usage(usage), .done]),
             .init(events: [.usage(usage), .done]),
         ])
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.totalCost == 0.02)
 

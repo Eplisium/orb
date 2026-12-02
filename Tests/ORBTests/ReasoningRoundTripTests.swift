@@ -48,10 +48,10 @@ private final class ScriptedTurnClient: OpenRouterClientProtocol, @unchecked Sen
     init(_ turns: [[OpenRouterStreamEvent]]) { self.turns = turns }
 
     func stream(_ request: OpenRouterRequest) async throws -> AsyncThrowingStream<OpenRouterStreamEvent, Error> {
-        lock.lock()
-        requests.append(request)
-        let events = turns.isEmpty ? [OpenRouterStreamEvent.done] : turns.removeFirst()
-        lock.unlock()
+        let events = lock.withLock {
+            requests.append(request)
+            return turns.isEmpty ? [OpenRouterStreamEvent.done] : turns.removeFirst()
+        }
         return AsyncThrowingStream { continuation in
             for event in events { continuation.yield(event) }
             continuation.finish()
@@ -200,7 +200,7 @@ struct ReasoningDetailsChatTests {
         let store = MemoryConversationStore()
         let service = ChatService(client: client, store: store, apiKeyProvider: { "fixture-key" })
 
-        await service.sendMessage("hello", modelId: "test/model")
+        service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
 
         let conversation = try #require(service.conversations.first)

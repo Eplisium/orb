@@ -129,12 +129,12 @@ struct HConversationLayoutTests {
     // Each hosted window blocks the main actor for about 0.2 s on its first
     // layout, which upsets timing-sensitive suites running in parallel. One
     // window runs by default; ORB_LAYOUT_MATRIX=1 adds the wider matrix.
-    private static let layoutMatrix = ProcessInfo.processInfo.environment["ORB_LAYOUT_MATRIX"] == "1"
+    nonisolated private static let layoutMatrix = ProcessInfo.processInfo.environment["ORB_LAYOUT_MATRIX"] == "1"
     /// The hosted window is never ordered in and cannot grow, so on the CI
     /// runner (macOS 27.0.x image) SwiftUI's inspector split view loops on its
     /// minimum size until AppKit aborts the process — a harness artifact, not
     /// app behaviour (verified in a real window at 960 pt). Run locally.
-    private static let hostedWindowsAllowed = ProcessInfo.processInfo.environment["CI"] != "true"
+    nonisolated private static let hostedWindowsAllowed = ProcessInfo.processInfo.environment["CI"] != "true"
 
     @Test("Agent: opening Session settings at 960 pt keeps the app sidebar on screen",
           .enabled(if: hostedWindowsAllowed))

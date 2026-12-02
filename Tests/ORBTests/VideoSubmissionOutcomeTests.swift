@@ -37,9 +37,7 @@ private final class ThrowingSendMediaTransport: MediaTransport, @unchecked Senda
     }
 
     override func send<T: Decodable>(_ request: URLRequest, as type: T.Type = T.self) async throws -> T {
-        lock.lock()
-        sent.append(request)
-        lock.unlock()
+        lock.withLock { sent.append(request) }
         throw error
     }
 }

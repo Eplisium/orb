@@ -549,8 +549,11 @@ struct W1StudioEmbeddingMathTests {
         let big = EmbeddingResultSummary.make(many)
         #expect(big.matrix.count == EmbeddingResultSummary.matrixLimit)
         #expect(big.matrixTruncated)
-        #expect(EmbeddingSimilarityHeatMap.cellOpacity(nil) == 0)
-        #expect(EmbeddingSimilarityHeatMap.cellOpacity(1) == 1)
+        let opacities = await MainActor.run {
+            (EmbeddingSimilarityHeatMap.cellOpacity(nil), EmbeddingSimilarityHeatMap.cellOpacity(1))
+        }
+        #expect(opacities.0 == 0)
+        #expect(opacities.1 == 1)
     }
 }
 

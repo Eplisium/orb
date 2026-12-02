@@ -28,8 +28,8 @@ struct CredentialRoutingTests {
     @Test("roles resolve only their own secret reference")
     func roleReferenceIsolation() {
         let store = InMemoryCredentialStore()
-        store.saveSecret("inference-secret", forReference: CredentialRole.inference.keychainAccount)
-        store.saveSecret("management-secret", forReference: CredentialRole.management.keychainAccount)
+        _ = store.saveSecret("inference-secret", forReference: CredentialRole.inference.keychainAccount)
+        _ = store.saveSecret("management-secret", forReference: CredentialRole.management.keychainAccount)
         let profile = CredentialProfile(
             managementKeyReference: CredentialRole.management.keychainAccount
         )
@@ -53,7 +53,7 @@ struct CredentialRoutingTests {
     @Test("a profile without a management reference has no management secret")
     func managementOptional() {
         let store = InMemoryCredentialStore()
-        store.saveSecret("inference-secret", forReference: CredentialRole.inference.keychainAccount)
+        _ = store.saveSecret("inference-secret", forReference: CredentialRole.inference.keychainAccount)
         let profile = CredentialProfile() // no management reference
         #expect(CredentialRouter.secret(for: .management, profile: profile, store: store) == nil)
         #expect(CredentialRouter.secret(for: .inference, profile: profile, store: store) == "inference-secret")
@@ -83,8 +83,8 @@ struct CredentialRoutingTests {
     @Test("management key authorizes credits and activity; inference key is never sent")
     func managementKeyRoutesToAccountEndpoints() async throws {
         let store = InMemoryCredentialStore()
-        store.saveSecret("inference-secret", forReference: CredentialRole.inference.keychainAccount)
-        store.saveSecret("management-secret", forReference: CredentialRole.management.keychainAccount)
+        _ = store.saveSecret("inference-secret", forReference: CredentialRole.inference.keychainAccount)
+        _ = store.saveSecret("management-secret", forReference: CredentialRole.management.keychainAccount)
 
         var recorded: [URLRequest] = []
         let profile = CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount)
@@ -124,7 +124,7 @@ struct CredentialRoutingTests {
     @Test("401 from a management operation is reported as a management-key rejection")
     func unauthorizedManagementKeyMessage() async throws {
         let store = InMemoryCredentialStore()
-        store.saveSecret("management-secret", forReference: CredentialRole.management.keychainAccount)
+        _ = store.saveSecret("management-secret", forReference: CredentialRole.management.keychainAccount)
         let profile = CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount)
         let service = AccountService(profile: profile, secretStore: store) { request in
             let response = HTTPURLResponse(url: request.url!, statusCode: 401, httpVersion: nil, headerFields: nil)!
@@ -139,7 +139,7 @@ struct CredentialRoutingTests {
     @Test("removing the management key clears published account data immediately")
     func removalClearsPublishedData() async throws {
         let store = InMemoryCredentialStore()
-        store.saveSecret("management-secret", forReference: CredentialRole.management.keychainAccount)
+        _ = store.saveSecret("management-secret", forReference: CredentialRole.management.keychainAccount)
         let profile = CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount)
         let service = AccountService(profile: profile, secretStore: store) { request in
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
@@ -178,7 +178,7 @@ struct CredentialRoutingTests {
         }
 
         let backing = InMemoryCredentialStore()
-        backing.saveSecret("previous-management-key", forReference: CredentialRole.management.keychainAccount)
+        _ = backing.saveSecret("previous-management-key", forReference: CredentialRole.management.keychainAccount)
         let store = FailingSaveStore(existing: backing)
         let profile = CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount)
         let service = AccountService(profile: profile, secretStore: store) { request in

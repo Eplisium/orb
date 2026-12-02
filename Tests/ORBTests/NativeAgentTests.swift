@@ -682,11 +682,11 @@ struct DatabaseManagerTests {
     func messageSaveAndLoad() {
         let db = DatabaseManager.shared
         let convId = UUID()
-        var conv = ChatConversation(id: convId, modelId: "test/model", mode: .chat)
+        let conv = ChatConversation(id: convId, modelId: "test/model", mode: .chat)
         db.saveConversation(conv)
         defer { db.deleteConversation(convId) }
 
-        var msg = ChatMessage(role: "user", content: "Hello world")
+        let msg = ChatMessage(role: "user", content: "Hello world")
         db.saveMessage(msg, conversationId: convId, sortOrder: 0)
 
         var assistantMsg = ChatMessage(role: "assistant", content: "Hi there!")
@@ -734,9 +734,9 @@ struct DatabaseManagerTests {
         db.saveConversation(conv)
         defer { db.deleteConversation(convId) }
 
-        var msg1 = ChatMessage(role: "user", content: "first")
+        let msg1 = ChatMessage(role: "user", content: "first")
         db.saveMessage(msg1, conversationId: convId, sortOrder: 0)
-        var msg2 = ChatMessage(role: "assistant", content: "second")
+        let msg2 = ChatMessage(role: "assistant", content: "second")
         db.saveMessage(msg2, conversationId: convId, sortOrder: 1)
 
         db.deleteMessage(msg1.id)
@@ -877,7 +877,7 @@ struct ModelInfoTests {
         let official = model(id: "openai/gpt-4o")
         #expect(official.isUnofficial == false)
 
-        var unofficial = model(id: "~provider/model")
+        let unofficial = model(id: "~provider/model")
         #expect(unofficial.isUnofficial == true)
     }
 

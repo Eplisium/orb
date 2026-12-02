@@ -18,6 +18,7 @@ private func result(
 @Suite("Phase 6: test verdicts")
 struct TestVerdictPresentationTests {
     @Test("Verdict derives from success and the unverified marker")
+    @MainActor
     func verdict() {
         #expect(TestVerdictKind.of(result("a")) == .passed)
         #expect(TestVerdictKind.of(result("a", success: false, message: "boom")) == .failed)
@@ -43,6 +44,7 @@ struct TestVerdictPresentationTests {
 }
 
 @Suite("Phase 6: results table model")
+@MainActor
 struct TestResultsTableTests {
     private let rows = [
         result("b", model: "x/zed", success: true, cost: 0.02, latency: 300, tokens: 50, at: 20),

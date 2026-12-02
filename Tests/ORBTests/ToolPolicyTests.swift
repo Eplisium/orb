@@ -24,9 +24,7 @@ private final class PolicyScriptedClient: OpenRouterClientProtocol, @unchecked S
     init(turns: [[OpenRouterStreamEvent]]) { self.turns = turns }
 
     func stream(_ request: OpenRouterRequest) async throws -> AsyncThrowingStream<OpenRouterStreamEvent, Error> {
-        lock.lock()
-        let events = turns.isEmpty ? [] : turns.removeFirst()
-        lock.unlock()
+        let events = lock.withLock { turns.isEmpty ? [] : turns.removeFirst() }
         return AsyncThrowingStream { continuation in
             for event in events { continuation.yield(event) }
             continuation.finish()

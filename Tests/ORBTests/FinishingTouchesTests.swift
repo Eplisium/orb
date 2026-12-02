@@ -36,6 +36,7 @@ struct CompareMatrixTests {
     }
 
     @Test("Column summaries count verdicts and total spend per model, flagging unreported cost")
+    @MainActor
     func columns() {
         let m = CompareMatrix.make([
             res("s1", "a/x", cost: 0.10), res("s2", "a/x", ok: false, msg: TestRunner.unverifiedMessage, cost: 0),

@@ -21,9 +21,7 @@ private final class CapturingStreamTransport: HTTPStreamingTransport, @unchecked
     private var request: URLRequest?
 
     func bytes(for request: URLRequest) async throws -> HTTPStreamResponse {
-        lock.lock()
-        self.request = request
-        lock.unlock()
+        lock.withLock { self.request = request }
         throw NonTransient()
     }
 
@@ -108,7 +106,7 @@ struct AttributionHeaderTests {
     @Test("account service requests omit HTTP-Referer")
     func accountServiceHeaders() async throws {
         let store = InMemoryCredentialStore()
-        store.saveSecret("test-management-key", forReference: CredentialRole.management.keychainAccount)
+        _ = store.saveSecret("test-management-key", forReference: CredentialRole.management.keychainAccount)
         final class Box: @unchecked Sendable { var request: URLRequest? }
         let box = Box()
         let profile = CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount)
@@ -125,7 +123,7 @@ struct AttributionHeaderTests {
     @Test("management service requests omit HTTP-Referer")
     func managementServiceHeaders() async throws {
         let store = InMemoryCredentialStore()
-        store.saveSecret("test-management-key", forReference: CredentialRole.management.keychainAccount)
+        _ = store.saveSecret("test-management-key", forReference: CredentialRole.management.keychainAccount)
         final class Box: @unchecked Sendable { var request: URLRequest? }
         let box = Box()
         let profile = CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount)

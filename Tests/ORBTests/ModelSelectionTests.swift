@@ -80,14 +80,14 @@ final class GatedLoader: @unchecked Sendable {
     }
 
     func handle(_ url: URL) async -> (Data, URLResponse) {
-        lock.lock()
-        calls.append(url)
         let key = url.absoluteString
-        if let (data, status) = immediate.removeValue(forKey: key) {
-            lock.unlock()
+        let ready = lock.withLock {
+            calls.append(url)
+            return immediate.removeValue(forKey: key)
+        }
+        if let (data, status) = ready {
             return (data, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
         }
-        lock.unlock()
         return await withCheckedContinuation { cont in
             lock.lock()
             if let (data, status) = immediate.removeValue(forKey: key) {

@@ -271,6 +271,7 @@ struct W1TestsSuiteLogicTests {
     // MARK: TESTS-3
 
     @Test("Project spend guard trips at the ceiling and on unknown turn cost")
+    @MainActor
     func spendGuard() {
         var priced = ChatUsage(promptTokens: 1, completionTokens: 1, totalTokens: 2, cost: 0.8)
         priced.costSubtotal = 0.8; priced.requestCount = 2; priced.unpricedRequestCount = 0

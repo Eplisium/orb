@@ -150,9 +150,7 @@ final class MockMediaTransport: MediaTransport, @unchecked Sendable {
     }
 
     override func sendRaw(_ request: URLRequest) async throws -> (Data, String?) {
-        lock.lock()
-        rawRecorded.append(request)
-        lock.unlock()
+        lock.withLock { rawRecorded.append(request) }
         switch nextRaw() {
         case .bytes(let data, let mime):
             return (data, mime)

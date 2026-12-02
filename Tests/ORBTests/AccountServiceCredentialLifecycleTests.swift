@@ -59,7 +59,7 @@ struct AccountServiceCredentialLifecycleTests {
 
     private func make(_ loader: LifecycleGatedLoader, key: String = "A") -> (AccountService, InMemoryCredentialStore) {
         let store = InMemoryCredentialStore()
-        store.saveSecret(key, forReference: ref)
+        _ = store.saveSecret(key, forReference: ref)
         let svc = AccountService(profile: CredentialProfile(managementKeyReference: ref), secretStore: store) {
             try await loader.load($0)
         }
@@ -263,7 +263,7 @@ struct AccountServiceCredentialLifecycleTests {
     @Test("failed removal reports the error and keeps state, key and data")
     func failedRemovalKeepsState() async {
         let store = LifecycleStuckStore()
-        store.inner.saveSecret("A", forReference: ref)
+        _ = store.inner.saveSecret("A", forReference: ref)
         let svc = AccountService(profile: CredentialProfile(managementKeyReference: ref), secretStore: store) { req in
             let r = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
             return (Data(credits(10).utf8), r)
@@ -281,7 +281,7 @@ struct AccountServiceCredentialLifecycleTests {
     @Test("the Settings panel shows a failed removal instead of 'removed'")
     func panelSurfacesFailedRemoval() {
         let store = LifecycleStuckStore()
-        store.inner.saveSecret("A", forReference: ref)
+        _ = store.inner.saveSecret("A", forReference: ref)
         let svc = AccountService(profile: CredentialProfile(managementKeyReference: ref), secretStore: store)
         var panel = ManagementKeyPanel()
         panel.removeKey(into: svc)
@@ -292,7 +292,7 @@ struct AccountServiceCredentialLifecycleTests {
     @Test("a failed replacement keeps hasManagementKey truthful (old key still present)")
     func failedReplaceKeepsPresence() {
         let store = LifecycleStuckStore()
-        store.inner.saveSecret("A", forReference: ref)
+        _ = store.inner.saveSecret("A", forReference: ref)
         final class FailSave: CredentialSecretStore, @unchecked Sendable {
             let base: LifecycleStuckStore
             init(_ b: LifecycleStuckStore) { base = b }

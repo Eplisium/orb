@@ -16,6 +16,7 @@ struct LocalFilePreflightTests {
     }
 
     @Test("oversized files are rejected from metadata alone")
+    @MainActor
     func oversized() throws {
         let url = try sparseFile(bytes: LocalFilePreflight.maxTranscriptionBytes + 1)
         defer { try? FileManager.default.removeItem(at: url) }

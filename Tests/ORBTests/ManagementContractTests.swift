@@ -36,10 +36,10 @@ final class MockManagementTransport: @unchecked Sendable {
     }
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        lock.lock()
-        recorded.append(request)
-        let response = queue.isEmpty ? MockResponse.json("{}") : queue.removeFirst()
-        lock.unlock()
+        let response = lock.withLock {
+            recorded.append(request)
+            return queue.isEmpty ? MockResponse.json("{}") : queue.removeFirst()
+        }
         switch response {
         case .json(let string):
             let http = HTTPURLResponse(
@@ -274,20 +274,20 @@ struct ManagementContractTests {
         }
 
         var errors: [ManagementServiceError] = []
-        errors.append(await capturedError { try await service.getKeys() })
-        errors.append(await capturedError { try await service.getKey(hash: "h") })
-        errors.append(await capturedError { try await service.getByokCredentials() })
-        errors.append(await capturedError { try await service.getByokCredential(id: "b") })
-        errors.append(await capturedError { try await service.getGuardrails() })
-        errors.append(await capturedError { try await service.getGuardrail(id: "g") })
-        errors.append(await capturedError { try await service.getWorkspaces() })
-        errors.append(await capturedError { try await service.getWorkspace(id: "w") })
-        errors.append(await capturedError { try await service.getOrganizationMembers() })
-        errors.append(await capturedError { try await service.getObservabilityDestinations() })
-        errors.append(await capturedError { try await service.getBenchmarks() })
-        errors.append(await capturedError { try await service.getDatasetAppRankings() })
-        errors.append(await capturedError { try await service.getDatasetRankingsDaily() })
-        errors.append(await capturedError { try await service.getDatasetSessionCost() })
+        errors.append(await capturedError { _ = try await service.getKeys() })
+        errors.append(await capturedError { _ = try await service.getKey(hash: "h") })
+        errors.append(await capturedError { _ = try await service.getByokCredentials() })
+        errors.append(await capturedError { _ = try await service.getByokCredential(id: "b") })
+        errors.append(await capturedError { _ = try await service.getGuardrails() })
+        errors.append(await capturedError { _ = try await service.getGuardrail(id: "g") })
+        errors.append(await capturedError { _ = try await service.getWorkspaces() })
+        errors.append(await capturedError { _ = try await service.getWorkspace(id: "w") })
+        errors.append(await capturedError { _ = try await service.getOrganizationMembers() })
+        errors.append(await capturedError { _ = try await service.getObservabilityDestinations() })
+        errors.append(await capturedError { _ = try await service.getBenchmarks() })
+        errors.append(await capturedError { _ = try await service.getDatasetAppRankings() })
+        errors.append(await capturedError { _ = try await service.getDatasetRankingsDaily() })
+        errors.append(await capturedError { _ = try await service.getDatasetSessionCost() })
 
         for error in errors {
             #expect(error == .managementKeyRequired)
