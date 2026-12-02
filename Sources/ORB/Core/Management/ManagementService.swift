@@ -115,17 +115,15 @@ enum ManagementServiceError: Error, Equatable, LocalizedError {
         case .invalidRequest(let message):
             return "Could not build the management request: \(message)"
         case .untrustedURL(let url):
-            return "Refusing to attach credentials to untrusted URL: \(url)"
+            return AdapterErrorText.untrustedURL(url)
         case .http(let status, let message):
-            switch status {
-            case 429: return "OpenRouter rate limit reached. \(message)"
-            case 500...599: return "OpenRouter is temporarily unavailable (HTTP \(status)). \(message)"
-            default: return "OpenRouter HTTP \(status): \(message)"
-            }
+            // 401/403 arrive as `.managementKeyRejected`; inference-key advice
+            // (check the API key, buy credits) does not apply to this surface.
+            return AdapterErrorText.http(status: status, message: message, inferenceKeyHints: false)
         case .transport(let message):
-            return "Network error while contacting OpenRouter: \(message)"
+            return AdapterErrorText.transport(message)
         case .decoding(let message):
-            return "Could not decode the OpenRouter management response: \(message)"
+            return AdapterErrorText.decoding(message, of: "OpenRouter management response")
         }
     }
 }
@@ -394,7 +392,7 @@ struct ManagementService: Sendable {
     }
 
     /// Unwraps the documented `{ "data": … }` single-item envelope.
-    private func getSingle<Item: Decodable>(
+    private func getSingle<Item: Decodable & Sendable>(
         _: Item.Type,
         path: [String]
     ) async throws -> Item {
@@ -435,12 +433,7 @@ struct ManagementService: Sendable {
         guard let key = CredentialRouter.secret(for: .management, profile: profile, store: secretStore) else {
             throw ManagementServiceError.managementKeyRequired
         }
-        var request = URLRequest(url: url, timeoutInterval: NetworkTimeouts.request)
-        request.httpMethod = "GET"
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        // F12: no HTTP-Referer until an owner-approved URL exists.
-        request.setValue("ORB", forHTTPHeaderField: "X-OpenRouter-Title")
-        return request
+        return AdapterRequest.authorized(url: url, method: "GET", bearer: key)
     }
 
     private func execute<Item: Decodable>(_ request: URLRequest) async throws -> Item {

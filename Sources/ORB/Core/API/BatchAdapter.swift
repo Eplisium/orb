@@ -370,25 +370,32 @@ enum BatchAdapterError: Error, Equatable, LocalizedError {
         case .invalidEnvelope(let message):
             return "Invalid batch envelope: \(message)"
         case .untrustedURL(let url):
-            return "Refusing to attach credentials to untrusted URL: \(url)"
+            return AdapterErrorText.untrustedURL(url)
         case .missingAPIKey:
-            return "An OpenRouter API key is required."
+            return AdapterErrorText.missingAPIKey
         case .http(let status, let message):
-            switch status {
-            case 401: return "OpenRouter rejected the API key. Check it in Settings → Accounts & Keys. \(message)"
-            case 402: return "OpenRouter credits are exhausted. \(message)"
-            case 429: return "OpenRouter rate limit reached. \(message)"
-            case 500...599: return "OpenRouter is temporarily unavailable (HTTP \(status)). \(message)"
-            default: return "OpenRouter HTTP \(status): \(message)"
-            }
+            return AdapterErrorText.http(status: status, message: message)
         case .inFlightBatchDeletion(let batchID):
             return "Batch \(batchID) is still in flight and cannot be deleted. Deletion is not cancellation; wait for a terminal status."
         case .paymentRequired(let batchID, let message):
             return "Results for batch \(batchID) are withheld until the batch charge is covered. Add credits to unlock them; the batch will not run again. \(message)"
         case .transport(let message):
-            return "Network error while contacting OpenRouter: \(message)"
+            return AdapterErrorText.transport(message)
         case .decoding(let message):
-            return "Could not decode the OpenRouter batch response: \(message)"
+            return AdapterErrorText.decoding(message, of: "OpenRouter batch response")
+        }
+    }
+
+    /// Re-labels the shared adapter classification for the batch surface:
+    /// request-shape rejections read as envelope errors here.
+    init(_ shared: AdapterServiceError) {
+        switch shared {
+        case .missingAPIKey: self = .missingAPIKey
+        case .invalidRequest(let message): self = .invalidEnvelope(message)
+        case .untrustedURL(let url): self = .untrustedURL(url)
+        case .http(let status, let message): self = .http(status: status, message: message)
+        case .transport(let message): self = .transport(message)
+        case .decoding(let message): self = .decoding(message)
         }
     }
 }
@@ -419,14 +426,14 @@ struct BatchAdapter: Sendable {
         try OrderedBatchEnvelopeSerializer.validate(envelope)
         let body = try OrderedBatchEnvelopeSerializer.serialize(envelope)
         let urlRequest = try request(method: "POST", segment: nil, body: body)
-        return try await execute(urlRequest)
+        return try await execute(urlRequest, as: BatchRecord.self)
     }
 
     /// Retrieves one batch. On a completed batch the `results` array arrives
     /// inline on the returned record.
     func batch(id: String) async throws -> BatchRecord {
         do {
-            return try await execute(try request(method: "GET", segment: id, body: nil))
+            return try await execute(try request(method: "GET", segment: id, body: nil), as: BatchRecord.self)
         } catch BatchAdapterError.http(let status, let message) where status == 402 {
             throw BatchAdapterError.paymentRequired(batchID: id, message: message)
         }
@@ -463,7 +470,7 @@ struct BatchAdapter: Sendable {
         guard let url = components.url else {
             throw BatchAdapterError.untrustedURL(Self.base.absoluteString)
         }
-        return try await executeList(try buildRequest(url: url, method: "GET", body: nil))
+        return try await execute(try buildRequest(url: url, method: "GET", body: nil), as: BatchList.self)
     }
 
     /// Deletes a terminal batch, purging its request and result artifacts.
@@ -473,12 +480,9 @@ struct BatchAdapter: Sendable {
     func delete(id: String) async throws -> BatchDeletionResponse {
         let urlRequest = try request(method: "DELETE", segment: id, body: nil)
         do {
-            return try await transport.send(urlRequest, as: BatchDeletionResponse.self)
-        } catch let error as MediaServiceError {
-            if case .http(let status, _) = error, status == 409 {
-                throw BatchAdapterError.inFlightBatchDeletion(batchID: id)
-            }
-            throw Self.map(error)
+            return try await execute(urlRequest, as: BatchDeletionResponse.self)
+        } catch BatchAdapterError.http(let status, _) where status == 409 {
+            throw BatchAdapterError.inFlightBatchDeletion(batchID: id)
         }
     }
 
@@ -495,19 +499,16 @@ struct BatchAdapter: Sendable {
     }
 
     private func buildRequest(url: URL, method: String, body: Data?) throws -> URLRequest {
-        var urlRequest = URLRequest(url: url, timeoutInterval: NetworkTimeouts.request)
-        urlRequest.httpMethod = method
         // The URL builders validated the origin before the credential is read,
         // so the bearer token can never be attached to an unapproved origin.
+        // Any credential failure reads as a missing key on this surface.
         let key: String
         do {
             key = try transport.apiKey()
         } catch {
             throw BatchAdapterError.missingAPIKey
         }
-        urlRequest.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        // F12: no HTTP-Referer until an owner-approved URL exists.
-        urlRequest.setValue("ORB", forHTTPHeaderField: "X-OpenRouter-Title")
+        var urlRequest = AdapterRequest.authorized(url: url, method: method, bearer: key)
         if let body {
             urlRequest.httpBody = body
             urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -515,36 +516,15 @@ struct BatchAdapter: Sendable {
         return urlRequest
     }
 
-    private func execute(_ urlRequest: URLRequest) async throws -> BatchRecord {
+    private func execute<Response: Decodable>(_ urlRequest: URLRequest, as _: Response.Type) async throws -> Response {
         do {
-            return try await transport.send(urlRequest, as: BatchRecord.self)
-        } catch let error as MediaServiceError {
-            throw Self.map(error)
-        }
-    }
-
-    private func executeList(_ urlRequest: URLRequest) async throws -> BatchList {
-        do {
-            return try await transport.send(urlRequest, as: BatchList.self)
+            return try await transport.send(urlRequest, as: Response.self)
         } catch let error as MediaServiceError {
             throw Self.map(error)
         }
     }
 
     static func map(_ error: MediaServiceError) -> BatchAdapterError {
-        switch error {
-        case .missingAPIKey:
-            return .missingAPIKey
-        case .invalidPath(let p), .invalidUpload(let p), .deleteNotConfirmed(let p), .resumeUnavailable(let p):
-            return .invalidEnvelope(p)
-        case .untrustedURL(let u):
-            return .untrustedURL(u)
-        case .http(let status, let message):
-            return .http(status: status, message: message)
-        case .transport(let m):
-            return .transport(m)
-        case .decoding(let m):
-            return .decoding(m)
-        }
+        BatchAdapterError(AdapterServiceError.from(error))
     }
 }

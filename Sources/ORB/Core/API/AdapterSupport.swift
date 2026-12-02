@@ -1,8 +1,11 @@
 import Foundation
 
 // Shared plumbing for the W10 advanced-API adapters (Responses, Messages,
-// beta Batches): URL policy, typed errors, and SSE framing. Each adapter
-// stays self-contained; only genuinely common mechanics live here.
+// Batches) and the W11 management inventory: URL policy, credentialed
+// request construction, the JSON POST endpoint used by Responses/Messages,
+// typed errors and their user-facing text, SSE framing and payload parsing.
+// Each adapter keeps only its endpoint-specific contract (request/response
+// models, event vocabulary, terminal events, status mapping).
 
 // MARK: - URL policy
 
@@ -11,7 +14,7 @@ enum AdapterURLError: Error, Equatable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .untrustedURL(let url): return "Refusing to attach credentials to untrusted URL: \(url)"
+        case .untrustedURL(let url): return AdapterErrorText.untrustedURL(url)
         }
     }
 }
@@ -64,6 +67,128 @@ enum AdapterURL {
     }
 }
 
+// MARK: - Credentialed requests
+
+/// Request construction shared by every adapter.
+enum AdapterRequest {
+    /// A request to an already validated URL carrying the bearer credential
+    /// and ORB's attribution header.
+    ///
+    /// Callers validate the URL BEFORE reading the credential they pass in,
+    /// so a bearer token can never be attached to an unapproved origin.
+    static func authorized(url: URL, method: String, bearer key: String) -> URLRequest {
+        var request = URLRequest(url: url, timeoutInterval: NetworkTimeouts.request)
+        request.httpMethod = method
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        // F12: no HTTP-Referer until an owner-approved URL exists; the
+        // documented display-name header stays.
+        request.setValue("ORB", forHTTPHeaderField: "X-OpenRouter-Title")
+        return request
+    }
+}
+
+/// One documented JSON POST endpoint with a streaming variant — the shared
+/// mechanics of the Responses and Messages adapters. The adapters supply only
+/// their body encoder, event decoder and terminal-event rule.
+struct AdapterJSONEndpoint: Sendable {
+    let url: URL
+    let pathPrefix: String
+    let transport: MediaTransport
+    let streamTransport: any HTTPStreamingTransport
+
+    /// Non-streaming POST. Transport failures surface as `AdapterServiceError`.
+    func send<Response: Decodable>(_: Response.Type, body: () throws -> Data) async throws -> Response {
+        let urlRequest = try request(accept: "application/json", body: body)
+        do {
+            return try await transport.send(urlRequest, as: Response.self)
+        } catch let error as MediaServiceError {
+            throw AdapterServiceError.from(error)
+        }
+    }
+
+    /// Streaming POST pumped through `AdapterStreamPump`. Cancellation stays a
+    /// `CancellationError`; any other pre-head failure is `.transport`.
+    func stream<Event: Sendable>(
+        body: () throws -> Data,
+        map: @escaping @Sendable (Data) throws -> [Event],
+        isTerminal: @escaping @Sendable (Event) -> Bool
+    ) async throws -> AsyncThrowingStream<Event, Error> {
+        let urlRequest = try request(accept: "text/event-stream", body: body)
+        let raw: HTTPStreamResponse
+        do {
+            raw = try await streamTransport.bytes(for: urlRequest)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw AdapterStreamError.transport(error.localizedDescription)
+        }
+        return try await AdapterStreamPump.run(
+            response: raw.response,
+            body: raw.body,
+            map: map,
+            isTerminal: isTerminal
+        )
+    }
+
+    /// The order is contractual: URL policy, then the credential, then the
+    /// body — a missing key wins over an unencodable body, and nothing is
+    /// sent when either fails.
+    private func request(accept: String, body: () throws -> Data) throws -> URLRequest {
+        let validated = try AdapterURL.validate(url, pathPrefix: pathPrefix, allowCollectionRoot: true)
+        let key: String
+        do {
+            key = try transport.apiKey()
+        } catch let error as MediaServiceError {
+            throw AdapterServiceError.from(error)
+        } catch {
+            throw AdapterServiceError.missingAPIKey
+        }
+        var urlRequest = AdapterRequest.authorized(url: validated, method: "POST", bearer: key)
+        urlRequest.setValue(accept, forHTTPHeaderField: "Accept")
+        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        urlRequest.httpBody = try body()
+        return urlRequest
+    }
+}
+
+// MARK: - Error text
+
+/// User-facing failure text shared by every adapter error surface, so the
+/// same failure reads the same whichever adapter raised it.
+enum AdapterErrorText {
+    static let missingAPIKey = "An OpenRouter API key is required."
+
+    static func untrustedURL(_ url: String) -> String {
+        "Refusing to attach credentials to untrusted URL: \(url)"
+    }
+
+    static func transport(_ message: String) -> String {
+        "Network error while contacting OpenRouter: \(message)"
+    }
+
+    static func decoding(_ message: String, of subject: String = "OpenRouter response") -> String {
+        "Could not decode the \(subject): \(message)"
+    }
+
+    /// `inferenceKeyHints` adds the 401 (check the key) and 402 (credits)
+    /// advice that only applies to inference-key requests. The management
+    /// surface maps 401/403 to its own case and keeps generic text otherwise.
+    static func http(status: Int, message: String, inferenceKeyHints: Bool = true) -> String {
+        switch status {
+        case 401 where inferenceKeyHints:
+            return "OpenRouter rejected the API key. Check it in Settings → Accounts & Keys. \(message)"
+        case 402 where inferenceKeyHints:
+            return "OpenRouter credits are exhausted. \(message)"
+        case 429:
+            return "OpenRouter rate limit reached. \(message)"
+        case 500...599:
+            return "OpenRouter is temporarily unavailable (HTTP \(status)). \(message)"
+        default:
+            return "OpenRouter HTTP \(status): \(message)"
+        }
+    }
+}
+
 // MARK: - Typed service error
 
 /// Typed failure surface for the Responses and Messages adapters. Every
@@ -79,27 +204,18 @@ enum AdapterServiceError: Error, Equatable, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingAPIKey:
-            return "An OpenRouter API key is required."
-        case .invalidRequest(let message):
-            return "Could not encode the request: \(message)"
-        case .untrustedURL(let url):
-            return "Refusing to attach credentials to untrusted URL: \(url)"
-        case .http(let status, let message):
-            switch status {
-            case 401: return "OpenRouter rejected the API key. Check it in Settings → Accounts & Keys. \(message)"
-            case 402: return "OpenRouter credits are exhausted. \(message)"
-            case 429: return "OpenRouter rate limit reached. \(message)"
-            case 500...599: return "OpenRouter is temporarily unavailable (HTTP \(status)). \(message)"
-            default: return "OpenRouter HTTP \(status): \(message)"
-            }
-        case .transport(let message):
-            return "Network error while contacting OpenRouter: \(message)"
-        case .decoding(let message):
-            return "Could not decode the OpenRouter response: \(message)"
+        case .missingAPIKey: return AdapterErrorText.missingAPIKey
+        case .invalidRequest(let message): return "Could not encode the request: \(message)"
+        case .untrustedURL(let url): return AdapterErrorText.untrustedURL(url)
+        case .http(let status, let message): return AdapterErrorText.http(status: status, message: message)
+        case .transport(let message): return AdapterErrorText.transport(message)
+        case .decoding(let message): return AdapterErrorText.decoding(message)
         }
     }
 
+    /// The single classification of media-transport failures for every
+    /// adapter: request-shape rejections become `.invalidRequest`, the rest
+    /// map one-to-one. `BatchAdapter` re-labels the result for its surface.
     static func from(_ error: MediaServiceError) -> AdapterServiceError {
         switch error {
         case .missingAPIKey:
@@ -179,7 +295,7 @@ enum AdapterStreamError: Error, Equatable, LocalizedError {
         case .abruptEOF:
             return "OpenRouter stream ended before a terminal event."
         case .transport(let message):
-            return "Network error while contacting OpenRouter: \(message)"
+            return AdapterErrorText.transport(message)
         }
     }
 }
@@ -269,7 +385,6 @@ enum AdapterStreamPump {
         guard let http = response as? HTTPURLResponse else {
             throw AdapterStreamError.nonHTTPResponse
         }
-        var validatedBody = body
         if !(200..<300).contains(http.statusCode) {
             var data = Data()
             let maxErrorBodyBytes = 16_384
@@ -305,7 +420,7 @@ enum AdapterStreamPump {
                     return false
                 }
                 do {
-                    var iterator = validatedBody.makeAsyncIterator()
+                    var iterator = body.makeAsyncIterator()
                     pump: while true {
                         guard let chunk = try await iterator.next() else { break }
                         for payload in try framer.consume(chunk) {
@@ -328,6 +443,43 @@ enum AdapterStreamPump {
             }
             continuation.onTermination = { _ in producer.cancel() }
         }
+    }
+}
+
+// MARK: - Stream payload parsing
+
+/// Parsing steps shared by the Responses and Messages event decoders. Each
+/// decoder keeps its own event vocabulary; the envelope rules live here.
+enum AdapterStreamPayload {
+    /// The documented `data: [DONE]` sentinel.
+    static let done = Data("[DONE]".utf8)
+
+    /// One `data:` payload as a JSON object, or `.malformedEvent`.
+    static func object(_ payload: Data) throws -> [String: JSONValue] {
+        guard let value = JSONValue.parse(String(decoding: payload, as: UTF8.self)),
+              let object = value.objectValue
+        else {
+            throw malformed(payload)
+        }
+        return object
+    }
+
+    /// The authoritative JSON `type` discriminator, or `.malformedEvent`.
+    static func type(of object: [String: JSONValue], payload: Data) throws -> String {
+        guard let type = object["type"]?.stringValue else { throw malformed(payload) }
+        return type
+    }
+
+    /// A non-negative integer index field, or nil.
+    static func index(_ value: JSONValue?) -> Int? {
+        guard let double = value?.doubleValue, double >= 0 else { return nil }
+        // Double(Int.max) rounds above Int.max on 64-bit hosts. An exact
+        // conversion rejects overflow, fractions and nonfinite values safely.
+        return Int(exactly: double)
+    }
+
+    private static func malformed(_ payload: Data) -> AdapterStreamError {
+        .malformedEvent(String(decoding: payload.prefix(512), as: UTF8.self))
     }
 }
 

@@ -307,24 +307,17 @@ typealias ResponsesAPIResponseItem = ResponsesOutputItem
 
 enum ResponsesStreamDecoder {
     static func decode(_ payload: Data) throws -> [ResponsesStreamEvent] {
-        if payload == Data("[DONE]".utf8) { return [.done] }
-        let diagnostic = String(decoding: payload.prefix(512), as: UTF8.self)
-        guard let value = JSONValue.parse(String(decoding: payload, as: UTF8.self)),
-              var object = value.objectValue
-        else {
-            throw AdapterStreamError.malformedEvent(diagnostic)
-        }
+        if payload == AdapterStreamPayload.done { return [.done] }
+        var object = try AdapterStreamPayload.object(payload)
         // The OpenAPI `ResponsesStreamingResponse` schema wraps each event in
         // `{"data": {…}}`; the documented SSE examples emit the event object
         // directly. Accept both shapes.
         if object["type"] == nil, let inner = object["data"]?.objectValue, inner["type"] != nil {
             object = inner
         }
-        guard let type = object["type"]?.stringValue else {
-            throw AdapterStreamError.malformedEvent(diagnostic)
-        }
-        let outputIndex = intValue(object["output_index"])
-        let contentIndex = intValue(object["content_index"])
+        let type = try AdapterStreamPayload.type(of: object, payload: payload)
+        let outputIndex = AdapterStreamPayload.index(object["output_index"])
+        let contentIndex = AdapterStreamPayload.index(object["content_index"])
         let itemID = object["item_id"]?.stringValue
         let delta = object["delta"]?.stringValue ?? ""
         let response = object["response"]?.decode(as: ResponsesAPIResponse.self)
@@ -372,13 +365,6 @@ enum ResponsesStreamDecoder {
             return [.unknown(type: type)]
         }
     }
-
-    private static func intValue(_ value: JSONValue?) -> Int? {
-        guard let double = value?.doubleValue, double >= 0 else { return nil }
-        // Double(Int.max) rounds above Int.max on 64-bit hosts. An exact
-        // conversion rejects overflow, fractions and nonfinite values safely.
-        return Int(exactly: double)
-    }
 }
 
 // MARK: - Adapter
@@ -393,22 +379,19 @@ struct ResponsesAdapter: Sendable {
     static let endpoint = URL(string: "https://openrouter.ai/api/v1/responses")!
     static let pathPrefix = "/api/v1/responses"
 
-    private let transport: MediaTransport
-    private let streamTransport: any HTTPStreamingTransport
+    private let client: AdapterJSONEndpoint
 
     init(transport: MediaTransport, streamTransport: any HTTPStreamingTransport = URLSessionStreamingTransport()) {
-        self.transport = transport
-        self.streamTransport = streamTransport
+        // The endpoint client validates this exact documented URL BEFORE any
+        // credential work, so the key can never reach an unapproved origin.
+        client = .init(url: Self.endpoint, pathPrefix: Self.pathPrefix, transport: transport, streamTransport: streamTransport)
     }
 
     /// Sends a non-streaming request. `stream` is omitted so the documented
     /// default (`false`) applies.
     func send(_ request: ResponsesAPIRequest) async throws -> ResponsesAPIResponse {
-        let urlRequest = try self.request(for: request, stream: nil, accept: "application/json")
-        do {
-            return try await transport.send(urlRequest, as: ResponsesAPIResponse.self)
-        } catch let error as MediaServiceError {
-            throw AdapterServiceError.from(error)
+        try await client.send(ResponsesAPIResponse.self) {
+            try ResponsesRequestEncoder.encodeBody(request)
         }
     }
 
@@ -416,19 +399,9 @@ struct ResponsesAdapter: Sendable {
     /// `response.completed` / `response.incomplete` / `response.failed`, the
     /// `error` event, and the `[DONE]` sentinel.
     func stream(_ request: ResponsesAPIRequest) async throws -> AsyncThrowingStream<ResponsesStreamEvent, Error> {
-        let urlRequest = try self.request(for: request, stream: true, accept: "text/event-stream")
-        let raw: HTTPStreamResponse
-        do {
-            raw = try await streamTransport.bytes(for: urlRequest)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            throw AdapterStreamError.transport(error.localizedDescription)
-        }
-        return try await AdapterStreamPump.run(
-            response: raw.response,
-            body: raw.body,
-            map: ResponsesStreamDecoder.decode,
+        try await client.stream(
+            body: { try ResponsesRequestEncoder.encodeBody(request, stream: true) },
+            map: { try ResponsesStreamDecoder.decode($0) },
             isTerminal: { event in
                 switch event {
                 case .done, .completed, .incomplete, .failed, .streamError: return true
@@ -436,29 +409,5 @@ struct ResponsesAdapter: Sendable {
                 }
             }
         )
-    }
-
-    private func request(for request: ResponsesAPIRequest, stream: Bool?, accept: String) throws -> URLRequest {
-        // Validate the exact documented endpoint BEFORE any credential work,
-        // so the key can never be attached to an unapproved origin.
-        let validated = try AdapterURL.validate(Self.endpoint, pathPrefix: Self.pathPrefix, allowCollectionRoot: true)
-        var urlRequest = URLRequest(url: validated, timeoutInterval: NetworkTimeouts.request)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue(accept, forHTTPHeaderField: "Accept")
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // F12: no HTTP-Referer until an owner-approved URL exists; the
-        // documented display-name header stays.
-        urlRequest.setValue("ORB", forHTTPHeaderField: "X-OpenRouter-Title")
-        let key: String
-        do {
-            key = try transport.apiKey()
-        } catch let error as MediaServiceError {
-            throw AdapterServiceError.from(error)
-        } catch {
-            throw AdapterServiceError.missingAPIKey
-        }
-        urlRequest.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        urlRequest.httpBody = try ResponsesRequestEncoder.encodeBody(request, stream: stream)
-        return urlRequest
     }
 }

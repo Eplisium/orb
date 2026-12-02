@@ -313,17 +313,10 @@ enum MessagesStreamEvent: Equatable, Sendable {
 
 enum MessagesStreamDecoder {
     static func decode(_ payload: Data) throws -> [MessagesStreamEvent] {
-        if payload == Data("[DONE]".utf8) { return [.done] }
-        let diagnostic = String(decoding: payload.prefix(512), as: UTF8.self)
-        guard let value = JSONValue.parse(String(decoding: payload, as: UTF8.self)),
-              let object = value.objectValue
-        else {
-            throw AdapterStreamError.malformedEvent(diagnostic)
-        }
-        guard let type = object["type"]?.stringValue else {
-            throw AdapterStreamError.malformedEvent(diagnostic)
-        }
-        let index = intValue(object["index"])
+        if payload == AdapterStreamPayload.done { return [.done] }
+        let object = try AdapterStreamPayload.object(payload)
+        let type = try AdapterStreamPayload.type(of: object, payload: payload)
+        let index = AdapterStreamPayload.index(object["index"])
 
         switch type {
         case "message_start":
@@ -370,13 +363,6 @@ enum MessagesStreamDecoder {
         default: return .unknown(object["type"]?.stringValue ?? "unknown")
         }
     }
-
-    private static func intValue(_ value: JSONValue?) -> Int? {
-        guard let double = value?.doubleValue, double >= 0 else { return nil }
-        // Double(Int.max) rounds above Int.max on 64-bit hosts. An exact
-        // conversion rejects overflow, fractions and nonfinite values safely.
-        return Int(exactly: double)
-    }
 }
 
 // MARK: - Adapter
@@ -387,41 +373,26 @@ struct MessagesAdapter: Sendable {
     static let endpoint = URL(string: "https://openrouter.ai/api/v1/messages")!
     static let pathPrefix = "/api/v1/messages"
 
-    private let transport: MediaTransport
-    private let streamTransport: any HTTPStreamingTransport
+    private let client: AdapterJSONEndpoint
 
     init(transport: MediaTransport, streamTransport: any HTTPStreamingTransport = URLSessionStreamingTransport()) {
-        self.transport = transport
-        self.streamTransport = streamTransport
+        client = .init(url: Self.endpoint, pathPrefix: Self.pathPrefix, transport: transport, streamTransport: streamTransport)
     }
 
     /// Sends a non-streaming request. `stream` is omitted so the documented
     /// default applies.
     func send(_ request: MessagesAPIRequest) async throws -> MessagesAPIResponse {
-        let urlRequest = try self.request(for: request, stream: nil, accept: "application/json")
-        do {
-            return try await transport.send(urlRequest, as: MessagesAPIResponse.self)
-        } catch let error as MediaServiceError {
-            throw AdapterServiceError.from(error)
+        try await client.send(MessagesAPIResponse.self) {
+            try MessagesRequestEncoder.encodeBody(request)
         }
     }
 
     /// Streams a message as typed events. Terminal events are
     /// `message_stop`, the `error` event, and the `[DONE]` sentinel.
     func stream(_ request: MessagesAPIRequest) async throws -> AsyncThrowingStream<MessagesStreamEvent, Error> {
-        let urlRequest = try self.request(for: request, stream: true, accept: "text/event-stream")
-        let raw: HTTPStreamResponse
-        do {
-            raw = try await streamTransport.bytes(for: urlRequest)
-        } catch is CancellationError {
-            throw CancellationError()
-        } catch {
-            throw AdapterStreamError.transport(error.localizedDescription)
-        }
-        return try await AdapterStreamPump.run(
-            response: raw.response,
-            body: raw.body,
-            map: MessagesStreamDecoder.decode,
+        try await client.stream(
+            body: { try MessagesRequestEncoder.encodeBody(request, stream: true) },
+            map: { try MessagesStreamDecoder.decode($0) },
             isTerminal: { event in
                 switch event {
                 case .done, .messageStop, .streamError: return true
@@ -429,27 +400,5 @@ struct MessagesAdapter: Sendable {
                 }
             }
         )
-    }
-
-    private func request(for request: MessagesAPIRequest, stream: Bool?, accept: String) throws -> URLRequest {
-        // Validate the exact documented endpoint BEFORE any credential work.
-        let validated = try AdapterURL.validate(Self.endpoint, pathPrefix: Self.pathPrefix, allowCollectionRoot: true)
-        var urlRequest = URLRequest(url: validated, timeoutInterval: NetworkTimeouts.request)
-        urlRequest.httpMethod = "POST"
-        urlRequest.setValue(accept, forHTTPHeaderField: "Accept")
-        urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        // F12: no HTTP-Referer until an owner-approved URL exists.
-        urlRequest.setValue("ORB", forHTTPHeaderField: "X-OpenRouter-Title")
-        let key: String
-        do {
-            key = try transport.apiKey()
-        } catch let error as MediaServiceError {
-            throw AdapterServiceError.from(error)
-        } catch {
-            throw AdapterServiceError.missingAPIKey
-        }
-        urlRequest.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        urlRequest.httpBody = try MessagesRequestEncoder.encodeBody(request, stream: stream)
-        return urlRequest
     }
 }
