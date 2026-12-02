@@ -851,9 +851,25 @@ package enum NativeAgentTools {
         // without POSIX_SPAWN_CLOEXEC_DEFAULT a detached background child
         // keeps ORB's MCP stdin write ends open (servers linger after quit)
         // and concurrent commands can hold each other's pipe ends.
-        let flags = Int16(POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT)
+        //
+        // Start from a clean signal state (decision 0002): otherwise the child
+        // inherits the spawning libdispatch worker's mask, which blocks TERM,
+        // HUP, ALRM, USR1/2 and more for the whole descendant tree (a script's
+        // `kill $!` does nothing and the SIGTERM grace period never works),
+        // plus any disposition ORB set to ignore, such as SIGPIPE.
+        var emptyMask = sigset_t()
+        sigemptyset(&emptyMask)
+        var defaultSignals = sigset_t()
+        sigfillset(&defaultSignals)
+        sigdelset(&defaultSignals, SIGKILL)
+        sigdelset(&defaultSignals, SIGSTOP)
+        let flags = Int16(
+            POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
+        )
         guard posix_spawnattr_setflags(&attributes, flags) == 0,
-              posix_spawnattr_setpgroup(&attributes, 0) == 0 else {
+              posix_spawnattr_setpgroup(&attributes, 0) == 0,
+              posix_spawnattr_setsigmask(&attributes, &emptyMask) == 0,
+              posix_spawnattr_setsigdefault(&attributes, &defaultSignals) == 0 else {
             throw POSIXError(.EINVAL)
         }
 
