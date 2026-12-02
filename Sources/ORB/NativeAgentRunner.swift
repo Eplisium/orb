@@ -231,7 +231,7 @@ enum NativeAgentRunner {
                         tools: request.tools, toolChoice: request.toolChoice, settings: settings)
                 case .retry(let delay):
                     transientAttempts += 1
-                    await onEvent(.retrying(AgentTurnRecovery.label(for: error, attempt: transientAttempts)))
+                    await onEvent(.retrying(AgentTurnRecovery.label(attempt: transientAttempts)))
                     try await recoverySleep(delay)
                 }
                 // Discard whatever this failed attempt produced before re-sending.
@@ -520,7 +520,7 @@ enum NativeAgentRunner {
                     tools: nil, toolChoice: nil, settings: settings)
             case .retry(let delay):
                 finalTransientAttempts += 1
-                await onEvent(.retrying(AgentTurnRecovery.label(for: error, attempt: finalTransientAttempts)))
+                await onEvent(.retrying(AgentTurnRecovery.label(attempt: finalTransientAttempts)))
                 try await recoverySleep(delay)
             }
             // Discard whatever this failed attempt produced before re-sending.

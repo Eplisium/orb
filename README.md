@@ -132,7 +132,7 @@ ORB_STREAM_SNAPSHOT_DIR=/tmp/orb-snapshots swift test --filter StreamingPresenta
 ORB_REASONING_SNAPSHOT=/tmp/reasoning.png swift test --filter ReasoningPresentationTests
 ```
 
-Strict concurrency checking (`StrictConcurrency=targeted`) is enabled as warnings in `Package.swift`. The package still builds in Swift 5 language mode.
+`ORBCore`, `ORBDesign` and the `ORB` app build in the Swift 6 language mode (full data-race checking). The tests stay in Swift 5 mode with `StrictConcurrency=targeted` as warnings.
 
 ### Continuous integration
 

@@ -58,7 +58,7 @@ package enum AgentTurnRecovery {
         .cannotLoadFromNetwork, .resourceUnavailable, .internationalRoamingOff
     ]
 
-    package static func label(for error: Error, attempt: Int) -> String {
+    package static func label(attempt: Int) -> String {
         "Connection problem — retrying (\(attempt)/\(maxTransientRetries))…"
     }
 

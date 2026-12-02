@@ -121,6 +121,8 @@ dependency must remove more weight or risk than it adds.
 
 ## Follow-ups (in-house, no dependency)
 
+Status: all three are done — `2c339e7` (signal state, with `W6MProcessSignalTests`), `250f123` (event-driven wait; the 105 process tests pass with the 1 s fallback raised to 30 s) and `a3a62a3` (parity tests).
+
 1. **Replace the 5 ms polling with events.** `ProcessBox.waitForExit` holds
    one libdispatch worker thread per running command for the command's whole
    life, up to the 30-minute limit, and wakes every 5 ms. Variant B's
