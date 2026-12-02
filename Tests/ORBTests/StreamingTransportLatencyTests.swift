@@ -9,20 +9,76 @@ import Testing
 /// body (or iterates it byte-by-byte through a fixed-size block) does not
 /// surface a chunk until the buffer fills or the body ends. That makes
 /// time-to-first-token track the whole response instead of the first chunk —
-/// exactly the "not snappy" symptom. Asserting on *ordering and timing*, not
-/// just final content, is what catches it.
+/// exactly the "not snappy" symptom. Asserting on *ordering*, not just final
+/// content, is what catches it.
+///
+/// The delivery tests are causal rather than wall-clock: in lockstep mode the
+/// server does not send chunk N+1 (or close the body) until the test's reader
+/// has actually received chunk N. A non-buffering transport always satisfies
+/// that, however slowly a loaded host schedules the reader; a buffering
+/// transport never can, because it withholds chunk N until more bytes or EOF
+/// arrive — so the server's wait times out and the test fails. Comparing
+/// arrival timestamps instead flaked under the full parallel suite (a starved
+/// reader sees on-time chunks late, which looks exactly like buffering).
 @Suite(.serialized)
 struct StreamingTransportLatencyTests {
 
+    /// How long the lockstep server waits for the reader to acknowledge a
+    /// chunk. Generous on purpose: it only bounds how long a *broken*
+    /// (buffering) transport takes to fail; a correct one never waits on it.
+    private static let lockstepTimeout: TimeInterval = 10
+
+    /// Shared between the reader (records what it received) and the server
+    /// thread (blocks until a given chunk has reached the reader).
+    private final class LatencyLockstepGate: @unchecked Sendable {
+        private let condition = NSCondition()
+        private var received = ""
+
+        func record(_ text: String) {
+            condition.lock()
+            received += text
+            condition.broadcast()
+            condition.unlock()
+        }
+
+        /// Blocks the calling (server) thread until the reader has received
+        /// `marker`, or until `timeout`. Returns whether it was received.
+        func waitUntilReceived(_ marker: String, timeout: TimeInterval) -> Bool {
+            condition.lock()
+            defer { condition.unlock() }
+            let deadline = Date(timeIntervalSinceNow: timeout)
+            while !received.contains(marker) {
+                if !condition.wait(until: deadline) { return received.contains(marker) }
+            }
+            return true
+        }
+    }
+
     /// Minimal single-connection HTTP server that writes pre-scripted chunks
-    /// with a delay between each, then closes.
+    /// with a delay between each — or, with a `lockstep` gate, only after the
+    /// reader has received the previous chunk — then closes.
     private final class ChunkedServer: @unchecked Sendable {
         private let listener: FileHandle
         private var socket: Int32 = -1
         let port: UInt16
+        private let ackLock = NSLock()
+        private var acks: [Bool] = []
 
-        init(chunks: [String], gap: TimeInterval, headerDelay: TimeInterval = 0) throws {
-            var fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        /// One entry per lockstep wait, in chunk order: whether the reader had
+        /// received that chunk before the server sent anything after it.
+        var acknowledgements: [Bool] {
+            ackLock.lock()
+            defer { ackLock.unlock() }
+            return acks
+        }
+
+        init(
+            chunks: [String],
+            gap: TimeInterval,
+            headerDelay: TimeInterval = 0,
+            lockstep gate: LatencyLockstepGate? = nil
+        ) throws {
+            let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
             var yes: Int32 = 1
             setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
 
@@ -53,7 +109,8 @@ struct StreamingTransportLatencyTests {
             listener = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
 
             let listenFD = fd
-            Thread.detachNewThread {
+            let ackTimeout = StreamingTransportLatencyTests.lockstepTimeout
+            Thread.detachNewThread { [self] in
                 var clientAddr = sockaddr()
                 var clientLen = socklen_t(MemoryLayout<sockaddr>.size)
                 let client = Darwin.accept(listenFD, &clientAddr, &clientLen)
@@ -77,15 +134,32 @@ struct StreamingTransportLatencyTests {
                 """
                 _ = header.withCString { Darwin.send(client, $0, strlen($0), 0) }
 
+                var gaveUp = false
                 for chunk in chunks {
                     // HTTP chunked framing: size in hex, CRLF, payload, CRLF.
                     let framed = String(format: "%lX\r\n%@\r\n", chunk.utf8.count, chunk)
                     _ = framed.withCString { Darwin.send(client, $0, strlen($0), 0) }
-                    Thread.sleep(forTimeInterval: gap)
+                    if let gate {
+                        // Hold every later byte (and EOF) until the reader has
+                        // this chunk. After one miss, stop waiting so a broken
+                        // transport fails in one timeout, not one per chunk.
+                        guard !gaveUp else { continue }
+                        let received = gate.waitUntilReceived(chunk, timeout: ackTimeout)
+                        recordAck(received)
+                        gaveUp = !received
+                    } else {
+                        Thread.sleep(forTimeInterval: gap)
+                    }
                 }
                 _ = "0\r\n\r\n".withCString { Darwin.send(client, $0, strlen($0), 0) }
                 Thread.sleep(forTimeInterval: 0.05)
             }
+        }
+
+        private func recordAck(_ received: Bool) {
+            ackLock.lock()
+            acks.append(received)
+            ackLock.unlock()
         }
 
         func shutdown() {
@@ -99,23 +173,22 @@ struct StreamingTransportLatencyTests {
 
     @Test("each SSE chunk is delivered as it arrives, not buffered to the end")
     func chunksArriveIncrementally() async throws {
-        let gap = 0.12
         let chunks = (0..<4).map { "data: {\"n\":\($0)}\n\n" }
-        let server = try ChunkedServer(chunks: chunks, gap: gap)
+        let gate = LatencyLockstepGate()
+        let server = try ChunkedServer(chunks: chunks, gap: 0, lockstep: gate)
         defer { server.shutdown() }
 
-        // Measured from before the request: the server cannot send the last
-        // chunk earlier than 3 gaps after its headers, however slow the host.
-        let start = Date()
         let transport = URLSessionStreamingTransport()
         let stream = try await transport.bytes(for: makeRequest(port: server.port)).body
 
-        var arrivals: [TimeInterval] = []
+        var deliveries = 0
         var received = ""
         for try await data in stream {
             guard !data.isEmpty else { continue }
-            arrivals.append(Date().timeIntervalSince(start))
-            received += String(decoding: data, as: UTF8.self)
+            deliveries += 1
+            let text = String(decoding: data, as: UTF8.self)
+            received += text
+            gate.record(text)
         }
 
         // All payload must survive intact.
@@ -123,43 +196,39 @@ struct StreamingTransportLatencyTests {
             #expect(received.contains("{\"n\":\(i)}"))
         }
 
-        let firstArrival = try #require(arrivals.first)
-        let totalSpan = try #require(arrivals.last)
-
-        // The decisive assertion: the first chunk lands at least a full gap
-        // before the last. A buffering transport delivers everything at the
-        // end, so firstArrival would be roughly totalSpan. Relative, not
-        // absolute, so a slow CI host does not flake it.
-        #expect(firstArrival < totalSpan - gap,
-                "first chunk took \(firstArrival)s of \(totalSpan)s — transport is buffering")
-        #expect(totalSpan >= gap * 3,
-                "expected the server's pacing to be observable")
-        #expect(arrivals.count >= 2,
-                "expected multiple discrete deliveries, got \(arrivals.count)")
+        // The decisive assertion: every chunk reached the reader while the
+        // server was still holding back everything after it (the next chunk,
+        // or EOF for the last one). A buffering transport withholds chunk 0
+        // until more bytes or EOF arrive, so the very first wait times out.
+        #expect(server.acknowledgements == [true, true, true, true],
+                "chunks not delivered before the server sent more: \(server.acknowledgements) — transport is buffering")
+        #expect(deliveries >= 4,
+                "expected one delivery per lockstep chunk, got \(deliveries)")
     }
 
     @Test("a chunk far smaller than any internal buffer is still delivered promptly")
     func smallChunkIsNotWithheld() async throws {
-        // A single tiny chunk followed by a long pause. An implementation that
-        // waits for a 4KB block to fill would stall here until the body closed.
-        let server = try ChunkedServer(chunks: ["data: hi\n\n"], gap: 0.4)
+        // A single tiny chunk, then the server holds the body open until the
+        // reader has it. An implementation that waits for a 4KB block to fill
+        // (or for the body to close) can never deliver it in that window.
+        let chunk = "data: hi\n\n"
+        let gate = LatencyLockstepGate()
+        let server = try ChunkedServer(chunks: [chunk], gap: 0, lockstep: gate)
         defer { server.shutdown() }
 
         let transport = URLSessionStreamingTransport()
         let stream = try await transport.bytes(for: makeRequest(port: server.port)).body
 
-        let start = Date()
-        var firstAt: TimeInterval?
+        var received = ""
         for try await data in stream where !data.isEmpty {
-            if firstAt == nil { firstAt = Date().timeIntervalSince(start) }
+            let text = String(decoding: data, as: UTF8.self)
+            received += text
+            gate.record(text)
         }
-        // The body closes no earlier than the server's 0.4 s pause after the
-        // chunk. Compare against that instead of a fixed wall-clock budget so
-        // a slow CI host does not flake it.
-        let closedAt = Date().timeIntervalSince(start)
 
-        let arrival = try #require(firstAt)
-        #expect(arrival < closedAt - 0.2, "tiny chunk withheld for \(arrival)s of \(closedAt)s")
+        #expect(received == chunk)
+        #expect(server.acknowledgements == [true],
+                "tiny chunk was withheld until the body closed — transport is buffering")
     }
 
     @Test("cancelling a body reader releases it before the next network chunk")
