@@ -1,0 +1,15 @@
+# Periphery (https://github.com/peripheryapp/periphery) dead-code scan.
+# Run it with `bash scripts/periphery.sh`; see docs/build-and-release.md.
+#
+# Results are advisory: review every finding before deleting code. SwiftUI,
+# Codable, Objective-C and test-only entry points are retained below because
+# Periphery cannot see them being used through the runtime.
+#
+# Test targets stay indexed, so a declaration used only from Tests/ counts as
+# used, and Swift Testing `@Test` functions are retained.
+retain_swift_ui_previews: true
+retain_codable_properties: true
+retain_objc_accessible: true
+retain_unused_protocol_func_params: true
+disable_update_check: true
+relative_results: true
