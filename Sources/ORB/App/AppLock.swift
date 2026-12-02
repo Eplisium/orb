@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import LocalAuthentication
 
 /// What one authentication attempt produced. Cancelling the system prompt is
@@ -40,7 +41,8 @@ enum LockCopy {
 /// are the user's login session and FileVault. Session-scoped by design:
 /// every app launch asks once.
 @MainActor
-final class AppLock: ObservableObject {
+@Observable
+final class AppLock {
     static let enabledKey = "orb.appLock.enabled"
     static let unlockReason = "Unlock ORB and allow access to your API keys and sessions."
 
@@ -48,16 +50,16 @@ final class AppLock: ObservableObject {
     /// storage and evaluation.
     static let shared = AppLock()
 
-    @Published private(set) var isUnlocked: Bool
-    @Published private(set) var isUnlocking = false
-    @Published var lastFailureMessage: String?
+    private(set) var isUnlocked: Bool
+    private(set) var isUnlocking = false
+    var lastFailureMessage: String?
 
     private let defaults: UserDefaults
     private let authenticate: (String) async -> AppLockAuthResult
     /// The lock screen asks once by itself per lock episode; after that (for
     /// example after a cancel) the user clicks Unlock. Prevents a
     /// prompt → cancel → app re-activates → prompt loop.
-    private var autoPromptedThisEpisode = false
+    @ObservationIgnored private var autoPromptedThisEpisode = false
 
     /// - Parameters:
     ///   - defaults: where the "require unlock" preference lives.
@@ -104,14 +106,20 @@ final class AppLock: ObservableObject {
         defaults.object(forKey: enabledKey) as? Bool ?? true
     }
 
-    var isEnabled: Bool { Self.isEnabled(in: defaults) }
+    /// Lives in `defaults`, so observation is registered by hand: views
+    /// reading it refresh when `setEnabled` changes it.
+    var isEnabled: Bool {
+        access(keyPath: \.isEnabled)
+        return Self.isEnabled(in: defaults)
+    }
 
     /// True while the gate is up: menu commands and the palette are inert.
     var isLocked: Bool { !isUnlocked }
 
     func setEnabled(_ enabled: Bool) {
-        defaults.set(enabled, forKey: Self.enabledKey)
-        objectWillChange.send()
+        withMutation(keyPath: \.isEnabled) {
+            defaults.set(enabled, forKey: Self.enabledKey)
+        }
         // Disabling the gate opens immediately; re-enabling re-arms for the
         // next launch instead of yanking the UI away mid-task.
         if !enabled { isUnlocked = true }

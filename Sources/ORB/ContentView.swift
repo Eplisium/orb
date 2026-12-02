@@ -632,7 +632,7 @@ struct ContentView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var databaseFailure: DatabaseLaunchFailure?
     @State private var activeSheet: ShellSheet?
-    @EnvironmentObject private var focusManager: FocusManager
+    @Environment(FocusManager.self) private var focusManager
     @EnvironmentObject private var shell: ShellController
     // Application-owned dependencies (W07).
     @EnvironmentObject private var environment: AppEnvironment
@@ -640,8 +640,8 @@ struct ContentView: View {
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool
     @AppStorage(PriceUnit.defaultsKey) private var priceUnit: PriceUnit = .perMillion
-    @ObservedObject private var appLock = AppLock.shared
-    @ObservedObject private var approvalAttention = ApprovalAttention.shared
+    private var appLock = AppLock.shared
+    private var approvalAttention = ApprovalAttention.shared
     @State private var startedPostUnlockWork = false
     @State private var showOnboarding = false
     @State private var showFilters = false

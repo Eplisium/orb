@@ -1,18 +1,17 @@
-import Combine
 import Testing
 @testable import ORB
 
 @Suite("App command routing")
 struct AppCommandTests {
     @Test("Find Models command publishes its focus request")
+    @MainActor
     func findModelsPublishesFocusRequest() {
         let manager = FocusManager()
-        var didPublish = false
-        let cancellable = manager.objectWillChange.sink { didPublish = true }
+        let recorder = ObservationRecorder { manager.searchFocused }
 
         manager.searchFocused = true
 
-        #expect(didPublish)
-        withExtendedLifetime(cancellable) {}
+        #expect(recorder.changeCount == 1)
+        #expect(recorder.values == [false, true])
     }
 }

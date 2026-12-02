@@ -140,7 +140,7 @@ extension ShellShortcuts {
 /// The "Model" menu, acting on the browser's selected model.
 struct ModelCommands: Commands {
     @ObservedObject var shell: ShellController
-    @ObservedObject var lock: AppLock = .shared
+    var lock: AppLock = .shared
 
     var body: some Commands {
         CommandMenu("Model") {

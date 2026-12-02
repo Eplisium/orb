@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - Chat and Agent chrome logic (Phase 5)
 //
@@ -120,10 +121,11 @@ final class ConversationSectionsCache {
 
 /// Persisted, ordered set of pinned conversation IDs. Takes its defaults as a
 /// seam so tests never touch the real preferences.
-final class ConversationPinStore: ObservableObject {
+@Observable
+final class ConversationPinStore {
     private let defaults: UserDefaults
     private let key: String
-    @Published private(set) var order: [UUID]
+    private(set) var order: [UUID]
 
     init(defaults: UserDefaults = .standard, key: String) {
         self.defaults = defaults
@@ -597,9 +599,10 @@ enum ComposerKeyPolicy {
 /// handler awaits `present`; the sheet calls `decide`. Anything still open
 /// when a run stops is denied, so nothing is ever approved by default.
 @MainActor
-final class ApprovalPresenter: ObservableObject {
-    @Published private(set) var queue = ApprovalQueue()
-    private var waiting: [UUID: CheckedContinuation<ApprovalCoordinator.Decision, Never>] = [:]
+@Observable
+final class ApprovalPresenter {
+    private(set) var queue = ApprovalQueue()
+    @ObservationIgnored private var waiting: [UUID: CheckedContinuation<ApprovalCoordinator.Decision, Never>] = [:]
 
     func present(_ request: ApprovalCoordinator.Request) async -> ApprovalCoordinator.Decision {
         await withTaskCancellationHandler {

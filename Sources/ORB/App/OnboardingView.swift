@@ -140,9 +140,10 @@ enum OnboardingGate {
 // MARK: - Key status (existence only)
 
 @MainActor
-final class KeyStatusModel: ObservableObject {
+@Observable
+final class KeyStatusModel {
     /// nil = unknown (review mode: the store is deliberately never consulted).
-    @Published private(set) var hasInferenceKey: Bool?
+    private(set) var hasInferenceKey: Bool?
     private let store: any CredentialSecretStore
     private let reviewMode: Bool
 
@@ -187,11 +188,12 @@ struct PKCEOnboardingSignIn: OnboardingSignIn {
 // MARK: - Controller
 
 @MainActor
-final class OnboardingController: ObservableObject {
-    @Published private(set) var flow: OnboardingFlow
-    @Published var pastedInferenceKey = ""
-    @Published var managementDraft = ""
-    @Published private(set) var managementError: String?
+@Observable
+final class OnboardingController {
+    private(set) var flow: OnboardingFlow
+    var pastedInferenceKey = ""
+    var managementDraft = ""
+    private(set) var managementError: String?
 
     private let credentials: any CredentialSecretStore
     private let outcomeStore: any OnboardingOutcomeStore
@@ -199,8 +201,8 @@ final class OnboardingController: ObservableObject {
     private let reviewMode: Bool
     private let openURL: (URL) -> Void
     private let activateApp: () -> Void
-    private var activeSignIn: (any OnboardingSignIn)?
-    private var signInTask: Task<Void, Error>?
+    @ObservationIgnored private var activeSignIn: (any OnboardingSignIn)?
+    @ObservationIgnored private var signInTask: Task<Void, Error>?
 
     static let reviewModeMessage = "Review mode is on: ORB will not read or write the Keychain."
 
@@ -388,8 +390,8 @@ extension SidebarSection {
 struct NeedsKeyGate<Content: View>: View {
     let studio: NeedsKeyStudio
     @ViewBuilder var content: () -> Content
-    @StateObject private var status = KeyStatusModel()
-    @ObservedObject private var signIn = OpenRouterSignInModel.shared
+    @LazyState private var status = KeyStatusModel()
+    private var signIn = OpenRouterSignInModel.shared
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -414,7 +416,7 @@ struct NeedsKeyGate<Content: View>: View {
 
 struct NeedsKeyBanner: View {
     let content: NeedsKeyContent
-    @ObservedObject var signIn: OpenRouterSignInModel
+    var signIn: OpenRouterSignInModel
     let action: () -> Void
 
     var body: some View {
@@ -481,12 +483,12 @@ struct NeedsKeyBanner: View {
 // MARK: - Sheet
 
 struct OnboardingView: View {
-    @StateObject private var controller: OnboardingController
+    @LazyState private var controller: OnboardingController
     let onFinish: () -> Void
 
     @MainActor
     init(controller: OnboardingController? = nil, onFinish: @escaping () -> Void) {
-        _controller = StateObject(wrappedValue: controller ?? OnboardingController())
+        _controller = LazyState(wrappedValue: controller ?? OnboardingController())
         self.onFinish = onFinish
     }
 

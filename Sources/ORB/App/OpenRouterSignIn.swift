@@ -9,13 +9,14 @@ import AppKit
 // entry point shows the same "waiting for your browser" state.
 
 @MainActor
-final class OpenRouterSignInModel: ObservableObject {
+@Observable
+final class OpenRouterSignInModel {
     /// The app-wide flow used by Settings and the needs-key banners.
     static let shared = OpenRouterSignInModel()
 
-    @Published private(set) var phase: SignInPhase = .idle
+    private(set) var phase: SignInPhase = .idle
     /// Bumped after every successful sign-in, so key-status views refresh.
-    @Published private(set) var completedCount = 0
+    private(set) var completedCount = 0
 
     private let credentials: any CredentialSecretStore
     private let makeSignIn: () -> any OnboardingSignIn
@@ -23,8 +24,8 @@ final class OpenRouterSignInModel: ObservableObject {
     private let openURL: (URL) -> Void
     private let activateApp: () -> Void
     private let announceSuccess: () -> Void
-    private var active: (any OnboardingSignIn)?
-    private var task: Task<Void, Error>?
+    @ObservationIgnored private var active: (any OnboardingSignIn)?
+    @ObservationIgnored private var task: Task<Void, Error>?
 
     static let successMessage = "Signed in with OpenRouter. Your key is saved in the Keychain."
 
@@ -118,7 +119,7 @@ final class OpenRouterSignInModel: ObservableObject {
 
 /// The "Sign in with OpenRouter" control, with its waiting and failure states.
 struct OpenRouterSignInButton: View {
-    @ObservedObject var model: OpenRouterSignInModel
+    var model: OpenRouterSignInModel
     var prominent = true
     var controlSize: ControlSize = .regular
 

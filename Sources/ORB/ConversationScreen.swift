@@ -27,7 +27,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     /// Undo for the last message delete; shown only while no session undo is.
     @State private var messageUndo: UndoToastItem<ChatService.MessageDeletion>? = nil
     @State private var dropTargeted = false
-    @StateObject private var pins: ConversationPinStore
+    @LazyState private var pins: ConversationPinStore
     @State private var selectedSessionIDs = Set<UUID>()
     @State private var selectedModelId = ""
     @AppStorage private var defaultModelId: String
@@ -61,7 +61,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
         _messageText = StudioState(wrappedValue: "", "\(spec.storagePrefix).messageText")
         _undoSnapshot = StudioState(wrappedValue: nil, "\(spec.storagePrefix).undoSnapshot")
         _pendingEdit = StudioState(wrappedValue: nil, "\(spec.storagePrefix).pendingEdit")
-        _pins = StateObject(wrappedValue: ConversationPinStore(key: spec.pinKey))
+        _pins = LazyState(wrappedValue: ConversationPinStore(key: spec.pinKey))
         _defaultModelId = AppStorage(wrappedValue: "", spec.defaultModelKey)
     }
 

@@ -8,11 +8,11 @@ import AppKit
 struct SettingsView: View {
     @StateObject private var account = AccountService()
     @StateObject private var directory = DirectoryService()
-    @StateObject private var keySave = SaveFeedback(what: "API key")
-    @StateObject private var managementSave = SaveFeedback(what: "Management key")
-    @StateObject private var storage = StorageDiagnosticsModel()
-    @ObservedObject private var signIn = OpenRouterSignInModel.shared
-    @ObservedObject private var updates = UpdateChecker.shared
+    @State private var keySave = SaveFeedback(what: "API key")
+    @State private var managementSave = SaveFeedback(what: "Management key")
+    @LazyState private var storage = StorageDiagnosticsModel()
+    private var signIn = OpenRouterSignInModel.shared
+    private var updates = UpdateChecker.shared
     @AppStorage(SettingsPane.storageKey) private var paneRaw = SettingsPane.general.rawValue
     private var pane: Binding<SettingsPane> {
         Binding(get: { (SettingsPane(rawValue: paneRaw) ?? .general).visiblePane }, set: { paneRaw = $0.rawValue })
@@ -28,7 +28,7 @@ struct SettingsView: View {
     // itself is always read from `account.hasManagementKey`.
     @State private var management = ManagementKeyPanel()
     @State private var showRemoveManagementKeyConfirmation = false
-    @ObservedObject private var appLock = AppLock.shared
+    private var appLock = AppLock.shared
     @AppStorage(OPMode.key) private var opMode = false
     @State private var confirmOPMode = false
     @AppStorage(AppLockPolicy.idleMinutesKey) private var idleMinutes = AppLockPolicy.defaultIdleMinutes

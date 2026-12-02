@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import AppKit
 
 // MARK: - Storage & Diagnostics (Settings → Advanced)
@@ -168,12 +169,13 @@ struct DatabaseCompaction: Equatable, Sendable {
 }
 
 @MainActor
-final class StorageDiagnosticsModel: ObservableObject {
-    @Published private(set) var report: StorageReport?
-    @Published private(set) var isMeasuring = false
-    @Published private(set) var isCompacting = false
-    @Published private(set) var lastCompaction: DatabaseCompaction?
-    @Published private(set) var compactionError: String?
+@Observable
+final class StorageDiagnosticsModel {
+    private(set) var report: StorageReport?
+    private(set) var isMeasuring = false
+    private(set) var isCompacting = false
+    private(set) var lastCompaction: DatabaseCompaction?
+    private(set) var compactionError: String?
 
     let locations: StorageLocations
     private let measure: @Sendable (StorageLocations) async -> StorageReport

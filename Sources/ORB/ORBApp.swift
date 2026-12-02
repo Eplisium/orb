@@ -4,7 +4,7 @@ import AppKit
 @main
 struct ORBApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @StateObject private var focusManager = FocusManager()
+    @State private var focusManager = FocusManager()
     @StateObject private var shell = ShellController()
     // Application-owned dependencies (W07): one container for the app's
     // lifetime, handed to the view tree so features can stop creating
@@ -19,7 +19,7 @@ struct ORBApp: App {
         Window("ORB", id: ORBShell.mainWindowID) {
             ContentView()
                 .orbAppearance()
-                .environmentObject(focusManager)
+                .environment(focusManager)
                 .environmentObject(shell)
                 .environmentObject(environment)
                 .frame(
@@ -51,8 +51,8 @@ struct ORBApp: App {
 struct ShellCommands: Commands {
     @ObservedObject var shell: ShellController
     let focusManager: FocusManager
-    @ObservedObject var lock: AppLock = .shared
-    @ObservedObject var updates: UpdateChecker = .shared
+    var lock: AppLock = .shared
+    var updates: UpdateChecker = .shared
     @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.conversationActions) private var conversationActions
 
@@ -161,8 +161,9 @@ struct WindowChromeConfigurator: NSViewRepresentable {
 }
 
 /// Simple bridge to allow the App scene's `.commands` to focus the search field in ContentView.
-final class FocusManager: ObservableObject {
-    @Published var searchFocused = false
+@Observable
+final class FocusManager {
+    var searchFocused = false
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - Update check (public GitHub releases, no credentials)
 //
@@ -122,7 +123,8 @@ struct URLSessionUpdateTransport: UpdateTransport {
 }
 
 @MainActor
-final class UpdateChecker: ObservableObject {
+@Observable
+final class UpdateChecker {
     static let shared = UpdateChecker()
 
     static let latestReleaseURL = URL(string: "https://api.github.com/repos/Eplisium/orb/releases/latest")!
@@ -133,8 +135,8 @@ final class UpdateChecker: ObservableObject {
     static let announcedKey = "orb.updates.announcedVersion"
     static let checkInterval: TimeInterval = 24 * 60 * 60
 
-    @Published private(set) var isChecking = false
-    @Published private(set) var lastResult: UpdateCheckResult?
+    private(set) var isChecking = false
+    private(set) var lastResult: UpdateCheckResult?
 
     let currentVersion: String
     private let transport: any UpdateTransport
@@ -161,8 +163,13 @@ final class UpdateChecker: ObservableObject {
 
     /// Default ON; Settings → General → Updates turns it off.
     var automaticallyChecks: Bool {
-        get { defaults.object(forKey: Self.autoCheckKey) as? Bool ?? true }
-        set { defaults.set(newValue, forKey: Self.autoCheckKey); objectWillChange.send() }
+        get {
+            access(keyPath: \.automaticallyChecks)
+            return defaults.object(forKey: Self.autoCheckKey) as? Bool ?? true
+        }
+        set {
+            withMutation(keyPath: \.automaticallyChecks) { defaults.set(newValue, forKey: Self.autoCheckKey) }
+        }
     }
 
     var lastCheckDate: Date? { defaults.object(forKey: Self.lastCheckKey) as? Date }
@@ -206,7 +213,7 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
-    private var backgroundTask: Task<Void, Never>?
+    @ObservationIgnored private var backgroundTask: Task<Void, Never>?
 
     func check() async -> UpdateCheckResult {
         if isChecking, let lastResult { return lastResult }

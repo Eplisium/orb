@@ -3,7 +3,7 @@ import SwiftUI
 /// Content of the native Settings scene (⌘,). Gated on the app lock so the
 /// separate Settings window cannot bypass the lock screen.
 struct SettingsSceneView: View {
-    @ObservedObject private var lock = AppLock.shared
+    private var lock = AppLock.shared
 
     var body: some View {
         Group {

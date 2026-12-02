@@ -130,12 +130,13 @@ struct CompareMatrixView: View {
 // MARK: - Save feedback
 
 @MainActor
-final class SaveFeedback: ObservableObject {
-    @Published private(set) var status: SaveStatus = .idle
+@Observable
+final class SaveFeedback {
+    private(set) var status: SaveStatus = .idle
     private let what: String
     private let center: ToastCenter
     private let displayTime: Duration
-    private var fade: Task<Void, Never>?
+    @ObservationIgnored private var fade: Task<Void, Never>?
 
     init(what: String, center: ToastCenter = AppToasts.center, displayTime: Duration = .seconds(2)) {
         self.what = what

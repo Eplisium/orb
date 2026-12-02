@@ -12,7 +12,7 @@ struct CommandPaletteView: View {
     @State private var highlighted: String?
     @FocusState private var fieldFocused: Bool
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var lock = AppLock.shared
+    private var lock = AppLock.shared
 
     private var effectiveIndex: PaletteIndex {
         var index = index

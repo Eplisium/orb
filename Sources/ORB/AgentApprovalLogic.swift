@@ -266,10 +266,11 @@ enum UnifiedDiff {
 /// the Agent item and a notification can reach someone in another app. The
 /// sheet itself still lives with the run's own presenter.
 @MainActor
-final class ApprovalAttention: ObservableObject {
+@Observable
+final class ApprovalAttention {
     static let shared = ApprovalAttention()
 
-    @Published private(set) var pending: [UUID: ApprovalCoordinator.Request] = [:]
+    private(set) var pending: [UUID: ApprovalCoordinator.Request] = [:]
     var pendingCount: Int { pending.count }
 
     /// Requests waiting on runs that belong to one sidebar section.
@@ -280,7 +281,7 @@ final class ApprovalAttention: ObservableObject {
     /// Posts the "approval needed" notification. `StudioNotifier` stays
     /// silent while the app is active on that section (the sheet is already
     /// on screen) and never prompts from tests. Injectable for tests.
-    var notify: @MainActor (_ section: String, _ title: String, _ body: String) -> Void = { section, title, body in
+    @ObservationIgnored var notify: @MainActor (_ section: String, _ title: String, _ body: String) -> Void = { section, title, body in
         StudioNotifier.shared.finished(section: section, title: title, body: body)
     }
 

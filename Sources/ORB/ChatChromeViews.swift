@@ -35,7 +35,7 @@ struct ConversationSearchField: View {
 struct ConversationSectionsList: View {
     let conversations: [ChatConversation]
     @Binding var query: String
-    @ObservedObject var pins: ConversationPinStore
+    var pins: ConversationPinStore
     let selectedID: UUID?
     let accent: Color
     let icon: String
@@ -615,7 +615,7 @@ private struct ApprovalFieldView: View {
 
 /// Observes the presenter directly so the sheet appears the moment a request is queued.
 struct ApprovalSheetModifier: ViewModifier {
-    @ObservedObject var presenter: ApprovalPresenter
+    var presenter: ApprovalPresenter
     var isPresentationHost = true
 
     func body(content: Content) -> some View {

@@ -9,7 +9,7 @@ import AppKit
 /// active app (at launch, or when you come back after an idle relock), so
 /// unlocking is one touch rather than a click and then a touch.
 struct LockScreenView: View {
-    @ObservedObject var lock: AppLock
+    var lock: AppLock
     let accent: Color
     /// Opens Settings on the pane that holds the lock preference (the caller
     /// stores `SettingsPane.lockSettings` first), so it is one click away.
