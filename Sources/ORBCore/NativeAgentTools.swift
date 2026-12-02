@@ -648,9 +648,21 @@ package enum NativeAgentTools {
         }
         private let state = Mutex(State())
         private let sendSignal: ProcessSignalSender
+        /// Wakes `waitForExit` when something it watches may have changed:
+        /// the leader exited, a pipe reached EOF, or the command was
+        /// cancelled or timed out. A surplus signal only costs one more pass.
+        private let wake = DispatchSemaphore(value: 0)
+        /// Upper bound on one wait without an event, in case an exit event
+        /// arrives before `waitid` can observe the exited leader.
+        private static let backstop: TimeInterval = 1
 
         init(sendSignal: @escaping ProcessSignalSender = { Darwin.kill($0, $1) }) {
             self.sendSignal = sendSignal
+        }
+
+        /// A watched pipe reached EOF.
+        func pipeClosed() {
+            wake.signal()
         }
 
         /// The time limit passed: stop the group like a cancellation, but
@@ -688,6 +700,7 @@ package enum NativeAgentTools {
                     }
                 }
             }
+            wake.signal()
         }
 
         private func signalProcessGroup(_ pid: pid_t, signal: Int32) {
@@ -696,7 +709,7 @@ package enum NativeAgentTools {
         }
 
         private enum WaitStep {
-            case sleep(TimeInterval)
+            case wait(TimeInterval)
             case exited(Int32)
             case failed(POSIXErrorCode)
         }
@@ -719,8 +732,18 @@ package enum NativeAgentTools {
             _ expectedPID: pid_t,
             pipesClosed: @Sendable () -> Bool
         ) throws -> Int32 {
+            // A kqueue process source reports the leader's exit without
+            // reaping it, so the zombie still reserves the PID and group.
+            // Registered before the first check: an exit before this point is
+            // seen by that check, a later one fires the source.
+            let exitSource = DispatchSource.makeProcessSource(
+                identifier: expectedPID, eventMask: .exit, queue: .global(qos: .utility)
+            )
+            exitSource.setEventHandler { [wake] in wake.signal() }
+            exitSource.resume()
+            defer { exitSource.cancel() }
             while true {
-                // Each pass inspects and signals under the lock; sleeping
+                // Each pass inspects and signals under the lock; waiting
                 // happens outside it so terminate() is never blocked.
                 let step: WaitStep = state.withLock { state in
                     guard state.pid == expectedPID else { return .failed(.ECHILD) }
@@ -730,7 +753,7 @@ package enum NativeAgentTools {
                         if remaining > .zero {
                             let parts = remaining.components
                             let seconds = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
-                            return .sleep(min(0.005, seconds))
+                            return .wait(seconds)
                         }
                         signalProcessGroup(expectedPID, signal: SIGKILL)
                         state.forceKillDeadline = nil
@@ -753,13 +776,13 @@ package enum NativeAgentTools {
                         return .failed(POSIXErrorCode(rawValue: code) ?? .EIO)
                     }
                     guard info.si_pid == expectedPID, pipesClosed() else {
-                        return .sleep(0.005)
+                        return .wait(Self.backstop)
                     }
                     return Self.reap(expectedPID, &state)
                 }
                 switch step {
-                case .sleep(let seconds):
-                    Thread.sleep(forTimeInterval: seconds)
+                case .wait(let seconds):
+                    _ = wake.wait(timeout: .now() + seconds)
                 case .exited(let code):
                     return code
                 case .failed(let code):
@@ -784,15 +807,18 @@ package enum NativeAgentTools {
 
         init(limit: Int = 60_000) { self.limit = limit }
 
-        func append(_ chunk: Data) {
+        /// Returns true only for the chunk that first reports EOF.
+        @discardableResult
+        func append(_ chunk: Data) -> Bool {
             state.withLock { state in
                 guard !chunk.isEmpty else {
-                    state.eof = true
-                    return
+                    defer { state.eof = true }
+                    return !state.eof
                 }
                 let remaining = max(0, limit - state.data.count)
                 state.data.append(chunk.prefix(remaining))
                 state.omitted += max(0, chunk.count - remaining)
+                return false
             }
         }
 
@@ -924,13 +950,15 @@ package enum NativeAgentTools {
                         let progress = onOutput.map { OutputProgress(sink: $0) }
                         outputPipe.fileHandleForReading.readabilityHandler = {
                             let chunk = $0.availableData
-                            output.append(chunk)
+                            let reachedEOF = output.append(chunk)
                             progress?.append(chunk)
+                            if reachedEOF { box.pipeClosed() }
                         }
                         errorPipe.fileHandleForReading.readabilityHandler = {
                             let chunk = $0.availableData
-                            errors.append(chunk)
+                            let reachedEOF = errors.append(chunk)
                             progress?.append(chunk)
+                            if reachedEOF { box.pipeClosed() }
                         }
                         defer {
                             outputPipe.fileHandleForReading.readabilityHandler = nil
