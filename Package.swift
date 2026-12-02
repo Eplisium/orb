@@ -2,8 +2,8 @@
 import PackageDescription
 
 /// Swift 6 data-race diagnostics at the `targeted` level, reported as warnings
-/// for the targets that stay in the Swift 5 language mode (`swiftLanguageModes`):
-/// the `ORB` app and the tests. None are errors. The current unique-warning
+/// for the target that stays in the Swift 5 language mode (`swiftLanguageModes`):
+/// the tests. None are errors. The current unique-warning
 /// counts (clean build, Swift 6.4) are the ceiling in
 /// `scripts/warnings-baseline.txt`, which CI enforces. Move toward `complete`
 /// and then the Swift 6 language mode by fixing these, not by silencing them.
@@ -11,7 +11,7 @@ let strictConcurrency: [SwiftSetting] = [
     .enableExperimentalFeature("StrictConcurrency=targeted")
 ]
 
-/// The libraries build in the Swift 6 language mode: complete data-race
+/// The libraries and the `ORB` app build in the Swift 6 language mode: complete data-race
 /// checking, every diagnostic an error. Approachable-concurrency features
 /// (`NonisolatedNonsendingByDefault`, default `MainActor` isolation) stay off
 /// so `nonisolated async` code keeps running where it always has.
@@ -42,7 +42,7 @@ let package = Package(
             name: "ORB",
             dependencies: ["ORBCore", "ORBDesign"],
             path: "Sources/ORB",
-            swiftSettings: strictConcurrency
+            swiftSettings: swift6
         ),
         .testTarget(
             name: "ORBTests",
