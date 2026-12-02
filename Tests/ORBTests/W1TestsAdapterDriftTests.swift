@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // TESTS-14: the advanced adapters follow the live public OpenAPI
 // (https://openrouter.ai/openapi.json, fetched 2026-11-14): `/batches` sits

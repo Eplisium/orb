@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import Foundation
 @testable import ORB
+@testable import ORBCore
 
 private func job(
     _ poll: JobPollingState, submission: JobSubmissionState = .submitted, remote: String? = "r1",

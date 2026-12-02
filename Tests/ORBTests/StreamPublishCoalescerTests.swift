@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Stream publish coalescing")
 @MainActor

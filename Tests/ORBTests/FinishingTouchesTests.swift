@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import Foundation
 @testable import ORB
+@testable import ORBCore
 @testable import ORBDesign
 
 private func res(_ scenario: String, _ model: String, ok: Bool = true, msg: String? = nil,

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Video job polling lifecycle", .serialized)
 @MainActor

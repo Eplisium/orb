@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import ORB
+@testable import ORBCore
 @testable import ORBDesign
 
 // Regression tests for the model-browser, settings and app-shell audit batch.

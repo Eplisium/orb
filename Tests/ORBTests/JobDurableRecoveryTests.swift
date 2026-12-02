@@ -2,6 +2,7 @@ import Foundation
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // The lead owns serial RED/GREEN execution; delegates do not compile or test.
 // These contracts previously ran RED against the memory-only baseline shim.

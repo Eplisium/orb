@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /*
  OFFLINE REGRESSIONS — lead owns compilation and RED/GREEN execution.

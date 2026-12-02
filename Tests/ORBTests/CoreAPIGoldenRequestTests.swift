@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Whole-request and error-surface goldens for the Core/API adapters
 // (Messages, Responses, Batch) and the management inventory service.

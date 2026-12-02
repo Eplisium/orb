@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import os
 import ORBDesign
+import ORBCore
 
 // MARK: - Dependency-free syntax highlighting for code blocks
 //

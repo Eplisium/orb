@@ -2,6 +2,7 @@ import Foundation
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // F07 round-trip coverage: OpenRouter's structured `reasoning_details` must
 // survive stream decode → domain message → persistence → next tool turn with

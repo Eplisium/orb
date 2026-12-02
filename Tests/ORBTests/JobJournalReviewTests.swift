@@ -3,6 +3,7 @@ import Foundation
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Lead-owned RED/GREEN execution only; this file was authored without compilation.
 // All databases and journals are disposable scratch fixtures. No shared service,

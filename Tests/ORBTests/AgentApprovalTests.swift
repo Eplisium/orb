@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ORB
+@testable import ORBCore
 
 private actor ScriptClient: OpenRouterClientProtocol {
     private var scripts: [[OpenRouterStreamEvent]]

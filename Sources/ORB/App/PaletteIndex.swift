@@ -1,4 +1,5 @@
 import Foundation
+import ORBCore
 
 // MARK: - Fuzzy matching and palette index (Phase 2). Pure and testable.
 

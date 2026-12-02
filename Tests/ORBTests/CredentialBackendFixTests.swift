@@ -2,6 +2,7 @@ import Foundation
 import Security
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Faults and races are confined to this fake; no real Keychain operations.
 private final class CredentialFixBackend: KeychainBackend, @unchecked Sendable {

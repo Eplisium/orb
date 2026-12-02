@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Wave 1, agent track: approval keys (AGENT-1), argument-aware approval for
 // file tools (AGENT-2), approval attention (AGENT-3), approval details and

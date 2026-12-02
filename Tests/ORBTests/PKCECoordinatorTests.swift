@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // PKCE coordinator — service level, per the verified OpenRouter docs:
 //

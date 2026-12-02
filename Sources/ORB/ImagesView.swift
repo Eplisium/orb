@@ -3,6 +3,7 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 import ORBDesign
+import ORBCore
 
 /// Unpinned requests can be routed to any endpoint. A slug pin is shown only
 /// when it names exactly one advertised endpoint; otherwise its capabilities

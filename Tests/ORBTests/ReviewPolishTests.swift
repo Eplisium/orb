@@ -2,6 +2,7 @@ import Foundation
 import Security
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Review mode never reaches the Keychain")
 struct ReviewModeKeychainTests {

@@ -3,6 +3,7 @@ import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 import ORBDesign
+import ORBCore
 
 // Local outputs are intentionally not mixed with OpenRouter's remote Files API.
 func creationExtension(_ creation: SavedCreation) -> String {

@@ -2,6 +2,7 @@ import Foundation
 import Security
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// In-memory stand-in for the Security framework. Never touches the real
 /// Keychain; every operation is logged and any status can be forced to fail.

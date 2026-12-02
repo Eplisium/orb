@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// End-to-end tests that spawn a real stdio MCP server subprocess and drive it
 /// through the actual `MCPConnection`. These exercise process launch, JSON-RPC

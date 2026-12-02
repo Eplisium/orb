@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Verifies the DB patch proposed for the core/studio owners (not committed by tests track).
 @Suite("W1 tests: persistence patch round trip", .serialized)

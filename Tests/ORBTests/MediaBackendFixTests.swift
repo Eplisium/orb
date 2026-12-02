@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Offline regressions for backend audit B06/B14/B15/B19/B20.
 /// Job/asset persistence is explicitly in-memory. VideoGenService currently

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Wave 1, agent track: MCP settings and lifecycle (AGENT-8..11, AGENT-14),
 // prompt enhancer model fallback (V-5).

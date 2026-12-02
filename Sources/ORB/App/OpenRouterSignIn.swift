@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import ORBDesign
+import ORBCore
 
 // MARK: - Sign in with OpenRouter (PKCE), reusable
 //

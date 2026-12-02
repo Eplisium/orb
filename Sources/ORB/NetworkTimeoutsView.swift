@@ -1,5 +1,6 @@
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 /// Settings section for network timeouts (Settings → Advanced).
 ///

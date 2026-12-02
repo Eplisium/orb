@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// The `Synchronization.Mutex` conversions must keep each critical section
 /// whole: concurrent writers never interleave, readers see complete states.

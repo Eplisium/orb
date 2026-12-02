@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Live OP Mode check against a real model. Opt-in: ORB_LIVE=1. Takes the
 /// key from ORB_LIVE_KEY (never ORB's Keychain), an in-memory conversation store, and the test

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Reasoning text presentation")
 @MainActor

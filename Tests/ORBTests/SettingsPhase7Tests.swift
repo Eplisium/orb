@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import Foundation
 @testable import ORB
+@testable import ORBCore
 @testable import ORBDesign
 
 private func freshDefaults() -> UserDefaults {

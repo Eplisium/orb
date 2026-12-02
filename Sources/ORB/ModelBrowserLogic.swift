@@ -1,4 +1,5 @@
 import Foundation
+import ORBCore
 
 // MARK: - Model browser logic (Phase 4)
 //
@@ -56,22 +57,6 @@ enum ModelCapability: String, CaseIterable, Codable, Hashable, Identifiable, Sen
         case .embeddings: return model.isEmbeddingModel
         case .free: return model.isFree
         }
-    }
-}
-
-// MARK: Formatting
-
-enum BrowserFormat {
-    /// "$3" for whole dollars, otherwise the shared two-to-four decimal form.
-    static func price(_ perMillion: Double) -> String {
-        if perMillion == perMillion.rounded() { return "$" + String(format: "%.0f", perMillion) }
-        return PriceFormat.perMillion(perMillion)
-    }
-
-    static func context(_ tokens: Int) -> String {
-        if tokens >= 1_000_000 { return String(format: "%.1fM", Double(tokens) / 1_000_000) }
-        if tokens >= 1000 { return "\(tokens / 1000)K" }
-        return "\(tokens)"
     }
 }
 
@@ -658,20 +643,6 @@ struct ModelRowFacts: Equatable {
     }
 }
 
-// MARK: Endpoint facts
-
-extension ModelEndpoint {
-    /// Per-token input price used to rank providers. A real $0 is 0, so a
-    /// free endpoint is the cheapest; variable ("-1") and missing prices are
-    /// nil and rank last. (`promptCostPer1M` is nil for $0 as well.)
-    var rankingInputPrice: Double? { PriceDisplay.perToken(pricing?.prompt) }
-
-    /// The lowest input price in `endpoints`, for the "Cheapest input" seal.
-    static func cheapestInputPrice(in endpoints: [ModelEndpoint]) -> Double? {
-        endpoints.compactMap(\.rankingInputPrice).min()
-    }
-}
-
 enum EndpointUptime {
     /// Uptime as a percentage in 0...100. The API documents a percentage
     /// (99.89), so a value of 1 is a real 1% outage, never a fraction.
@@ -693,35 +664,6 @@ enum EndpointUptime {
 // MARK: Catalog routes and names
 
 extension ModelInfo {
-    /// API routes from the catalog's top-level `endpoints`; nil when the
-    /// field is missing (caches written by older builds).
-    var apiRoutes: [String]? {
-        guard let values = apiEndpoints?.values, !values.isEmpty else { return nil }
-        return values
-    }
-
-    /// `:batch` variants: callable only through `/api/v1/batches`.
-    var isBatchOnly: Bool {
-        if let routes = apiRoutes { return routes.allSatisfy { $0.hasSuffix("/batches") } }
-        return id.hasSuffix(":batch")
-    }
-
-    /// Whether `/chat/completions` accepts this model. Without route data
-    /// (older caches) everything but a `:batch` id is assumed to.
-    var supportsChatCompletions: Bool {
-        if let routes = apiRoutes { return routes.contains { $0.hasSuffix("/chat/completions") } }
-        return !id.hasSuffix(":batch")
-    }
-
-    /// Text comes out (or the catalog doesn't say).
-    var producesText: Bool {
-        outputModalities.isEmpty || outputModalities.contains("text")
-    }
-
-    /// Usable by Chat, Agent and Test Suite: a chat-completions model that
-    /// answers in text.
-    var isChatCapable: Bool { supportsChatCompletions && producesText }
-
     /// Callable on `/api/v1/embeddings`.
     var supportsEmbeddingsAPI: Bool {
         if let routes = apiRoutes { return routes.contains { $0.hasSuffix("/embeddings") } }

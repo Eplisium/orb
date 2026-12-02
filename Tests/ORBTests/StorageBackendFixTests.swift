@@ -2,6 +2,7 @@ import Foundation
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 private struct StorageBackendNeverNetworkClient: OpenRouterClientProtocol {
     func stream(_ request: OpenRouterRequest) async throws -> AsyncThrowingStream<OpenRouterStreamEvent, Error> {

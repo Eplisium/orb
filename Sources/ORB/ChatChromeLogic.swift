@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import ORBCore
 
 // MARK: - Chat and Agent chrome logic (Phase 5)
 //

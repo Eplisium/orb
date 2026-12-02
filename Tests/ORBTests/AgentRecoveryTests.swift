@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Client that fails a scripted number of times before answering.
 private actor FlakyClient: OpenRouterClientProtocol {

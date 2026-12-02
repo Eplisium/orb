@@ -2,6 +2,7 @@ import Foundation
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Review regressions: behavioral RED is to be run by the lead before source edits.
 /// Only UUID-scoped disposable files/SQLite connections are used. No shared stores,

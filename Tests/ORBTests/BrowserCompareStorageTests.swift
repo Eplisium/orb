@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import SQLite3
 @testable import ORB
+@testable import ORBCore
 
 private func cm(_ id: String, prompt: String = "0.000001", cache: String? = nil, pricing: Pricing? = nil, maxOut: Int? = nil, iq: Double? = nil, cutoff: String? = nil, params: [String] = []) -> ModelInfo {
     ModelInfo(

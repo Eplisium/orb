@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// B03/B17/B18 regressions. Only the uniquely named local fixture is launched.
 /// Registry tests inject an in-memory config source. They never read or replace

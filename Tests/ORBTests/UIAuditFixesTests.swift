@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 @testable import ORBDesign
 
 // Regression coverage for the 2026-10-07 hands-on UI audit (UI-01 … UI-10).

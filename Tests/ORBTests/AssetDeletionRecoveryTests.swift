@@ -2,6 +2,7 @@ import Foundation
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Asset deletion recovery", .serialized)
 @MainActor

@@ -1,4 +1,5 @@
 import Foundation
+import ORBCore
 
 /// Rewrites a rough image/video prompt into a richer one using a text model.
 /// It no longer needs a model pinned in Agent: see `PromptEnhancer.resolveModel`.

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Agent accounting and explicit permissions")
 struct AgentAccountingFixTests {

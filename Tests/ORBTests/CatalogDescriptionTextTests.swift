@@ -1,5 +1,6 @@
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Catalog description plain text")
 struct CatalogDescriptionTextTests {

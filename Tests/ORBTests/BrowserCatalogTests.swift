@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ORB
+@testable import ORBCore
 
 private func fixture(_ name: String) throws -> Data {
     guard let url = Bundle.module.url(forResource: name, withExtension: "json", subdirectory: "Fixtures") else {

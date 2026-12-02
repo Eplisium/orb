@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import SwiftUI
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Wave 1 shell: shortcut table")
 struct ShortcutTableTests {

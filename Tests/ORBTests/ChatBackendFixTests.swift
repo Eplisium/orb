@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Regressions promoted from the isolated backend audit. All storage is
 /// in-memory SQLite; clients and credentials are fixtures, never live services.

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @MainActor
 private func result(_ scenario: String, _ model: String, success: Bool, unverified: Bool = false,

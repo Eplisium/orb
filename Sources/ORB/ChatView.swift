@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import ORBDesign
+import ORBCore
 
 /// A polished OpenRouter chat playground — direct model conversations with
 /// streaming, temperature/max-token controls, and live cost tracking.

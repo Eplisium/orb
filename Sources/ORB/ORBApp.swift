@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import ORBDesign
+import ORBCore
 
 @main
 struct ORBApp: App {

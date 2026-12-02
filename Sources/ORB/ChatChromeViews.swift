@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 // MARK: - Chat and Agent chrome components (Phase 5)
 

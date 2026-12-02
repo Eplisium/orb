@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Lints every unified-logging call in the ORB modules (Sources/ORB*) so a secret, prompt, tool
 /// payload, or error description can never reach the system log, and so

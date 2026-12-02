@@ -2,6 +2,7 @@ import Foundation
 import CryptoKit
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // W06 — AssetStore: atomic writes, checksum dedupe, and recoverable errors.
 

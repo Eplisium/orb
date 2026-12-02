@@ -1,11 +1,6 @@
 import Foundation
 import Observation
-
-enum PlaygroundMode: String, CaseIterable, Identifiable, Sendable {
-    case agent = "Agent"
-    case chat = "Chat"
-    var id: String { rawValue }
-}
+import ORBCore
 
 /// App-facing conversation coordinator. Every asynchronous mutation is scoped
 /// to the run, conversation, and assistant-message IDs captured at start.

@@ -5,6 +5,7 @@ import SwiftUI
 import Testing
 
 @testable import ORB
+@testable import ORBCore
 @testable import ORBDesign
 
 // Wave 1, track shell: SHELL-1…14, V-2, CORE-3, CORE-12 (update check),

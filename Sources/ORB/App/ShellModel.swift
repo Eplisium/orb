@@ -1,5 +1,6 @@
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 // MARK: - App shell model (Phase 2)
 //

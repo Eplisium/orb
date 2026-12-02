@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Wave-1 tests track: pure logic behind TESTS-1, 5, 6, 7, 9, 10, 11, 12, 13.
 

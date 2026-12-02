@@ -1,4 +1,5 @@
 import Foundation
+import ORBCore
 
 /// ORB's function-calling loop. Every model turn uses the same streaming client
 /// as direct Chat, and tool fragments are assembled by choice/tool index.

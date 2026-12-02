@@ -3,6 +3,7 @@ import Darwin
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Opt-in subprocess fixture. The external watchdog kills only its owned process
 /// helper PID at a signalled boundary, then runs a fresh verifier. No app singleton,

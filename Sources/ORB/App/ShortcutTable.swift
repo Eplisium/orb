@@ -1,4 +1,5 @@
 import SwiftUI
+import ORBCore
 
 // MARK: - Keyboard shortcut table
 //

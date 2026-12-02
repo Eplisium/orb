@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import ORB
+@testable import ORBCore
 
 // MARK: - App lock (Touch ID / password unlock)
 //

@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 private func creation(_ kind: SavedCreation.Kind = .image, age: TimeInterval) -> SavedCreation {
     let checksum = String(repeating: "a", count: 64)

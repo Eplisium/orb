@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // W11 contract tests for the read-only management inventory adapter.
 //

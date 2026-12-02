@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import AppKit
+import ORBCore
 
 // MARK: - Storage & Diagnostics (Settings → Advanced)
 //

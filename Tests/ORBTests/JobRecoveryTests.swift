@@ -2,6 +2,7 @@ import Foundation
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // W06 — durable jobs: migration, restart recovery, terminal monotonicity,
 // and local-stop semantics. No network: every media flow uses the shared

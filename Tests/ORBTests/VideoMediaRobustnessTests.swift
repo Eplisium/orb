@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Scripted transport keyed by request path. Each path has its own queue of
 /// outcomes so concurrent polls of different jobs are independent. Never

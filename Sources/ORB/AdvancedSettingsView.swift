@@ -1,5 +1,6 @@
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 /// Full OpenRouter parameter surface: sampling, penalties, reasoning, routing,
 /// fallbacks, and plugins.

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("MCP discovery cancellation", .serialized)
 struct MCPDiscoveryCancellationTests {

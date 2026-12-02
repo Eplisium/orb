@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 private actor ScriptedOpenRouterClient: TimedOpenRouterStreaming {
     struct Script: Sendable {

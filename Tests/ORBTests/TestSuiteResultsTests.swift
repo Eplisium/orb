@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import Foundation
 @testable import ORB
+@testable import ORBCore
 
 private func result(
     _ title: String, model: String = "a/m", success: Bool = true, message: String? = nil,

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("W1 core: JSONValue.jsonText")
 struct W1CoreJSONValueTests {

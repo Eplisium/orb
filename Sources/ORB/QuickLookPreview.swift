@@ -1,5 +1,6 @@
 import AppKit
 import Quartz
+import ORBCore
 
 /// Shows library items in the system Quick Look panel. Files are written to the
 /// caches directory (never next to user data) and removed again when the panel closes.

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /*
  DESIGN CONTRACT — proposed, not implemented or executed by this change.

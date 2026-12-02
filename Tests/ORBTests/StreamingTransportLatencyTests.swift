@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Exercises the real `URLSessionStreamingTransport` against a genuine local
 /// HTTP server that emits SSE chunks with deliberate pauses between them.

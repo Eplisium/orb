@@ -2,6 +2,7 @@ import Foundation
 import UniformTypeIdentifiers
 import AppKit
 import ImageIO
+import ORBCore
 
 /// NSOpenPanel content types for chat attachments. Kept out of the view so
 /// the literal list doesn't burden the view's type checker.

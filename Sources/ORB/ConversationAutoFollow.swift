@@ -1,4 +1,5 @@
 import SwiftUI
+import ORBCore
 
 // MARK: - Transcript auto-follow (shared by Chat and Agent)
 //

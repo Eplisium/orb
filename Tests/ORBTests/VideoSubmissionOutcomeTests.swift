@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Honest submission-outcome recording for video submissions (W01 gate "no
 // duplicate paid submission" + W06 durability):

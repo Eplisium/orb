@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ORB
+@testable import ORBCore
 
 private func conv(_ title: String, model: String = "openai/gpt", daysAgo: Double = 0, now: Date, mode: PlaygroundMode = .chat) -> ChatConversation {
     ChatConversation(title: title, modelId: model, mode: mode, createdAt: now.addingTimeInterval(-daysAgo * 86_400))

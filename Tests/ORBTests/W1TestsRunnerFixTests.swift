@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Wave-1 tests track: TestRunner spend, ceiling, latency and streaming fixes
 // (TESTS-2, 3, 4, 8, 12). Real NativeAgentRunner with scripted clients; no network.

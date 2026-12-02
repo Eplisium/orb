@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 // MARK: - Settings logic (Phase 7)
 //

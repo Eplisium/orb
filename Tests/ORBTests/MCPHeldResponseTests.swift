@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 private final class MCPHeldConfigSource: @unchecked Sendable {
     private let lock = NSLock()

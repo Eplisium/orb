@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import ORBDesign
+import ORBCore
 
 /// A polished native agent playground — ORB's own function-calling
 /// agent that can browse the web, work with files, run commands, automate Mac

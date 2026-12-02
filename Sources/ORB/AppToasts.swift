@@ -1,5 +1,6 @@
 import AppKit
 import ORBDesign
+import ORBCore
 
 /// App-wide toast entry points (Phase 8). One shared `ToastCenter` is hosted at
 /// the root of the main window; everything else calls these helpers.

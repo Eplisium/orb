@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 // Split out of TestSuiteView.swift for readability.
 

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Wave-1 integration: the cross-track hook-ups applied on main after the
 // eight tracks landed. Helpers are prefixed `W1Integ` to stay unique.

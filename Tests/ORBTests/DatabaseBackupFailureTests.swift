@@ -3,6 +3,7 @@ import Foundation
 import SQLite3
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Database backup failure", .serialized)
 struct DatabaseBackupFailureTests {

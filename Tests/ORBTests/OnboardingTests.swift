@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ORB
+@testable import ORBCore
 
 // MARK: - Test doubles (no Keychain, no network, no real UserDefaults)
 

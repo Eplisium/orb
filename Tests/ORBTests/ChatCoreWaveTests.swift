@@ -3,6 +3,7 @@ import Testing
 import SwiftUI
 import AppKit
 @testable import ORB
+@testable import ORBCore
 
 // Shared fixtures for the Wave 1 chat-core behaviors: MCP policy wiring,
 // incremental persistence, model switching, wire-history hygiene.

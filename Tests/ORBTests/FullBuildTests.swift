@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // MARK: - Full-build codec tests (Phases A–D)
 //

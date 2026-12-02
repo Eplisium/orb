@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Assistant image export", .serialized)
 @MainActor

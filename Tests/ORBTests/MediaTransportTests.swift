@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // MARK: - Shared mock fixtures (also used by VideoJobLifecycleTests)
 

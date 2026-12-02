@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Offline visual fixture: set ORB_STREAM_SNAPSHOT_DIR to write PNGs. It never
 /// reads Keychain, opens the production database, or calls OpenRouter.

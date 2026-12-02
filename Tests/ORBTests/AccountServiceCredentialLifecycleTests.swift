@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Store whose deletion always fails while the secret stays present.
 private final class LifecycleStuckStore: CredentialSecretStore, @unchecked Sendable {

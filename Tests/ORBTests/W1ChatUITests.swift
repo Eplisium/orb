@@ -5,6 +5,7 @@ import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 @testable import ORB
+@testable import ORBCore
 
 // MARK: - Fixtures
 

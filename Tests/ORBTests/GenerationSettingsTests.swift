@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// The request encoder is the highest-risk surface in the OpenRouter
 /// integration: a wrong key name or an unintentionally-emitted default silently

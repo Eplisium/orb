@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import ORBDesign
+import ORBCore
 
 /// Settings → Usage & Credits: saved spend, requests, and tokens from the local ledger,
 /// plus observable pending-write failures and an explicit retry action.

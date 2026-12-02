@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Wave 1, track chat-core: CHAT-1, CHAT-8, CHAT-10, CHAT-12, CORE-4,
 // AGENT-3, AGENT-7, V-1, V-7.

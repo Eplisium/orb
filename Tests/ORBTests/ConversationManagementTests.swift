@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 @testable import ORB
+@testable import ORBCore
 
 @MainActor
 private final class RecordingStore: ConversationStore {

@@ -1,4 +1,5 @@
 import Foundation
+import ORBCore
 
 // MARK: - Browser collection consistency
 //

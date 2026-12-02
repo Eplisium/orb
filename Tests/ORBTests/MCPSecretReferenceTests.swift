@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Secret references must identify one (config, variable) pair unambiguously.
 /// Sanitized display names are not unique: `prod_api` and `prod-api` both

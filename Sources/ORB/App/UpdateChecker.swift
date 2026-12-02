@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import ORBDesign
+import ORBCore
 
 // MARK: - Update check (public GitHub releases, no credentials)
 //

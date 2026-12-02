@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 @Suite("Test evaluation boundaries")
 struct TestEvaluationBoundaryTests {

@@ -1,4 +1,5 @@
 import Foundation
+import ORBCore
 
 /// The view's Undo handle is consumed only by a successful restore or an explicit,
 /// non-busy dismissal. Every asynchronous callback carries its removal generation.

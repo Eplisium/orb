@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Deferred UI wiring (F01 step 5 / F03 / F09 / W09 step 3), testable cores:
 //   1. Settings management-key section — panel rules + copy, driven through

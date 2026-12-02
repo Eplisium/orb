@@ -3,6 +3,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // MARK: - Auto-follow decisions (macOS 15 `onScrollGeometryChange` inputs)
 

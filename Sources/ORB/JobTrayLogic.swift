@@ -1,5 +1,6 @@
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 // MARK: - Job tray (Phase 6)
 //

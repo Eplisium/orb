@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import AppKit
 @testable import ORB
+@testable import ORBCore
 
 /// Renders the new chrome in light and dark, at a large text size, and checks
 /// each produces a non-blank image. Run separately from timing suites:

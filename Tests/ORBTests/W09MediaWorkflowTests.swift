@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // W09 — media and file workflows, testable core:
 //   1. video resume from durable job records (no new submission),

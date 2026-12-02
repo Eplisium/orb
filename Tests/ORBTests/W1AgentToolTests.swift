@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Wave 1, agent track: run_command limits and quit cleanup (AGENT-4),
 // write previews (AGENT-6), cut-off tool calls (AGENT-7), truthful prompt

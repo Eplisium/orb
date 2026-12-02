@@ -14,6 +14,14 @@ let package = Package(
     name: "ORB",
     platforms: [.macOS(.v15)],
     targets: [
+        // UI-free core: models, OpenRouter client and streaming, persistence,
+        // MCP, agent tool plumbing, credentials, jobs, logging. Must not
+        // import SwiftUI/AppKit or depend on ORBDesign/ORB.
+        .target(
+            name: "ORBCore",
+            path: "Sources/ORBCore",
+            swiftSettings: strictConcurrency
+        ),
         // SwiftUI/AppKit design system: tokens, typography, motion and the
         // shared ORB components. Depends on nothing else in the package.
         .target(
@@ -23,13 +31,13 @@ let package = Package(
         ),
         .executableTarget(
             name: "ORB",
-            dependencies: ["ORBDesign"],
+            dependencies: ["ORBCore", "ORBDesign"],
             path: "Sources/ORB",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "ORBTests",
-            dependencies: ["ORB", "ORBDesign"],
+            dependencies: ["ORB", "ORBCore", "ORBDesign"],
             path: "Tests/ORBTests",
             resources: [
                 .copy("Fixtures")

@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 /// The conversation screen Chat and Agent share: session sidebar, header,
 /// transcript with auto-follow and find, composer, edit / regenerate, export,

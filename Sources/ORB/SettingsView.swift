@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import ORBDesign
+import ORBCore
 
 /// Settings: General (appearance, prices, notifications, security, updates,
 /// about), Accounts & Keys, Usage & Credits, MCP and Advanced (network,

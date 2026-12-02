@@ -1,20 +1,8 @@
 import SwiftUI
 import ORBDesign
+import ORBCore
 
 // MARK: - Model Row
-
-/// Compact price text: at least two decimals, trailing zeros trimmed
-/// beyond that ("$2.00", "$2.50", "$0.15", "$0.0375") so columns read evenly.
-enum PriceFormat {
-    static func perMillion(_ value: Double) -> String {
-        var text = String(format: "%.4f", value)
-        while text.hasSuffix("0"), let dot = text.firstIndex(of: "."),
-              text.distance(from: dot, to: text.endIndex) > 3 {
-            text.removeLast()
-        }
-        return "$" + text
-    }
-}
 
 /// Callbacks a row needs; rows take plain values plus these so a change to
 /// one model's state does not invalidate every row via the whole view model.

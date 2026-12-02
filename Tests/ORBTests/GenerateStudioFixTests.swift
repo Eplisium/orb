@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 // Regression tests for Generate-studio fixes: split image runs, endpoint
 // lookup gating, transcription uploads, media file names, the Current Key

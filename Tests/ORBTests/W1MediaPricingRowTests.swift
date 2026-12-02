@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Image/audio catalog entries price tokens at zero and charge per image,
 /// image token or request instead; the browser must not call them "Free".

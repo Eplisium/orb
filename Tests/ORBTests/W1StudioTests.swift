@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 @testable import ORBDesign
 
 // Wave 1 — studio track. No network: every flow uses MockMediaTransport.

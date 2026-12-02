@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import Foundation
 @testable import ORB
+@testable import ORBCore
 @testable import ORBDesign
 
 /// Source-level guards for Phase 8 rules, so they stay true as the app changes.

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBCore
 
 /// Live end-to-end coverage for MCP's non-tool capabilities: resources and
 /// prompts, plus the synthetic tool bridge that makes them reachable by a
