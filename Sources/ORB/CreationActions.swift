@@ -47,13 +47,56 @@ enum CreationActions {
         }
     }
 
+    /// Failures the shared actions report that are not file errors.
+    enum Failure: LocalizedError, Equatable {
+        case previewUnavailable
+        case pasteboardRejected
+        case noWindow
+
+        var errorDescription: String? {
+            switch self {
+            case .previewUnavailable: return "Quick Look can't preview this file."
+            case .pasteboardRejected: return "The clipboard didn't accept it."
+            case .noWindow: return "There is no window to show the share menu in."
+            }
+        }
+    }
+
+    /// One menu action, so every menu runs it and reports failure the same way.
+    enum Item: Equatable {
+        case open, copy, reveal, share
+
+        func failurePrefix(for creation: SavedCreation) -> String {
+            switch self {
+            case .open: return "Couldn't open this file"
+            case .copy: return creation.kind == .image ? "Couldn't copy this image" : "Couldn't copy this file"
+            case .reveal: return "Couldn't show this file in Finder"
+            case .share: return "Couldn't share this file"
+            }
+        }
+    }
+
+    /// Runs `item`; a failure reaches `onError` as one user-facing sentence.
+    static func perform(_ item: Item, _ creation: SavedCreation, in store: SavedCreationsStore,
+                        onError: (String) -> Void) {
+        do {
+            switch item {
+            case .open: try open(creation, in: store)
+            case .copy: try copy(creation, in: store)
+            case .reveal: try reveal(creation, in: store)
+            case .share: try share(creation, in: store)
+            }
+        } catch {
+            onError("\(item.failurePrefix(for: creation)): \(error.localizedDescription)")
+        }
+    }
+
     /// Quick Look preview of the staged, friendly-named copy (STUDIO-1).
     /// Raw PCM has nothing safe to preview and is refused.
-    @discardableResult
-    static func open(_ creation: SavedCreation, in store: SavedCreationsStore) -> Bool {
-        guard LibraryPreview.canQuickLook(creation),
-              let url = try? stagedFileURL(for: creation, in: store) else { return false }
-        return QuickLookPreview.shared.show(fileURLs: [url])
+    static func open(_ creation: SavedCreation, in store: SavedCreationsStore) throws {
+        guard LibraryPreview.canQuickLook(creation) else { throw Failure.previewUnavailable }
+        let url = try stagedFileURL(for: creation, in: store)
+        guard QuickLookPreview.shared.show(fileURLs: [url]) else { throw Failure.previewUnavailable }
     }
 
     /// Item titles in menu order, so tests can assert the shared menu.
@@ -65,29 +108,27 @@ enum CreationActions {
         return titles
     }
 
-    static func reveal(_ creation: SavedCreation, in store: SavedCreationsStore) {
-        guard let url = try? store.fileURL(for: creation) else { return }
+    static func reveal(_ creation: SavedCreation, in store: SavedCreationsStore) throws {
+        let url = try store.fileURL(for: creation)
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     /// Copies an image as image data AND as a file URL (so it pastes into
     /// both image editors and Finder); other kinds copy the file.
-    @discardableResult
-    static func copy(_ creation: SavedCreation, in store: SavedCreationsStore) -> Bool {
-        guard let url = try? stagedFileURL(for: creation, in: store) else { return false }
+    static func copy(_ creation: SavedCreation, in store: SavedCreationsStore) throws {
+        let url = try stagedFileURL(for: creation, in: store)
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         var objects: [NSPasteboardWriting] = [url as NSURL]
         if creation.kind == .image, let image = NSImage(contentsOf: url) { objects.insert(image, at: 0) }
-        let ok = pasteboard.writeObjects(objects)
-        if ok { AppToasts.center.show(creation.kind == .image ? "Image copied" : "File copied", kind: .success) }
-        return ok
+        guard pasteboard.writeObjects(objects) else { throw Failure.pasteboardRejected }
+        AppToasts.center.show(creation.kind == .image ? "Image copied" : "File copied", kind: .success)
     }
 
     /// Shows the system share picker anchored at the mouse in the key window.
-    static func share(_ creation: SavedCreation, in store: SavedCreationsStore) {
-        guard let url = try? stagedFileURL(for: creation, in: store),
-              let view = NSApp.keyWindow?.contentView else { return }
+    static func share(_ creation: SavedCreation, in store: SavedCreationsStore) throws {
+        let url = try stagedFileURL(for: creation, in: store)
+        guard let view = NSApp?.keyWindow?.contentView else { throw Failure.noWindow }
         let picker = NSSharingServicePicker(items: [url])
         let point = view.convert(NSApp.keyWindow?.mouseLocationOutsideOfEventStream ?? .zero, from: nil)
         picker.show(relativeTo: NSRect(origin: point, size: CGSize(width: 1, height: 1)), of: view, preferredEdge: .minY)
@@ -106,19 +147,28 @@ enum CreationActions {
 struct CreationActionItems: View {
     let creation: SavedCreation
     let store: SavedCreationsStore
+    /// Where a failed action is reported; nil shows an error toast instead,
+    /// so a failure is never silent.
+    var onError: ((String) -> Void)? = nil
     /// Re-run in the matching studio (STUDIO-13); nil hides the item.
     var openInStudio: ((SavedCreation) -> Void)? = nil
 
     var body: some View {
         if LibraryPreview.canQuickLook(creation) {
-            Button("Open") { CreationActions.open(creation, in: store) }
+            Button("Open") { run(.open) }
         }
         if let openInStudio, StudioReusePlan.plan(for: creation) != nil {
             Button("Open in Studio") { openInStudio(creation) }
         }
-        Button(creation.kind == .image ? "Copy Image" : "Copy File") { CreationActions.copy(creation, in: store) }
-        Button("Reveal in Finder") { CreationActions.reveal(creation, in: store) }
-        Button("Share…") { CreationActions.share(creation, in: store) }
+        Button(creation.kind == .image ? "Copy Image" : "Copy File") { run(.copy) }
+        Button("Reveal in Finder") { run(.reveal) }
+        Button("Share…") { run(.share) }
+    }
+
+    func run(_ item: CreationActions.Item) {
+        CreationActions.perform(item, creation, in: store) { message in
+            if let onError { onError(message) } else { AppToasts.center.show(message, kind: .error) }
+        }
     }
 }
 
@@ -126,12 +176,19 @@ struct CreationActionItems: View {
 struct CreationActionsMenu: View {
     let creation: SavedCreation
     let store: SavedCreationsStore
-    var onError: (String) -> Void = { _ in }
+    /// Where a failed copy/open/reveal/share is reported (the studio's error
+    /// banner); nil falls back to an error toast.
+    var onError: ((String) -> Void)? = nil
     var openInStudio: ((SavedCreation) -> Void)? = nil
+
+    /// The menu's items, wired to this menu's error sink.
+    var items: CreationActionItems {
+        CreationActionItems(creation: creation, store: store, onError: onError, openInStudio: openInStudio)
+    }
 
     var body: some View {
         Menu {
-            CreationActionItems(creation: creation, store: store, openInStudio: openInStudio)
+            items
         } label: {
             Image(systemName: "ellipsis.circle")
         }

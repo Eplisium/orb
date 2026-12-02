@@ -542,13 +542,13 @@ struct ImagesView: View {
                 .background(.orbSurface(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
-                .onTapGesture { CreationActions.open(creation, in: saved) }
+                .onTapGesture { CreationActions.perform(.open, creation, in: saved) { errorMessage = $0 } }
                 .help("Open")
                 .creationDrag(creation, store: saved)
             HStack(spacing: 6) {
                 Text(creation.prompt ?? creation.modelID).font(.caption).lineLimit(1)
                 Spacer()
-                CreationActionsMenu(creation: creation, store: saved,
+                CreationActionsMenu(creation: creation, store: saved, onError: { errorMessage = $0 },
                                     openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
             }
         }
@@ -557,7 +557,7 @@ struct ImagesView: View {
         .contextMenu {
             if let text = creation.prompt, !text.isEmpty { Button("Reuse Prompt") { prompt = text } }
             Button("Edit") { editSaved(creation) }
-            CreationActionItems(creation: creation, store: saved,
+            CreationActionItems(creation: creation, store: saved, onError: { errorMessage = $0 },
                                 openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
         }
     }
@@ -590,7 +590,7 @@ struct ImagesView: View {
                         .buttonStyle(.link)
                         .help("Show this image in the Library")
                     if let savedCreation {
-                        CreationActionsMenu(creation: savedCreation, store: saved,
+                        CreationActionsMenu(creation: savedCreation, store: saved, onError: { errorMessage = $0 },
                                             openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
                     }
                 } else {

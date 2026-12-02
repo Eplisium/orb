@@ -341,7 +341,7 @@ struct SavedCreationsLibraryView: View {
 
     @ViewBuilder private func itemMenu(_ c: SavedCreation) -> some View {
         Button("Export…") { export(c) }
-        CreationActionItems(creation: c, store: store,
+        CreationActionItems(creation: c, store: store, onError: { errorMessage = $0 },
                             openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
         Divider()
         Button(selection.contains(c.id) ? "Deselect" : "Select") { selection.toggle(c.id) }
