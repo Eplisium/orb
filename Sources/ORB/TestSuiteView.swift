@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ORBDesign
 
 /// Text-only models receive a response check; tool models build projects.
 struct TestSuiteView: View {

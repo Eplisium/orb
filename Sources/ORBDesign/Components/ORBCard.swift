@@ -1,12 +1,22 @@
 import SwiftUI
 
 /// Rounded, softly outlined container for grouped content.
-struct ORBCard<Content: View>: View {
+package struct ORBCard<Content: View>: View {
     var title: String?
     var padding: CGFloat = ORBMetrics.spacingMD
     @ViewBuilder var content: () -> Content
 
-    var body: some View {
+    package init(
+        title: String? = nil,
+        padding: CGFloat = ORBMetrics.spacingMD,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.padding = padding
+        self.content = content
+    }
+
+    package var body: some View {
         VStack(alignment: .leading, spacing: ORBMetrics.spacingSM) {
             if let title { ORBSectionHeader(title) }
             content()

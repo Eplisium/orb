@@ -1,4 +1,5 @@
 import SwiftUI
+import ORBDesign
 
 /// Manages MCP server configurations: add, enable/disable, test, and import
 /// from a standard `mcpServers` JSON blob.

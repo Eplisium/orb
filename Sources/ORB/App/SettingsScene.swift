@@ -1,4 +1,5 @@
 import SwiftUI
+import ORBDesign
 
 /// Content of the native Settings scene (⌘,). Gated on the app lock so the
 /// separate Settings window cannot bypass the lock screen.

@@ -1,6 +1,7 @@
 import Testing
 import AppKit
 @testable import ORB
+@testable import ORBDesign
 
 @MainActor
 @Suite("Phase 8: app toasts")

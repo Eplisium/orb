@@ -2,15 +2,13 @@ import Foundation
 import Testing
 @testable import ORB
 
-/// Lints every unified-logging call in Sources/ORB so a secret, prompt, tool
+/// Lints every unified-logging call in the ORB modules (Sources/ORB*) so a secret, prompt, tool
 /// payload, or error description can never reach the system log, and so
 /// user-derived values never go out `.public`.
 @Suite("Runtime logging privacy")
 struct RuntimeLoggingPrivacyTests {
-    private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/ORB")
-    }
+    /// Every module directory (`Sources/ORB`, `Sources/ORBCore`, `Sources/ORBDesign`).
+    private var sourceFiles: [URL] { ORBSourceTree.swiftFiles().map(\.url) }
 
     /// A Logger call: `ORBLog.<category>.<level>(` or `logger.<level>(`.
     static let logCall = try! NSRegularExpression(
@@ -131,11 +129,10 @@ struct RuntimeLoggingPrivacyTests {
         }
     }
 
-    @Test("every log call in Sources/ORB passes the privacy lint")
+    @Test("every log call in Sources/ORB* passes the privacy lint")
     func sourcesPassPrivacyLint() throws {
-        let files = (FileManager.default.enumerator(at: sourcesRoot, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
-            .filter { $0.pathExtension == "swift" }
-        #expect(files.count > 50, "Sources/ORB not found from #filePath")
+        let files = sourceFiles
+        #expect(files.count > 50, "Sources/ORB* not found from #filePath")
         var offenders: [String] = []
         var callCount = 0
         for file in files {
@@ -162,7 +159,7 @@ struct RuntimeLoggingPrivacyTests {
         ]
         var offenders: [String] = []
         for name in runtime {
-            let text = try String(contentsOf: sourcesRoot.appendingPathComponent(name), encoding: .utf8)
+            let text = try ORBSourceTree.readOrThrow(name)
             for (number, line) in text.components(separatedBy: "\n").enumerated()
             where line.contains("NSLog(") || line.contains("os_log(") || line.range(of: #"^\s*print\("#, options: .regularExpression) != nil {
                 offenders.append("\(name):\(number + 1)")

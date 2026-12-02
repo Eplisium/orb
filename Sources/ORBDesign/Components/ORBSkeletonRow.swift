@@ -2,15 +2,19 @@ import SwiftUI
 
 /// Placeholder row for loading lists. The shimmer is skipped under Reduce
 /// Motion (a static placeholder remains).
-struct ORBSkeletonRow: View {
+package struct ORBSkeletonRow: View {
     var lines = 2
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var phase: CGFloat = -1
 
+    package init(lines: Int = 2) {
+        self.lines = lines
+    }
+
     /// Whether the shimmer should animate. Exposed for tests.
     static func shimmers(reduceMotion: Bool) -> Bool { !ORBMotion.shouldReduce(system: reduceMotion) }
 
-    var body: some View {
+    package var body: some View {
         HStack(spacing: ORBMetrics.spacingSM) {
             RoundedRectangle(cornerRadius: ORBMetrics.radiusSM).fill(fill).frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: ORBMetrics.spacingXS) {

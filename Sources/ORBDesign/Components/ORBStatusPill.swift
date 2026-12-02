@@ -1,8 +1,12 @@
 import SwiftUI
 
 /// Status pill: symbol + label (never colour alone), built on `ORBStatus`.
-struct ORBStatusPill: View {
+package struct ORBStatusPill: View {
     let status: ORBStatus
+
+    package init(status: ORBStatus) {
+        self.status = status
+    }
 
     /// Palette-backed tint for each status, contrast-tested on surfaces.
     static func tone(for status: ORBStatus) -> ORBColorPair {
@@ -15,7 +19,7 @@ struct ORBStatusPill: View {
         }
     }
 
-    var body: some View {
+    package var body: some View {
         let p = ORBTheme.presentation(for: status)
         let tint = Self.tone(for: status).color
         HStack(spacing: ORBMetrics.spacingXXS) {

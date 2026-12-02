@@ -5,6 +5,7 @@ import SwiftUI
 import Testing
 
 @testable import ORB
+@testable import ORBDesign
 
 // Wave 1, track shell: SHELL-1…14, V-2, CORE-3, CORE-12 (update check),
 // CORE-13 (storage & diagnostics). No network, no Keychain, no real
@@ -15,19 +16,15 @@ private func shellW1Defaults() -> UserDefaults {
 }
 
 private enum ShellW1Source {
-    static let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Sources/ORB")
-
+    /// Resolved across every module directory (`ORBSourceTree`).
     static func read(_ relative: String) -> String {
-        (try? String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)) ?? ""
+        ORBSourceTree.read(relative) ?? ""
     }
 
+    /// Paths are relative to their module root (`Sources/<Module>/`).
     static func files(matching predicate: (String) -> Bool) -> [(String, String)] {
-        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return [] }
         var out: [(String, String)] = []
-        for case let url as URL in walker where url.pathExtension == "swift" {
-            let relative = String(url.path.dropFirst(root.path.count + 1))
+        for (relative, url) in ORBSourceTree.swiftFiles() {
             if predicate(relative), let text = try? String(contentsOf: url, encoding: .utf8) {
                 out.append((relative, text))
             }

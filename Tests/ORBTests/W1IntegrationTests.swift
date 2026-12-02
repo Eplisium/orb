@@ -6,12 +6,9 @@ import Testing
 // eight tracks landed. Helpers are prefixed `W1Integ` to stay unique.
 
 private enum W1IntegSource {
-    static let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Sources/ORB")
-
+    /// Resolved across every module directory (`ORBSourceTree`).
     static func read(_ relative: String) -> String {
-        (try? String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)) ?? ""
+        ORBSourceTree.read(relative) ?? ""
     }
 }
 

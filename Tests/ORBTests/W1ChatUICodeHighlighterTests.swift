@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Testing
 @testable import ORB
+@testable import ORBDesign
 
 /// Text of each coloured token, keyed by kind.
 private func w1ChatUITokens(_ source: String, _ language: String) -> [(CodeTokenKind, String)] {

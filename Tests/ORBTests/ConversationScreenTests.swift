@@ -327,9 +327,7 @@ struct ConversationModeSpecTests {
 
 enum ConversationScreenSource {
     static func read(_ file: String) throws -> String {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: root.appendingPathComponent("Sources/ORB/\(file)"), encoding: .utf8)
+        try ORBSourceTree.readOrThrow(file)
     }
 }
 

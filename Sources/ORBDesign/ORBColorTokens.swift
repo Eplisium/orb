@@ -44,7 +44,7 @@ enum ORBAppearance: CaseIterable, Sendable {
 }
 
 /// A semantic colour with an explicit value per appearance.
-struct ORBColorPair: Equatable, Sendable {
+package struct ORBColorPair: Equatable, Sendable {
     let light: ORBRGB
     let dark: ORBRGB
 
@@ -52,7 +52,7 @@ struct ORBColorPair: Equatable, Sendable {
         appearance == .light ? light : dark
     }
 
-    var color: Color { Color(light: light, dark: dark) }
+    package var color: Color { Color(light: light, dark: dark) }
 }
 
 extension Color {
@@ -66,7 +66,7 @@ extension Color {
 
 /// Raw palette values. `ORBTheme` exposes these as `Color`s; tests assert
 /// contrast directly on the RGB data.
-enum ORBPalette {
+package enum ORBPalette {
     // Surfaces
     static let surface = ORBColorPair(light: .init(0.97, 0.97, 0.98), dark: .init(0.11, 0.11, 0.12))
     static let surfaceRaised = ORBColorPair(light: .init(1, 1, 1), dark: .init(0.16, 0.16, 0.18))
@@ -75,20 +75,20 @@ enum ORBPalette {
     // Text
     static let textPrimary = ORBColorPair(light: .init(0.07, 0.07, 0.08), dark: .init(0.96, 0.96, 0.97))
     static let textSecondary = ORBColorPair(light: .init(0.33, 0.33, 0.36), dark: .init(0.70, 0.70, 0.73))
-    static let textTertiary = ORBColorPair(light: .init(0.40, 0.40, 0.43), dark: .init(0.62, 0.62, 0.65))
+    package static let textTertiary = ORBColorPair(light: .init(0.40, 0.40, 0.43), dark: .init(0.62, 0.62, 0.65))
 
     // Status (usable as text on surfaces and as the tint of a pill)
     static let success = ORBColorPair(light: .init(0.05, 0.42, 0.20), dark: .init(0.40, 0.85, 0.55))
     static let warning = ORBColorPair(light: .init(0.58, 0.30, 0.00), dark: .init(1.00, 0.72, 0.30))
     static let danger = ORBColorPair(light: .init(0.74, 0.12, 0.12), dark: .init(1.00, 0.45, 0.42))
-    static let info = ORBColorPair(light: .init(0.04, 0.34, 0.78), dark: .init(0.40, 0.65, 1.00))
+    package static let info = ORBColorPair(light: .init(0.04, 0.34, 0.78), dark: .init(0.40, 0.65, 1.00))
 
     /// Text/icons placed on a solid accent fill. White on light-mode
     /// accents, near-black on the lighter dark-mode accents.
     static let onAccent = ORBColorPair(light: .init(1, 1, 1), dark: .init(0.05, 0.05, 0.06))
 
     /// Opacity of a tint when used as a subtle background.
-    static let subtleFillAlpha = 0.12
+    package static let subtleFillAlpha = 0.12
 
     /// Every (foreground, background) text pairing that must reach
     /// `minimumTextContrast` in both appearances.
@@ -114,14 +114,14 @@ enum ORBPalette {
 
 /// Curated accent set. Each carries a light and a dark variant so accent
 /// text/links and `onAccent` fills pass contrast in both appearances.
-enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
+package enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     case purple, blue, teal, green, orange, pink, red, graphite
 
     /// `@AppStorage` key.
     static let storageKey = "orb.accent"
     static let `default`: AccentChoice = .purple
 
-    var id: String { rawValue }
+    package var id: String { rawValue }
 
     var displayName: String {
         switch self {
@@ -145,7 +145,7 @@ enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Darker (light mode) variant for accent-coloured text and links.
-    var linkPalette: ORBColorPair {
+    package var linkPalette: ORBColorPair {
         let l = palette.light
         return .init(light: .init(l.r * 0.85, l.g * 0.85, l.b * 0.85), dark: palette.dark)
     }

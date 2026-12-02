@@ -8,14 +8,14 @@ import SwiftUI
 // values; adopting these tokens view by view belongs to the supervised
 // shell session.
 
-enum ORBMetrics {
+package enum ORBMetrics {
     // MARK: Spacing scale (pt): 4, 8, 12, 16, 24, 32
 
-    static let spacingXXS: CGFloat = 4
-    static let spacingXS: CGFloat = 8
-    static let spacingSM: CGFloat = 12
-    static let spacingMD: CGFloat = 16
-    static let spacingLG: CGFloat = 24
+    package static let spacingXXS: CGFloat = 4
+    package static let spacingXS: CGFloat = 8
+    package static let spacingSM: CGFloat = 12
+    package static let spacingMD: CGFloat = 16
+    package static let spacingLG: CGFloat = 24
     static let spacingXL: CGFloat = 32
 
     /// The full spacing scale in ascending order. Views pick from these
@@ -26,8 +26,8 @@ enum ORBMetrics {
 
     // MARK: Corner radii scale (Phase 1): 6 / 10 / 14
 
-    static let radiusSM: CGFloat = 6
-    static let radiusMD: CGFloat = 10
+    package static let radiusSM: CGFloat = 6
+    package static let radiusMD: CGFloat = 10
     static let radiusLG: CGFloat = 14
     static let radiusScale: [CGFloat] = [radiusSM, radiusMD, radiusLG]
 
@@ -38,7 +38,7 @@ enum ORBMetrics {
     // band; controls keep their native shape.
 
     /// Cards and grouped content surfaces.
-    static let cardRadius: CGFloat = 10
+    package static let cardRadius: CGFloat = 10
     /// Panels and elevated sheets.
     static let panelRadius: CGFloat = 12
 

@@ -2,12 +2,12 @@ import AppKit
 import Foundation
 import Testing
 @testable import ORB
+@testable import ORBDesign
 
 // Wave 1 — studio track. No network: every flow uses MockMediaTransport.
 
 private func w1StudioSource(_ name: String) throws -> String {
-    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    return try String(contentsOf: root.appendingPathComponent("Sources/ORB/\(name)"), encoding: .utf8)
+    try ORBSourceTree.readOrThrow(name)
 }
 
 private func w1StudioCreation(_ kind: SavedCreation.Kind, prompt: String? = "a cat", model: String = "acme/model",

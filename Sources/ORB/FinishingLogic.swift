@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import ORBDesign
 
 // MARK: - Side-by-side compare (Test Suite)
 
@@ -194,13 +195,6 @@ enum JobNotification {
     static func soundEnabled(defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: soundKey) }
 }
 
-// MARK: - Increase Contrast
-
-enum ORBContrast {
-    static func fillAlpha(base: Double, increased: Bool) -> Double { increased ? min(1, base * 2.5 + 0.04) : base }
-    static func borderWidth(increased: Bool) -> CGFloat { increased ? 2 : 1 }
-}
-
 // MARK: - About
 
 struct AboutInfo {
@@ -236,67 +230,6 @@ struct AboutPane: View {
                 .font(ORBFont.footnote)
         }
         .padding(24)
-    }
-}
-
-/// A faint surface fill that strengthens under Increase Contrast.
-/// Use instead of `Color.primary.opacity(0.0x)` for card and row backgrounds.
-struct ORBSurface: ShapeStyle {
-    let base: Double
-
-    func alpha(for contrast: ColorSchemeContrast) -> Double {
-        ORBContrast.fillAlpha(base: base, increased: contrast == .increased)
-    }
-
-    func resolve(in environment: EnvironmentValues) -> Color {
-        Color.primary.opacity(alpha(for: environment.colorSchemeContrast))
-    }
-}
-
-extension ShapeStyle where Self == ORBSurface {
-    static func orbSurface(_ base: Double) -> ORBSurface { ORBSurface(base: base) }
-}
-
-// MARK: - Text scaling (macOS has no Dynamic Type)
-
-/// `dynamicTypeSize` is a no-op for text on macOS, so ORB scales its own fonts.
-/// `ORBScaledFont` reads this from the environment.
-private struct ORBTextScaleKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
-extension EnvironmentValues {
-    var orbTextScale: CGFloat {
-        get { self[ORBTextScaleKey.self] }
-        set { self[ORBTextScaleKey.self] = newValue }
-    }
-}
-
-extension AppearancePrefs.TextSize {
-    var scale: CGFloat {
-        switch self {
-        case .small: return 0.92
-        case .standard: return 1
-        case .large: return 1.15
-        case .xLarge: return 1.3
-        }
-    }
-}
-
-/// Drop-in for `.font(.system(size: n, ...))` that follows the Text size setting.
-struct ORBScaledFont: ViewModifier {
-    @Environment(\.orbTextScale) private var scale
-    let size: CGFloat
-    let weight: Font.Weight
-    let design: Font.Design
-
-    static func points(_ size: CGFloat, scale: CGFloat) -> CGFloat { max(ORBFont.minimumPointSize, (size * scale).rounded()) }
-
-    func body(content: Content) -> some View {
-        content.font(.system(size: Self.points(size, scale: scale), weight: weight, design: design))
-    }
-}
-
-extension View {
-    func orbFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
-        modifier(ORBScaledFont(size: size, weight: weight, design: design))
     }
 }
 

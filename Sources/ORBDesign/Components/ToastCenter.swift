@@ -1,7 +1,7 @@
 import SwiftUI
 import Observation
 
-enum ORBToastKind: Equatable, Sendable {
+package enum ORBToastKind: Equatable, Sendable {
     case info, success, warning, error
 
     var systemImage: String {
@@ -36,13 +36,18 @@ enum ORBToastKind: Equatable, Sendable {
 }
 
 /// An optional button on a toast that opens a URL ("View Release").
-struct ORBToastLink: Equatable, Sendable {
+package struct ORBToastLink: Equatable, Sendable {
     let title: String
     let url: URL
+
+    package init(title: String, url: URL) {
+        self.title = title
+        self.url = url
+    }
 }
 
-struct ORBToastItem: Identifiable, Equatable, Sendable {
-    let id: UUID
+package struct ORBToastItem: Identifiable, Equatable, Sendable {
+    package let id: UUID
     let kind: ORBToastKind
     let message: String
     var link: ORBToastLink? = nil
@@ -52,18 +57,18 @@ struct ORBToastItem: Identifiable, Equatable, Sendable {
 /// renders them. Newest last; at most `maxVisible` are kept (oldest evicted).
 @MainActor
 @Observable
-final class ToastCenter {
+package final class ToastCenter {
     private(set) var toasts: [ORBToastItem] = []
     let maxVisible: Int
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var announcedIDs: Set<UUID> = []
 
-    init(maxVisible: Int = 3) {
+    package init(maxVisible: Int = 3) {
         self.maxVisible = max(1, maxVisible)
     }
 
     @discardableResult
-    func show(_ message: String, kind: ORBToastKind = .info, duration: TimeInterval? = nil,
+    package func show(_ message: String, kind: ORBToastKind = .info, duration: TimeInterval? = nil,
               link: ORBToastLink? = nil) -> UUID {
         let item = ORBToastItem(id: UUID(), kind: kind, message: message, link: link)
         toasts.append(item)
@@ -127,7 +132,7 @@ private struct ORBToastHost: ViewModifier {
 
 extension View {
     /// Renders `center`'s toasts over this view (put it near the root).
-    func orbToastHost(_ center: ToastCenter) -> some View {
+    package func orbToastHost(_ center: ToastCenter) -> some View {
         modifier(ORBToastHost(center: center))
     }
 }

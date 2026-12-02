@@ -6,9 +6,9 @@ import Foundation
 // sidebar chip, Settings and the usage pane can never disagree about how a
 // figure is written.
 
-enum ORBMoney {
+package enum ORBMoney {
     /// The placeholder for an unknown amount. Unknown is never shown as zero.
-    static let unknown = "—"
+    package static let unknown = "—"
 
     private static func makeFormatter(digits: Int) -> NumberFormatter {
         let f = NumberFormatter()
@@ -27,7 +27,7 @@ enum ORBMoney {
     /// `0` → "$0.00", below one cent → four decimals ("$0.0042"),
     /// otherwise two decimals with grouping ("$1,234.50"); nil or
     /// non-finite → "—". Negative amounts keep their sign.
-    static func format(_ value: Double?) -> String {
+    package static func format(_ value: Double?) -> String {
         guard let value, value.isFinite else { return unknown }
         if value == 0 { return "$0.00" }
         let magnitude = abs(value)
@@ -43,11 +43,11 @@ enum ORBMoney {
 /// OpenRouter pages ORB links to. Keys and management keys are created on
 /// different pages; sending a user to the wrong one produces a key that the
 /// credits endpoint rejects.
-enum OpenRouterLinks {
+package enum OpenRouterLinks {
     /// Create inference (API) keys.
-    static let keys = URL(string: "https://openrouter.ai/settings/keys")!
+    package static let keys = URL(string: "https://openrouter.ai/settings/keys")!
     /// Create management keys (credits, activity, administration).
-    static let managementKeys = URL(string: "https://openrouter.ai/settings/management-keys")!
+    package static let managementKeys = URL(string: "https://openrouter.ai/settings/management-keys")!
     /// Buy credits / see the balance.
     static let credits = URL(string: "https://openrouter.ai/settings/credits")!
     /// Account activity on the website.
@@ -55,9 +55,9 @@ enum OpenRouterLinks {
 }
 
 /// The ORB project on GitHub (public, no credentials involved).
-enum ORBProjectLinks {
+package enum ORBProjectLinks {
     static let repository = URL(string: "https://github.com/Eplisium/orb")!
-    static let readme = URL(string: "https://github.com/Eplisium/orb#readme")!
-    static let issues = URL(string: "https://github.com/Eplisium/orb/issues")!
-    static let releases = URL(string: "https://github.com/Eplisium/orb/releases")!
+    package static let readme = URL(string: "https://github.com/Eplisium/orb#readme")!
+    package static let issues = URL(string: "https://github.com/Eplisium/orb/issues")!
+    package static let releases = URL(string: "https://github.com/Eplisium/orb/releases")!
 }

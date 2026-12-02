@@ -8,8 +8,8 @@ import AppKit
 // smallest steps use `subheadline` (11) and `callout` (12) instead. A unit
 // test checks every step against NSFont.preferredFont.
 
-enum ORBFont {
-    enum Style: CaseIterable, Sendable {
+package enum ORBFont {
+    package enum Style: CaseIterable, Sendable {
         case caption, footnote, body, headline, title3, title2, title
 
         var textStyle: Font.TextStyle {
@@ -58,34 +58,34 @@ enum ORBFont {
     /// Smallest size permitted anywhere in ORB UI.
     static let minimumPointSize: CGFloat = 11
 
-    static let caption = Style.caption.font
-    static let footnote = Style.footnote.font
-    static let body = Style.body.font
-    static let headline = Style.headline.font
-    static let title3 = Style.title3.font
-    static let title2 = Style.title2.font
-    static let title = Style.title.font
+    package static let caption = Style.caption.font
+    package static let footnote = Style.footnote.font
+    package static let body = Style.body.font
+    package static let headline = Style.headline.font
+    package static let title3 = Style.title3.font
+    package static let title2 = Style.title2.font
+    package static let title = Style.title.font
     /// Monospaced, for IDs, code and numbers.
-    static let code = Font.system(.callout, design: .monospaced)
+    package static let code = Font.system(.callout, design: .monospaced)
 }
 
 /// `.orbFont(.body)`: an `ORBFont` token resolved against the environment's
 /// text scale (`\.orbTextScale`), so it follows the app's text-size setting
 /// wherever that setting is offered. Prefer it to `.font(ORBFont.body)` in
 /// new code: the static tokens cannot read the environment.
-struct ORBStyledFont: ViewModifier {
+package struct ORBStyledFont: ViewModifier {
     @Environment(\.orbTextScale) private var scale
     let style: ORBFont.Style
     var weight: Font.Weight?
     var design: Font.Design = .default
 
-    func body(content: Content) -> some View {
+    package func body(content: Content) -> some View {
         content.font(style.font(scale: scale, weight: weight, design: design))
     }
 }
 
 extension View {
-    func orbFont(_ style: ORBFont.Style, weight: Font.Weight? = nil, design: Font.Design = .default) -> some View {
+    package func orbFont(_ style: ORBFont.Style, weight: Font.Weight? = nil, design: Font.Design = .default) -> some View {
         modifier(ORBStyledFont(style: style, weight: weight, design: design))
     }
 }

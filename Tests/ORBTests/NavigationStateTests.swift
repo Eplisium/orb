@@ -1,6 +1,7 @@
 import Testing
 import SwiftUI
 @testable import ORB
+@testable import ORBDesign
 
 // MARK: - W07 non-visual core
 //

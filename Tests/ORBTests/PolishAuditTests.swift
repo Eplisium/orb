@@ -2,18 +2,14 @@ import Testing
 import SwiftUI
 import Foundation
 @testable import ORB
+@testable import ORBDesign
 
 /// Source-level guards for Phase 8 rules, so they stay true as the app changes.
 @Suite("Phase 8: source audits")
 struct PolishAuditTests {
-    private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/ORB")
-    }
-
+    /// Every module directory (`Sources/ORB`, `Sources/ORBCore`, `Sources/ORBDesign`).
     private func swiftFiles() -> [URL] {
-        let e = FileManager.default.enumerator(at: sourcesRoot, includingPropertiesForKeys: nil)
-        return (e?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" }
+        ORBSourceTree.swiftFiles().map(\.url)
     }
 
     @Test("No fixed font below 11 pt anywhere in the app")
@@ -70,10 +66,8 @@ struct PolishAuditTests {
 struct ContrastAuditTests {
     @Test("Faint fills and strokes go through orbSurface so Increase Contrast applies")
     func faintFills() throws {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/ORB")
-        let files = (FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? [])
-            .filter { $0.pathExtension == "swift" && $0.lastPathComponent != "FinishingLogic.swift" }
+        let files = ORBSourceTree.swiftFiles().map(\.url)
+            .filter { $0.lastPathComponent != "FinishingLogic.swift" }
         let re = try NSRegularExpression(pattern: #"\.(background|fill|stroke)\(Color\.primary\.opacity\(0\.0\d*\)"#)
         var offenders: [String] = []
         for f in files {

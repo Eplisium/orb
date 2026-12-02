@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
+import ORBDesign
 
 // MARK: - Studio workflow helpers (wave 1)
 //

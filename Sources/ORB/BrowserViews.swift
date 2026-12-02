@@ -1,4 +1,5 @@
 import SwiftUI
+import ORBDesign
 
 // MARK: - Model browser components (Phase 4)
 

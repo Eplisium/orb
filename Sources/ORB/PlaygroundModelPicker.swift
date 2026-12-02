@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ORBDesign
 
 // Split out of PlaygroundCommon.swift for readability.
 // Shared playground components live in PlaygroundCommon.swift.

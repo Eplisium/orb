@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
+import ORBDesign
 
 /// Catalog absence is not the same as a model explicitly lacking a capability.
 enum CatalogCapability: Equatable {

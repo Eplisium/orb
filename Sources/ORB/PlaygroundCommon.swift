@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ORBDesign
 
 // MARK: - Shared playground constants
 

@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import Foundation
 @testable import ORB
+@testable import ORBDesign
 
 private func item(_ kind: SavedCreation.Kind, model: String = "a/m", prompt: String? = nil,
                   mime: String = "image/png", at: TimeInterval = 0) -> SavedCreation {

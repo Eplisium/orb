@@ -7,13 +7,13 @@ import SwiftUI
 
 /// Section title for a Settings pane: accent symbol, title-3 semibold title,
 /// optional one-line subtitle and trailing accessory (refresh button, badge).
-struct SettingsSectionHeader<Accessory: View>: View {
+package struct SettingsSectionHeader<Accessory: View>: View {
     let title: String
     let symbol: String
     var subtitle: String?
     @ViewBuilder var accessory: () -> Accessory
 
-    init(_ title: String, symbol: String, subtitle: String? = nil,
+    package init(_ title: String, symbol: String, subtitle: String? = nil,
          @ViewBuilder accessory: @escaping () -> Accessory) {
         self.title = title
         self.symbol = symbol
@@ -21,7 +21,7 @@ struct SettingsSectionHeader<Accessory: View>: View {
         self.accessory = accessory
     }
 
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: ORBMetrics.spacingXS) {
                 Image(systemName: symbol)
@@ -46,17 +46,17 @@ struct SettingsSectionHeader<Accessory: View>: View {
 }
 
 extension SettingsSectionHeader where Accessory == EmptyView {
-    init(_ title: String, symbol: String, subtitle: String? = nil) {
+    package init(_ title: String, symbol: String, subtitle: String? = nil) {
         self.init(title, symbol: symbol, subtitle: subtitle) { EmptyView() }
     }
 }
 
 /// Small subsection label inside a Settings section ("Top models").
-struct SettingsSubheading: View {
+package struct SettingsSubheading: View {
     let title: String
-    init(_ title: String) { self.title = title }
+    package init(_ title: String) { self.title = title }
 
-    var body: some View {
+    package var body: some View {
         Text(title)
             .orbFont(.body, weight: .semibold)
             .accessibilityAddTraits(.isHeader)
@@ -64,12 +64,18 @@ struct SettingsSubheading: View {
 }
 
 /// Refresh accessory for a section header: a spinner while loading.
-struct SettingsRefreshButton: View {
+package struct SettingsRefreshButton: View {
     let isLoading: Bool
     let help: String
     let action: () -> Void
 
-    var body: some View {
+    package init(isLoading: Bool, help: String, action: @escaping () -> Void) {
+        self.isLoading = isLoading
+        self.help = help
+        self.action = action
+    }
+
+    package var body: some View {
         if isLoading {
             ProgressView().controlSize(.small)
         } else {
@@ -84,12 +90,18 @@ struct SettingsRefreshButton: View {
 }
 
 /// Configured / missing status row ("Inference key configured · sk-or-…1234").
-struct SettingsStatusRow: View {
-    enum Tone { case ok, attention, neutral }
+package struct SettingsStatusRow: View {
+    package enum Tone { case ok, attention, neutral }
 
     let tone: Tone
     let title: String
     var detail: String?
+
+    package init(tone: Tone, title: String, detail: String? = nil) {
+        self.tone = tone
+        self.title = title
+        self.detail = detail
+    }
 
     private var symbol: String {
         switch tone {
@@ -107,7 +119,7 @@ struct SettingsStatusRow: View {
         }
     }
 
-    var body: some View {
+    package var body: some View {
         HStack(spacing: ORBMetrics.spacingXS) {
             Image(systemName: symbol).foregroundStyle(color).accessibilityHidden(true)
             Text(title).orbFont(.body, weight: .medium)
@@ -128,13 +140,20 @@ struct SettingsStatusRow: View {
 }
 
 /// Inline notice under a section: a symbol plus words, never colour alone.
-struct SettingsNotice: View {
-    enum Kind { case info, warning, error }
+package struct SettingsNotice: View {
+    package enum Kind { case info, warning, error }
 
     let kind: Kind
     let message: String
     var actionTitle: String?
     var action: (() -> Void)?
+
+    package init(kind: Kind, message: String, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.kind = kind
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+    }
 
     private var symbol: String {
         switch kind {
@@ -152,7 +171,7 @@ struct SettingsNotice: View {
         }
     }
 
-    var body: some View {
+    package var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: ORBMetrics.spacingXS) {
             Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
             Text(message)

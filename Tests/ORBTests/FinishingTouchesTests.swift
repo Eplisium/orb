@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import Foundation
 @testable import ORB
+@testable import ORBDesign
 
 private func res(_ scenario: String, _ model: String, ok: Bool = true, msg: String? = nil,
                  cost: Double = 0.01, latency: Int = 100, at: TimeInterval = 0) -> TestRunResult {

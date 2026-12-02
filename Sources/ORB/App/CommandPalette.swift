@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ORBDesign
 
 /// ⌘K command palette: fuzzy search over sections, actions, the model
 /// catalog (favourites first) and conversations by last activity. Ranking

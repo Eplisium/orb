@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
+import ORBDesign
 
 // MARK: - Speech studio (TTS + STT)
 

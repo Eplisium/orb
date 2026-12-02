@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Small uppercase section label with an optional trailing accessory.
-struct ORBSectionHeader<Accessory: View>: View {
+package struct ORBSectionHeader<Accessory: View>: View {
     let title: String
     @ViewBuilder var accessory: () -> Accessory
 
@@ -10,7 +10,7 @@ struct ORBSectionHeader<Accessory: View>: View {
         self.accessory = accessory
     }
 
-    var body: some View {
+    package var body: some View {
         HStack {
             Text(title.uppercased())
                 .font(ORBFont.caption.weight(.semibold))
@@ -24,7 +24,7 @@ struct ORBSectionHeader<Accessory: View>: View {
 }
 
 extension ORBSectionHeader where Accessory == EmptyView {
-    init(_ title: String) {
+    package init(_ title: String) {
         self.init(title) { EmptyView() }
     }
 }

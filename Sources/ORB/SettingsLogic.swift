@@ -1,105 +1,11 @@
 import AppKit
 import SwiftUI
+import ORBDesign
 
 // MARK: - Settings logic (Phase 7)
 //
 // Pure, unit-tested types for the Settings scene: appearance preferences,
 // pane list, usage-chart series, save status and inline validation.
-
-// MARK: Appearance
-
-struct AppearancePrefs: Equatable {
-    enum Scheme: String, CaseIterable, Identifiable {
-        case system, light, dark
-        var id: String { rawValue }
-        var title: String { rawValue.capitalized }
-    }
-
-    enum TextSize: String, CaseIterable, Identifiable {
-        case small, standard, large, xLarge
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .small: return "Small"
-            case .standard: return "Default"
-            case .large: return "Large"
-            case .xLarge: return "Extra Large"
-            }
-        }
-
-        /// Whether Settings offers the control. macOS has no Dynamic Type,
-        /// so a text-size setting only works where ORB scales fonts itself
-        /// (`.orbFont(size:)` / `.orbFont(_ style:)`); hundreds of views still
-        /// use fixed text styles. Until every view reads `\.orbTextScale`
-        /// the control stays hidden and the effective scale is 1, rather than
-        /// offering a setting that enlarges only some of the text.
-        static let isOffered = false
-
-        /// The scale views actually receive.
-        var effectiveScale: CGFloat { Self.isOffered ? scale : 1 }
-    }
-
-    enum Density: String, CaseIterable, Identifiable {
-        case comfortable, compact
-        var id: String { rawValue }
-        var title: String { rawValue.capitalized }
-        /// Density sets the control size app-wide (buttons, pickers, fields).
-        var controlSize: ControlSize { self == .compact ? .small : .regular }
-    }
-
-    enum MotionOverride: String, CaseIterable, Identifiable {
-        case system, on, off
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .system: return "Follow System"
-            case .on: return "Reduce"
-            case .off: return "Allow"
-            }
-        }
-    }
-
-    var scheme: Scheme = .system
-    var textSize: TextSize = .standard
-    var density: Density = .comfortable
-    var reduceMotion: MotionOverride = .system
-
-    static let schemeKey = "orb.appearance.scheme"
-    static let textSizeKey = "orb.appearance.textSize"
-    static let densityKey = "orb.appearance.density"
-    static let motionKey = "orb.appearance.reduceMotion"
-
-    var preferredColorScheme: ColorScheme? {
-        switch scheme {
-        case .system: return nil
-        case .light: return .light
-        case .dark: return .dark
-        }
-    }
-
-    /// The OS Reduce Motion setting is never overridden away: "Allow" only
-    /// means "don't add more reduction than the system asks for".
-    func effectiveReduceMotion(system: Bool) -> Bool {
-        system || reduceMotion == .on
-    }
-
-    static func load(from defaults: UserDefaults = .standard) -> AppearancePrefs {
-        AppearancePrefs(
-            scheme: defaults.string(forKey: schemeKey).flatMap(Scheme.init(rawValue:)) ?? .system,
-            textSize: defaults.string(forKey: textSizeKey).flatMap(TextSize.init(rawValue:)) ?? .standard,
-            density: defaults.string(forKey: densityKey).flatMap(Density.init(rawValue:)) ?? .comfortable,
-            reduceMotion: defaults.string(forKey: motionKey).flatMap(MotionOverride.init(rawValue:)) ?? .system
-        )
-    }
-
-    func save(to defaults: UserDefaults = .standard) {
-        defaults.set(scheme.rawValue, forKey: Self.schemeKey)
-        defaults.set(textSize.rawValue, forKey: Self.textSizeKey)
-        defaults.set(density.rawValue, forKey: Self.densityKey)
-        defaults.set(reduceMotion.rawValue, forKey: Self.motionKey)
-    }
-}
 
 /// Applies the colour scheme at ONE boundary: the application's
 /// `NSAppearance`. Every window, AppKit control and SwiftUI view then resolves

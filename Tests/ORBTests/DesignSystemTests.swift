@@ -2,6 +2,7 @@ import Testing
 import SwiftUI
 import AppKit
 @testable import ORB
+@testable import ORBDesign
 
 @Suite("Design system tokens")
 struct DesignSystemTests {

@@ -14,14 +14,22 @@ let package = Package(
     name: "ORB",
     platforms: [.macOS(.v15)],
     targets: [
+        // SwiftUI/AppKit design system: tokens, typography, motion and the
+        // shared ORB components. Depends on nothing else in the package.
+        .target(
+            name: "ORBDesign",
+            path: "Sources/ORBDesign",
+            swiftSettings: strictConcurrency
+        ),
         .executableTarget(
             name: "ORB",
+            dependencies: ["ORBDesign"],
             path: "Sources/ORB",
             swiftSettings: strictConcurrency
         ),
         .testTarget(
             name: "ORBTests",
-            dependencies: ["ORB"],
+            dependencies: ["ORB", "ORBDesign"],
             path: "Tests/ORBTests",
             resources: [
                 .copy("Fixtures")

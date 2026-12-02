@@ -5,19 +5,19 @@ import SwiftUI
 /// identical across studios and lets option grids flex to the column width
 /// instead of clipping fixed-size pickers.
 
-struct StudioHeader<Trailing: View>: View {
+package struct StudioHeader<Trailing: View>: View {
     let title: String
     let subtitle: String
     let icon: String
     let accent: Color
     @ViewBuilder var trailing: Trailing
 
-    init(title: String, subtitle: String, icon: String, accent: Color, @ViewBuilder trailing: () -> Trailing) {
+    package init(title: String, subtitle: String, icon: String, accent: Color, @ViewBuilder trailing: () -> Trailing) {
         self.title = title; self.subtitle = subtitle; self.icon = icon; self.accent = accent
         self.trailing = trailing()
     }
 
-    var body: some View {
+    package var body: some View {
         HStack(spacing: ORBMetrics.spacingSM) {
             Image(systemName: icon)
                 .font(ORBFont.body.weight(.semibold))
@@ -36,16 +36,16 @@ struct StudioHeader<Trailing: View>: View {
 }
 
 extension StudioHeader where Trailing == EmptyView {
-    init(title: String, subtitle: String, icon: String, accent: Color) {
+    package init(title: String, subtitle: String, icon: String, accent: Color) {
         self.init(title: title, subtitle: subtitle, icon: icon, accent: accent) { EmptyView() }
     }
 }
 
-struct StudioLabel: View {
+package struct StudioLabel: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    package init(_ text: String) { self.text = text }
 
-    var body: some View {
+    package var body: some View {
         Text(text.uppercased())
             .font(ORBFont.caption.weight(.semibold))
             .tracking(0.6)
@@ -54,16 +54,16 @@ struct StudioLabel: View {
 }
 
 /// Label + control stacked, control stretched to the available width.
-struct StudioField<Content: View>: View {
+package struct StudioField<Content: View>: View {
     let title: String
     @ViewBuilder var content: () -> Content
 
-    init(_ title: String, @ViewBuilder content: @escaping () -> Content) {
+    package init(_ title: String, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.content = content
     }
 
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).font(ORBFont.caption.weight(.medium)).foregroundStyle(ORBTheme.textSecondary)
             content().frame(maxWidth: .infinity, alignment: .leading)
@@ -72,10 +72,14 @@ struct StudioField<Content: View>: View {
 }
 
 /// Two flexible columns so paired options share the row evenly.
-struct StudioGrid<Content: View>: View {
+package struct StudioGrid<Content: View>: View {
     @ViewBuilder var content: () -> Content
 
-    var body: some View {
+    package init(@ViewBuilder content: @escaping () -> Content) {
+        self.content = content
+    }
+
+    package var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: ORBMetrics.spacingSM, alignment: .top),
                             GridItem(.flexible(), spacing: ORBMetrics.spacingSM, alignment: .top)],
                   alignment: .leading, spacing: ORBMetrics.spacingSM) {
@@ -85,22 +89,34 @@ struct StudioGrid<Content: View>: View {
 }
 
 /// Rounded, softly outlined container for a group of related controls.
-struct StudioCard<Content: View>: View {
+package struct StudioCard<Content: View>: View {
     var title: String?
     @ViewBuilder var content: () -> Content
 
-    var body: some View {
+    package init(title: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.content = content
+    }
+
+    package var body: some View {
         ORBCard(title: title, content: content)
     }
 }
 
-struct StudioPromptEditor: View {
+package struct StudioPromptEditor: View {
     @Binding var text: String
     let placeholder: String
     let accessibilityLabel: String
     var height: CGFloat = 112
 
-    var body: some View {
+    package init(text: Binding<String>, placeholder: String, accessibilityLabel: String, height: CGFloat = 112) {
+        self._text = text
+        self.placeholder = placeholder
+        self.accessibilityLabel = accessibilityLabel
+        self.height = height
+    }
+
+    package var body: some View {
         ZStack(alignment: .topLeading) {
             TextEditor(text: $text)
                 .font(ORBFont.body)
@@ -121,7 +137,7 @@ struct StudioPromptEditor: View {
     }
 }
 
-struct StudioPrimaryButton: View {
+package struct StudioPrimaryButton: View {
     let title: String
     var busyTitle: String?
     var isBusy = false
@@ -129,7 +145,23 @@ struct StudioPrimaryButton: View {
     let accent: Color
     let action: () -> Void
 
-    var body: some View {
+    package init(
+        title: String,
+        busyTitle: String? = nil,
+        isBusy: Bool = false,
+        isEnabled: Bool,
+        accent: Color,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.busyTitle = busyTitle
+        self.isBusy = isBusy
+        self.isEnabled = isEnabled
+        self.accent = accent
+        self.action = action
+    }
+
+    package var body: some View {
         Button(action: action) {
             HStack(spacing: ORBMetrics.spacingXS) {
                 if isBusy { ProgressView().controlSize(.small) }
@@ -152,10 +184,14 @@ struct StudioPrimaryButton: View {
 /// Bottom bar holding a studio's primary action; attach it with
 /// `.safeAreaInset(edge: .bottom, spacing: 0)` so it stays visible however
 /// tall the form above it grows.
-struct StudioPinnedFooter<Content: View>: View {
+package struct StudioPinnedFooter<Content: View>: View {
     @ViewBuilder var content: Content
 
-    var body: some View {
+    package init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    package var body: some View {
         VStack(alignment: .leading, spacing: 8) { content }
             .padding(.horizontal, 18).padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -170,11 +206,16 @@ struct StudioPinnedFooter<Content: View>: View {
 }
 
 /// Small pill button for secondary actions (Add, Choose, Export…).
-struct StudioChipButtonStyle: ButtonStyle {
+package struct StudioChipButtonStyle: ButtonStyle {
     var isSelected = false
     var accent: Color = ORBTheme.accent
 
-    func makeBody(configuration: Configuration) -> some View {
+    package init(isSelected: Bool = false, accent: Color = ORBTheme.accent) {
+        self.isSelected = isSelected
+        self.accent = accent
+    }
+
+    package func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(ORBFont.caption.weight(isSelected ? .semibold : .medium))
             .foregroundStyle(ORBTheme.textPrimary)
@@ -186,13 +227,20 @@ struct StudioChipButtonStyle: ButtonStyle {
 }
 
 /// Dashed empty state shared by every studio canvas.
-struct StudioEmptyState: View {
+package struct StudioEmptyState: View {
     let icon: String
     let title: String
     let message: String
     let accent: Color
 
-    var body: some View {
+    package init(icon: String, title: String, message: String, accent: Color) {
+        self.icon = icon
+        self.title = title
+        self.message = message
+        self.accent = accent
+    }
+
+    package var body: some View {
         VStack(spacing: ORBMetrics.spacingSM) {
             Image(systemName: icon)
                 .font(.system(.largeTitle, weight: .light))
@@ -209,12 +257,17 @@ struct StudioEmptyState: View {
     }
 }
 
-struct StudioNotice: View {
-    enum Tone { case info, warning }
+package struct StudioNotice: View {
+    package enum Tone { case info, warning }
     let text: String
     var tone: Tone = .info
 
-    var body: some View {
+    package init(text: String, tone: Tone = .info) {
+        self.text = text
+        self.tone = tone
+    }
+
+    package var body: some View {
         let tint = tone == .warning ? ORBTheme.warning : ORBTheme.textSecondary
         HStack(alignment: .top, spacing: ORBMetrics.spacingXXS + 2) {
             Image(systemName: tone == .warning ? "exclamationmark.triangle.fill" : "info.circle")
@@ -259,17 +312,17 @@ struct StudioControlColumn<Controls: View, Footer: View>: View {
 
 /// Control column + hairline + results pane: the layout shared by Images,
 /// Video, Speech and Embeddings (Files hosts the Library full-width).
-struct StudioScaffold<Controls: View, Footer: View, Results: View>: View {
+package struct StudioScaffold<Controls: View, Footer: View, Results: View>: View {
     @ViewBuilder var controls: Controls
     @ViewBuilder var footer: Footer
     @ViewBuilder var results: Results
 
-    init(@ViewBuilder controls: () -> Controls, @ViewBuilder footer: () -> Footer,
+    package init(@ViewBuilder controls: () -> Controls, @ViewBuilder footer: () -> Footer,
          @ViewBuilder results: () -> Results) {
         self.controls = controls(); self.footer = footer(); self.results = results()
     }
 
-    var body: some View {
+    package var body: some View {
         HStack(spacing: 0) {
             StudioControlColumn { controls } footer: { footer }
             Rectangle().fill(.orbSurface(0.07)).frame(width: 1)
@@ -281,10 +334,10 @@ struct StudioScaffold<Controls: View, Footer: View, Results: View>: View {
 }
 
 /// Heading for a results/history pane section.
-struct StudioSectionTitle: View {
+package struct StudioSectionTitle: View {
     let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View {
+    package init(_ text: String) { self.text = text }
+    package var body: some View {
         Text(text.uppercased())
             .font(ORBFont.caption.weight(.bold))
             .foregroundStyle(ORBTheme.textSecondary)

@@ -2,14 +2,28 @@ import SwiftUI
 
 /// Empty / no-results / error state wrapping `ContentUnavailableView`,
 /// with an optional primary action.
-struct ORBEmptyState: View {
+package struct ORBEmptyState: View {
     let title: String
     let systemImage: String
     var message: String?
     var actionTitle: String?
     var action: (() -> Void)?
 
-    var body: some View {
+    package init(
+        title: String,
+        systemImage: String,
+        message: String? = nil,
+        actionTitle: String? = nil,
+        action: (() -> Void)? = nil
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+    }
+
+    package var body: some View {
         ContentUnavailableView {
             Label(title, systemImage: systemImage)
         } description: {

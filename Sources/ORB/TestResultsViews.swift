@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ORBDesign
 
 /// "Open in browser" buttons for a test project's HTML files. The folder is
 /// scanned once per path, off the main actor (bounded depth, hidden and

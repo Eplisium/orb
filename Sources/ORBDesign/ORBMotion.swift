@@ -6,7 +6,7 @@ import AppKit
 // Every animation resolves through `animation(reduceMotion:)`, which
 // returns nil under Reduce Motion so state changes become instant.
 
-enum ORBMotion {
+package enum ORBMotion {
     enum Token: CaseIterable, Sendable {
         case quick, standard, slow
 
@@ -42,7 +42,7 @@ enum ORBMotion {
 /// Views combine it with the system flag through `ORBMotion.reduces`.
 private struct ORBForcesReducedMotionKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
-    var orbForcesReducedMotion: Bool {
+    package var orbForcesReducedMotion: Bool {
         get { self[ORBForcesReducedMotionKey.self] }
         set { self[ORBForcesReducedMotionKey.self] = newValue }
     }
@@ -84,12 +84,12 @@ extension ORBMotion {
     }
 
     /// Endless pulses and shimmers are removed entirely when motion is reduced.
-    static func looping(_ animation: Animation, system: Bool, defaults: UserDefaults = .standard) -> Animation? {
+    package static func looping(_ animation: Animation, system: Bool, defaults: UserDefaults = .standard) -> Animation? {
         shouldReduce(system: system, defaults: defaults) ? nil : animation
     }
 
     /// Short transitions become instant when motion is reduced.
-    static func oneShot(_ animation: Animation, system: Bool, defaults: UserDefaults = .standard) -> Animation? {
+    package static func oneShot(_ animation: Animation, system: Bool, defaults: UserDefaults = .standard) -> Animation? {
         shouldReduce(system: system, defaults: defaults) ? nil : animation
     }
 }

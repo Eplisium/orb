@@ -2,6 +2,7 @@ import AppKit
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
+import ORBDesign
 
 // MARK: - Sent attachments under a user message
 //

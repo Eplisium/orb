@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import ORBDesign
 
 // MARK: - Assistant image rendering
 //

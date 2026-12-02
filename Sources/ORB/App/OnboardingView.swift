@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ORBDesign
 
 // MARK: - First-run onboarding (Phase 3)
 //
