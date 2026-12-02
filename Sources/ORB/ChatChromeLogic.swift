@@ -508,7 +508,7 @@ struct ApprovalPresentation: Equatable {
     static func make(toolName: String, server: String?, summary: String) -> ApprovalPresentation {
         let trimmed = summary.trimmingCharacters(in: .whitespacesAndNewlines)
         let object = JSONValue.parse(trimmed)?.objectValue
-        let (primaryLabel, primary) = primaryArgument(toolName: toolName, arguments: object)
+        let (primaryLabel, primary) = primaryArgument(arguments: object)
         let pretty = object.map { prettyJSON(.object($0)) } ?? trimmed
         let hidden = max(0, pretty.count - displayLimit)
         let shown = pretty.isEmpty ? "No arguments." : String(pretty.prefix(displayLimit))
@@ -540,7 +540,7 @@ struct ApprovalPresentation: Equatable {
         ("application", "Application"), ("app", "Application"), ("action", "Action"), ("uri", "URI"),
     ]
 
-    private static func primaryArgument(toolName: String, arguments: [String: JSONValue]?) -> (String?, String?) {
+    private static func primaryArgument(arguments: [String: JSONValue]?) -> (String?, String?) {
         guard let arguments else { return (nil, nil) }
         for candidate in primaryKeys {
             if let value = arguments[candidate.key]?.stringValue, !value.isEmpty {
@@ -619,9 +619,6 @@ final class ApprovalPresenter {
             Task { @MainActor in self.decide(request.id, .denied) }
         }
     }
-
-    /// True while any approval prompt is open.
-    var isWaiting: Bool { queue.current != nil }
 
     func decide(_ id: UUID, _ decision: ApprovalCoordinator.Decision) {
         guard let continuation = waiting.removeValue(forKey: id) else { return }

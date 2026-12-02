@@ -753,14 +753,4 @@ private struct ToolBuilder {
         }
         return .valid(.init(index: index, id: id, type: resolvedType, name: name, arguments: normalized))
     }
-
-    func validated() throws -> AssembledAgentToolCall {
-        switch resolve() {
-        case .valid(let call): return call
-        case .rejected(let call, let reason):
-            throw NativeAgentError.invalidToolCall("\(reason) for \(call.id)")
-        case .unusable(let reason):
-            throw NativeAgentError.invalidToolCall(reason)
-        }
-    }
 }

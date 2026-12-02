@@ -182,10 +182,8 @@ struct LibraryPreviewTests {
         #expect(LibraryPreview.target(selection: [], visible: [a, b]) == nil)
     }
 
-    @Test("Preview file name keeps the right extension so Quick Look recognises the type")
+    @Test("Quick Look refuses raw PCM and accepts containered audio")
     func previewName() {
-        let c = item(.video, mime: "video/mp4")
-        #expect(LibraryPreview.fileName(for: c).hasSuffix(".mp4"))
         #expect(!LibraryPreview.canQuickLook(item(.audio, mime: "audio/pcm")), "raw PCM has no container")
         #expect(LibraryPreview.canQuickLook(item(.audio, mime: "audio/wav")))
     }

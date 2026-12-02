@@ -9,8 +9,6 @@ import ORBCore
 /// avoids snapping "3" to the 5-second minimum mid-edit and the cursor jumps
 /// that rewriting the field while typing would cause.
 struct NetworkTimeoutsView: View {
-    let accent: Color
-
     private enum Field { case fetch, request }
 
     @State private var fetchText: String = formatSeconds(NetworkTimeouts.fetch)

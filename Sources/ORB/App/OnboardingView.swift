@@ -109,7 +109,6 @@ enum OnboardingCopy {
 protocol OnboardingOutcomeStore: Sendable {
     var outcome: OnboardingOutcome? { get }
     func record(_ outcome: OnboardingOutcome)
-    func reset()
 }
 
 struct UserDefaultsOnboardingStore: OnboardingOutcomeStore, @unchecked Sendable {
@@ -122,7 +121,6 @@ struct UserDefaultsOnboardingStore: OnboardingOutcomeStore, @unchecked Sendable 
         defaults.string(forKey: Self.key).flatMap(OnboardingOutcome.init(rawValue:))
     }
     func record(_ outcome: OnboardingOutcome) { defaults.set(outcome.rawValue, forKey: Self.key) }
-    func reset() { defaults.removeObject(forKey: Self.key) }
 }
 
 enum OnboardingGate {

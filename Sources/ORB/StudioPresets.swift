@@ -208,7 +208,6 @@ struct EmbeddingsPresetValues {
 
 /// Menu with "Save current as…" and the saved presets. The studio supplies the snapshot and the apply action.
 struct StudioPresetMenu: View {
-    let studio: PresetStudio
     let snapshot: () -> [String: String]
     let apply: (StudioPreset) -> Void
     var isApplicable: (StudioPreset) -> Bool = { _ in true }
@@ -218,7 +217,6 @@ struct StudioPresetMenu: View {
 
     init(studio: PresetStudio, isApplicable: @escaping (StudioPreset) -> Bool = { _ in true },
          snapshot: @escaping () -> [String: String], apply: @escaping (StudioPreset) -> Void) {
-        self.studio = studio
         self.isApplicable = isApplicable
         self.snapshot = snapshot
         self.apply = apply

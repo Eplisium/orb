@@ -268,8 +268,6 @@ enum LibraryPreview {
         return max(1, Int((width + spacing) / (minimum + spacing)))
     }
 
-    static func fileName(for c: SavedCreation) -> String { "\(c.id.uuidString).\(creationExtension(c))" }
-
     /// Raw PCM has no container or sample rate, so there is nothing safe to show.
     static func canQuickLook(_ c: SavedCreation) -> Bool { creationExtension(c) != "pcm" }
 }

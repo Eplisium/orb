@@ -180,7 +180,4 @@ final class AppLock {
         @unknown default: return nil
         }
     }
-
-    /// Human label for the auth method ("Touch ID", "Face ID", or "Password").
-    var biometricLabel: String { biometricName ?? "Password" }
 }

@@ -64,7 +64,6 @@ struct ConversationModeSpec {
 struct ConversationScreenContext {
     let viewModel: BrowserViewModel
     let chatService: ChatService
-    let spec: ConversationModeSpec
     let messageText: Binding<String>
     let pendingEdit: Binding<ChatService.ConversationEdit?>
     let isPreparingAttachments: Binding<Bool>
@@ -76,18 +75,12 @@ struct ConversationScreenContext {
     let activeEditProvider: () -> (edit: ChatService.ConversationEdit, replacedCount: Int)?
     let openModelPicker: () -> Void
 
-    var accent: Color { spec.accent }
     var hasAPIKey: Bool { hasAPIKeyProvider() }
     var currentModelId: String { currentModelIdProvider() }
     var currentModel: ModelInfo? { viewModel.api.models.first { $0.id == currentModelId } }
     var activeEdit: (edit: ChatService.ConversationEdit, replacedCount: Int)? { activeEditProvider() }
 
     func focusComposer() { composerFocus.wrappedValue = true }
-
-    var currentSessionRunning: Bool {
-        guard let id = chatService.activeConversation?.id else { return false }
-        return chatService.isRunning(conversationID: id)
-    }
 }
 
 /// The mode-specific half of the conversation screen. Conformers are

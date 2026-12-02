@@ -76,12 +76,6 @@ struct StudioCostEstimate: Equatable, Sendable {
                                   basis: "~\(lowTokens)–\(highTokens) tokens")
     }
 
-    /// Per-1M-token rate line for catalogs priced per token, e.g. "$0.10 / 1M tokens".
-    static func perMillionTokens(_ price: String?) -> String? {
-        guard let rate = price.flatMap(Double.init), rate >= 0 else { return nil }
-        return "\(dollars(rate * 1_000_000)) / 1M tokens"
-    }
-
     // MARK: Video
 
     /// One parsed `pricing_skus` entry.

@@ -141,8 +141,6 @@ struct BrowserQuery: Equatable {
     var sortOrder: SortOrder = .descending
     var pinFavorites = true
 
-    var isSearching: Bool { !ModelSearchIndex.terms(searchText).isEmpty }
-
     func run(_ models: [ModelInfo], index: ModelSearchIndex, isNew: (ModelInfo) -> Bool) -> [ModelInfo] {
         let terms = ModelSearchIndex.terms(searchText)
         let filtersActive = filters.isActive

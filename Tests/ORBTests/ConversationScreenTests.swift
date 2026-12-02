@@ -407,7 +407,7 @@ private struct ConversationModePartsHost<Mode: ConversationScreenMode>: View {
 
     var body: some View {
         let context = ConversationScreenContext(
-            viewModel: viewModel, chatService: chatService, spec: mode.spec,
+            viewModel: viewModel, chatService: chatService,
             messageText: $text, pendingEdit: $edit, isPreparingAttachments: $preparing,
             showSettings: $settings, requireCommandToSend: $requireCommand, composerFocus: $focused,
             hasAPIKeyProvider: { false }, currentModelIdProvider: { "fixture/model" },

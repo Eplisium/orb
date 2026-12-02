@@ -9,7 +9,6 @@ enum PlaygroundTheme {
     // One purple for the whole app: the restrained ORB accent from the
     // shared theme; every feature uses it. Red/green/orange stay reserved for
     // status (failed / passed / warning), never for selection or branding.
-    static let accent = ORBTheme.accent
     static let agentAccent = ORBTheme.accent
     static let chatAccent = ORBTheme.accent
     static let testAccent = ORBTheme.accent

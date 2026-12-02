@@ -83,7 +83,6 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
         ConversationScreenContext(
             viewModel: viewModel,
             chatService: chatService,
-            spec: spec,
             messageText: $messageText,
             pendingEdit: $pendingEdit,
             isPreparingAttachments: $isPreparingAttachments,

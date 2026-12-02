@@ -135,7 +135,7 @@ struct SettingsView: View {
         case .mcp: MCPSettingsView(accent: .accentColor)
         case .advanced, .network:
             VStack(alignment: .leading, spacing: 24) {
-                NetworkTimeoutsView(accent: ORBTheme.accent)
+                NetworkTimeoutsView()
                 Divider()
                 storageSection
                 Divider()
@@ -882,10 +882,3 @@ struct CreditCard: View {
     }
 }
 
-struct ErrorBanner: View {
-    let message: String
-
-    var body: some View {
-        SettingsNotice(kind: .error, message: message)
-    }
-}

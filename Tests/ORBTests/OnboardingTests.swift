@@ -31,7 +31,6 @@ final class InMemoryOnboardingStore: OnboardingOutcomeStore, @unchecked Sendable
     private(set) var outcome: OnboardingOutcome?
     private(set) var recordCount = 0
     func record(_ outcome: OnboardingOutcome) { self.outcome = outcome; recordCount += 1 }
-    func reset() { outcome = nil }
 }
 
 final class FakeSignIn: OnboardingSignIn, @unchecked Sendable {
@@ -194,8 +193,6 @@ struct OnboardingOutcomeStoreTests {
         #expect(UserDefaultsOnboardingStore(defaults: defaults).outcome == .skipped)
         store.record(.completed)
         #expect(store.outcome == .completed)
-        store.reset()
-        #expect(store.outcome == nil)
     }
 
     @Test("Unknown stored values are treated as not onboarded")

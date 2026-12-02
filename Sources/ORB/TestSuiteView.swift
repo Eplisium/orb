@@ -16,7 +16,6 @@ struct TestSuiteView: View {
     @StudioState("TestSuiteView.modelSearchText") private var modelSearchText = ""
     @State private var showCreateTest = false
     @StudioState("TestSuiteView.customTests") private var customTests: [CustomTest] = []
-    @State private var showSavedResults = false
     @StudioState("TestSuiteView.userInstructions") private var userInstructions = ""
     @StudioState("TestSuiteView.toolCapableOnly") private var toolCapableOnly = false
     @State private var showBatchPicker = false
@@ -1096,7 +1095,7 @@ struct TestSuiteView: View {
 
                 // Result
                 if let result {
-                    testResultView(scenario, result)
+                    testResultView(result)
                 }
 
                 // System prompt preview
@@ -1222,7 +1221,7 @@ struct TestSuiteView: View {
 
     // MARK: - Test Result View
 
-    private func testResultView(_ scenario: TestScenario, _ result: TestRunResult) -> some View {
+    private func testResultView(_ result: TestRunResult) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Image(systemName: result.errorMessage == TestRunner.unverifiedMessage ? "questionmark.circle.fill" :
@@ -1264,7 +1263,7 @@ struct TestSuiteView: View {
 
             // Project directory actions
             if let projectPath = result.outputPath {
-                projectActionsView(projectPath, result: result)
+                projectActionsView(projectPath)
             }
 
             // Agent summary
@@ -1289,7 +1288,7 @@ struct TestSuiteView: View {
         .frame(maxWidth: 820, alignment: .leading)
     }
 
-    private func projectActionsView(_ projectPath: String, result: TestRunResult) -> some View {
+    private func projectActionsView(_ projectPath: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("PROJECT OUTPUT")
                 .orbFont(size: 11, weight: .bold)

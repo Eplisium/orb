@@ -385,8 +385,6 @@ final class StudioAudioPlayback {
     /// Called when the clip ends naturally.
     func finished() { stop() }
 
-    func unload() { stop(); engine = nil; loadedID = nil; duration = 0 }
-
     func sync() {
         guard let engine else { return }
         currentTime = engine.currentTime

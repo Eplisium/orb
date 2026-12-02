@@ -106,10 +106,6 @@ final class OpenRouterSignInModel {
         if wasWaiting { phase = .idle }
     }
 
-    func clearFailure() {
-        if case .failed = phase { phase = .idle }
-    }
-
     /// The browser had focus while the user approved; return them to ORB.
     static func bringORBToFront() {
         // `NSApp` is nil until NSApplication.shared is touched (e.g. in tests).

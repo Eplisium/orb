@@ -127,7 +127,6 @@ struct ImagesView: View {
     @StudioState("ImagesView.endpoints") private var endpoints: [ImageModelEndpoint] = []
     @StudioState("ImagesView.endpointError") private var endpointError: String? = nil
     @StudioState("ImagesView.totalCost") private var totalCost = 0.0
-    @FocusState private var inputFocused: Bool
     @AppStorage(PlaygroundModelDefaults.agentKey) private var pinnedAgentModelId = ""
     @AppStorage(PlaygroundModelDefaults.chatKey) private var chatDefaultModelId = ""
     @StudioState("ImagesView.isEnhancing") private var isEnhancing = false
@@ -144,6 +143,7 @@ struct ImagesView: View {
     @State private var endpointLookup = ImageEndpointLookup()
     @Environment(ShellController.self) private var shell
     @StudioState("ImagesView.promptHistoryRevision") private var promptHistoryRevision = 0
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var referenceDropTargeted = false
     private let promptHistory = StudioPromptHistory(studio: .images)
 
@@ -156,7 +156,6 @@ struct ImagesView: View {
         let id = UUID()
         let attachment: ChatImageAttachment
         let modelId: String
-        let createdAt = Date()
         var savedID: UUID?
         var saveError: String?
     }

@@ -90,17 +90,6 @@ enum PromptEnhancer {
         return "\(name) (fast default)"
     }
 
-    /// Enhances with the model `resolveModel` picks from the saved defaults.
-    static func enhance(_ prompt: String, catalog: [ModelInfo] = [], defaults: UserDefaults = .standard,
-                        client: any OpenRouterClientProtocol = OpenRouterClient()) async throws -> String {
-        let model = resolveModel(
-            pinnedAgent: defaults.string(forKey: PlaygroundModelDefaults.agentKey) ?? "",
-            chatDefault: defaults.string(forKey: PlaygroundModelDefaults.chatKey) ?? "",
-            catalog: catalog
-        )
-        return try await enhance(prompt, modelId: model, client: client)
-    }
-
     static func enhance(_ prompt: String, modelId: String,
                         client: any OpenRouterClientProtocol = OpenRouterClient()) async throws -> String {
         guard let key = KeychainManager.getAPIKey(), !key.isEmpty else { throw PromptEnhancerError.noAPIKey }

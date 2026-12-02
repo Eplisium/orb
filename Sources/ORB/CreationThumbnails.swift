@@ -65,8 +65,6 @@ final class CreationThumbnails: @unchecked Sendable {
         return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
     }
 
-    func removeAll() { cache.removeAllObjects() }
-
     /// Downsampled decode; never materialises the full-size image.
     static func decode(fileURL: URL, maxPixel: Int) -> NSImage? {
         let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary

@@ -88,8 +88,6 @@ enum TestRerunPlanner {
 }
 
 enum TestResultsPaging {
-    static let pageSize = 200
-
     /// "Showing newest 200 of 1,234" when truncated; nil when everything is shown.
     static func notice(shown: Int, total: Int) -> String? {
         guard total > shown else { return nil }

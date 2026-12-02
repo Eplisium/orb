@@ -1463,11 +1463,6 @@ final class ChatService {
         }
     }
 
-    func exportActiveConversation() -> String? {
-        guard let conversation = activeConversation else { return nil }
-        return DatabaseManager.shared.exportConversationMarkdown(conversation)
-    }
-
     /// Chat replay history. Failed or empty assistant turns are display-only:
     /// strict providers reject an empty assistant message, and a failed
     /// partial answer is not something the model actually said. Image-only

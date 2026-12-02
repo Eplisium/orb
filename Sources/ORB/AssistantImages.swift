@@ -288,17 +288,3 @@ struct AttachmentDraftChip: View {
     }
 }
 
-/// Attachment count line under sent user messages, so a multimodal turn
-/// still reads sensibly when the parts themselves aren't rendered.
-struct SentAttachmentsLabel: View {
-    let count: Int
-
-    var body: some View {
-        Label(
-            "\(count) attachment\(count == 1 ? "" : "s")",
-            systemImage: "paperclip"
-        )
-        .orbFont(size: 11)
-        .foregroundStyle(.secondary)
-    }
-}

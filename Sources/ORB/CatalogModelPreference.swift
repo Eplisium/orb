@@ -129,10 +129,4 @@ enum CatalogModelPreference {
         if l != r { return l < r }
         return lhs.id.compare(rhs.id, options: .numeric) == .orderedAscending
     }
-
-    static func resolve(
-        models: [ModelInfo], pinned: String? = nil, recents: [String] = [], requirement: Requirement
-    ) -> String? {
-        resolve(catalog: models.map(Candidate.init), pinned: pinned, recents: recents, requirement: requirement)
-    }
 }

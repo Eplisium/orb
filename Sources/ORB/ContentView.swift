@@ -632,8 +632,6 @@ struct ContentView: View {
     @State private var activeSheet: ShellSheet?
     @Environment(FocusManager.self) private var focusManager
     @Environment(ShellController.self) private var shell
-    // Application-owned dependencies (W07).
-    @Environment(AppEnvironment.self) private var environment
     @Environment(\.openSettings) private var openSettings
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool
