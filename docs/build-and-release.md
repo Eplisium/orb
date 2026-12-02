@@ -75,7 +75,7 @@ bash scripts/lint_format.sh --summary     # count findings per rule; changes not
 bash scripts/format.sh Sources/ORBCore/Foo.swift Tests/ORBTests/FooTests.swift   # format specific files
 ```
 
-CI runs the lint as an **advisory** step: the count goes in the job summary and never fails the build. The tree hasn't been reformatted yet, so format only the files you touch, or put a whole-tree `scripts/format.sh` run in its own commit. After that commit, make the CI step blocking (`--strict`, no `continue-on-error`).
+CI runs the lint with `--strict`, so any finding fails the build. The whole tree is formatted with `.swift-format`; run `scripts/format.sh <files>` on what you change before committing. A few rules are switched off on purpose because the code uses them deliberately: `OneCasePerLine` (multi-case patterns with shared bindings), `UseSynthesizedInitializer` (explicit `package init`s across modules), `AlwaysUseLowerCamelCase` (wire-format names in tests), `NoBlockComments`, `ReplaceForEachWithForLoop` and `OnlyOneTrailingClosureArgument`. Use `// swift-format-ignore` on the line above for a one-off exception, with a comment saying why.
 
 ## Dead code (Periphery)
 
@@ -107,7 +107,7 @@ bash scripts/check_warnings.sh build.log
 `.github/workflows/ci.yml` runs on every push to `main`, on pull requests, and on manual dispatch. It runs on the `xcode-27` runner, and its steps are:
 
 1. hygiene check (no `.hermes` paths in `Sources/` or `Tests/`),
-2. swift-format lint (advisory),
+2. swift-format lint (blocking),
 3. debug build with tests, warning count, and warning gate,
 4. serial tests,
 5. release build, stripped ad-hoc package, `verify_bundle.sh` with the dSYM,

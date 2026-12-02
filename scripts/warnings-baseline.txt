@@ -1,2 +1,2 @@
-total=12
-sources=12
+total=0
+sources=0

@@ -61,17 +61,15 @@ jobs:
             exit 1
           fi
 
-      - name: swift-format lint (advisory)
-        # Reported, not enforced yet: the tree has not been reformatted.
-        # Make it blocking (drop continue-on-error, add --strict) after the
-        # one-time `scripts/format.sh` commit.
-        continue-on-error: true
+      - name: swift-format lint
+        # Blocking: the whole tree is formatted with .swift-format. Fix
+        # findings with `scripts/format.sh <files>`.
         run: |
           set -o pipefail
-          bash scripts/lint_format.sh --summary --log "$LOG_DIR/format-lint.log" | tee "$LOG_DIR/format-lint-summary.txt"
+          bash scripts/lint_format.sh --strict --summary --log "$LOG_DIR/format-lint.log" | tee "$LOG_DIR/format-lint-summary.txt"
           count="$(head -1 "$LOG_DIR/format-lint-summary.txt")"
           {
-            echo "### swift-format lint (advisory)"
+            echo "### swift-format lint"
             echo ""
             echo "$count findings with \`.swift-format\`. Fix with \`scripts/format.sh <files>\`."
             echo ""
