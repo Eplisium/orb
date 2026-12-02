@@ -156,7 +156,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" << PLIST
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.developer-tools</string>
     <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
+    <string>15.0</string>
     <key>NSHumanReadableCopyright</key>
     <string>$COPYRIGHT</string>
     <key>NSAppleEventsUsageDescription</key>

@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/Eplisium/orb/actions/workflows/ci.yml"><img src="https://github.com/Eplisium/orb/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <img src="https://img.shields.io/badge/macOS-14%2B-purple?logo=apple" alt="macOS 14+">
+  <img src="https://img.shields.io/badge/macOS-15%2B-purple?logo=apple" alt="macOS 15+">
   <img src="https://img.shields.io/badge/Swift-5.9%2B-orange?logo=swift" alt="Swift 5.9+">
   <img src="https://img.shields.io/badge/SwiftUI-native-blue" alt="SwiftUI">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"></a>
@@ -63,7 +63,7 @@ You need an [OpenRouter API key](https://openrouter.ai/settings/keys) for Chat, 
 
 ### Build from source
 
-Requirements: macOS 14 Sonoma or newer and Swift 5.9 or newer (Command Line Tools or Xcode).
+Requirements: macOS 15 Sequoia or newer to run ORB. Building it needs Xcode 27 (Swift 6.4) or the matching Command Line Tools.
 
 ```bash
 git clone https://github.com/Eplisium/orb.git

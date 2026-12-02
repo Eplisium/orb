@@ -19,7 +19,7 @@ concurrency:
 jobs:
   release:
     name: Build and publish release
-    runs-on: macos-15
+    runs-on: xcode-27
     timeout-minutes: 60
     env:
       LOG_DIR: ${{ github.workspace }}/ci-logs

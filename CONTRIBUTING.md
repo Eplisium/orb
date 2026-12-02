@@ -4,7 +4,7 @@ Bug reports, fixes, and focused features are welcome.
 
 ## Setup
 
-- macOS 14 or newer, Swift 5.9 or newer (Xcode or the Command Line Tools).
+- Xcode 27 / Swift 6.4 or newer (Xcode or the Command Line Tools). ORB runs on macOS 15 or newer.
 - No other dependencies.
 
 ```bash

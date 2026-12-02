@@ -6,7 +6,7 @@ A short map of how ORB is put together. It describes responsibilities, not every
 
 | Target | Path | Kind |
 |---|---|---|
-| `ORB` | `Sources/ORB` | SwiftPM executable (SwiftUI app, macOS 14+) |
+| `ORB` | `Sources/ORB` | SwiftPM executable (SwiftUI app, macOS 15+) |
 | `ORBTests` | `Tests/ORBTests` | Swift Testing suite plus JSON/SSE/MCP fixtures |
 
 There are no third-party dependencies. The app uses only Apple frameworks: SwiftUI, AppKit, Foundation, Combine, Observation, Charts, AVFoundation, ImageIO, Quartz (Quick Look), UniformTypeIdentifiers, UserNotifications, Security, CryptoKit, LocalAuthentication, and SQLite3. `build_app.sh` wraps the optimized release binary (or the debug one with `--debug`) in an `.app` bundle and writes its `Info.plist`, including the Apple Events usage string the Agent's AppleScript tools need. The icon is pre-rendered by `scripts/make_icon.swift` into `Resources/AppIcon.icns`.
