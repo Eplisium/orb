@@ -5,11 +5,19 @@
 # Codable, Objective-C and test-only entry points are retained below because
 # Periphery cannot see them being used through the runtime.
 #
+# All three package targets (ORBCore, ORBDesign, the ORB app) and the tests
+# are indexed together, so `package` API used across modules counts as used.
+# Narrow the report to one module with e.g. --report-include 'Sources/ORB/**'.
+#
 # Test targets stay indexed, so a declaration used only from Tests/ counts as
 # used, and Swift Testing `@Test` functions are retained.
 retain_swift_ui_previews: true
 retain_codable_properties: true
 retain_objc_accessible: true
 retain_unused_protocol_func_params: true
+# Stored properties of Equatable/Hashable types are read by the synthesized
+# == and hash(into:) (change-detection keys such as ConversationSectionsCache.Key
+# and ShellRequest.id), which Periphery reports as assign-only.
+retain_equatable_properties: true
 disable_update_check: true
 relative_results: true

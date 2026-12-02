@@ -34,7 +34,9 @@ struct VideoView: View {
     // `body` (STUDIO-5).
     @StudioState("VideoView.jobSnapshot") private var jobSnapshot = VideoGenService.JobRecordSnapshot.empty
     @StudioState("VideoView.promptHistoryRevision") private var promptHistoryRevision = 0
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var dropTargetFirst = false
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var dropTargetLast = false
     @Environment(ShellController.self) private var shell
 

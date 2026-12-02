@@ -22,6 +22,7 @@ struct FilesView: View {
     /// unconfirmed delete, so the confirmation dialog is the only way the
     /// destructive call is ever issued.
     @State private var pendingDelete: WorkspaceFile?
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var dropTargeted = false
 
     private let accent = ORBTheme.accent

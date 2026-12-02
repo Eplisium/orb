@@ -35,7 +35,9 @@ final class AppLockMonitor {
     static let shared = AppLockMonitor()
 
     private var lastActivity = Date()
+    // periphery:ignore - keeps the registration token alive for the app lifetime
     private var eventMonitor: Any?
+    // periphery:ignore - keeps the registration token alive for the app lifetime
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var started = false

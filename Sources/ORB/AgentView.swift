@@ -66,6 +66,7 @@ struct AgentConversationMode: ConversationScreenMode {
     @StudioState("AgentView.attachmentWarnings") private var attachmentWarnings: [String] = []
     @StudioState("AgentView.attachmentContextSummary") private var attachmentContextSummary: String? = nil
     @State private var showMCPSettings = false
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var toolCapableOnly = true
 
     init() {}

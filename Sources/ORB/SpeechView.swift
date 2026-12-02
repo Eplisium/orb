@@ -31,6 +31,7 @@ struct SpeechView: View {
     /// One player per studio: stopped when the page is left (STUDIO-8).
     @StudioState("SpeechView.playback") private var playback = StudioAudioPlayback()
     @StudioState("SpeechView.promptHistoryRevision") private var promptHistoryRevision = 0
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var audioDropTargeted = false
     @Environment(ShellController.self) private var shell
     private let promptHistory = StudioPromptHistory(studio: .speech)

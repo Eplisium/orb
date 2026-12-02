@@ -13,9 +13,13 @@ struct AdvancedSettingsView: View {
     @Binding var settings: GenerationSettings
     @Environment(\.dismiss) private var dismiss
 
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var stopEntry = ""
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var orderEntry = ""
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var ignoreEntry = ""
+    // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var fallbackEntry = ""
     @State private var schemaDraft = JSONSchemaDraft()
 
