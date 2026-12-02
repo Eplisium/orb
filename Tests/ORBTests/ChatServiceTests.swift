@@ -711,20 +711,33 @@ struct ChatServiceTests {
             .contentDelta(choiceIndex: 0, text: "Done."), .done
         ], delay: .milliseconds(50))
         let (service, _, _) = service(scripts: [first, second])
-        await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
-        let conversationID = try #require(service.activeConversation?.id)
-        let assistantID = try #require(service.activeConversation?.messages.last?.id)
-        var laterThinkingWasVisible = false
-        for _ in 0..<400 where service.isStreaming {
-            if service.isReasoningMessage(assistantID, conversationID: conversationID),
-               service.activeConversation?.messages.last?.content.contains("Need to check.") == true {
-                laterThinkingWasVisible = true
-                break
+        // The later thinking phase is only ~50 ms long, so sampling it with
+        // sleeps misses it whenever a loaded run parks this task for longer.
+        // Record every published transition instead (the reasoning flag is
+        // set before the message mutation publishes), then wait on that
+        // record with a deadline rather than an iteration count.
+        let laterThinking = LaterThinkingProbe()
+        var observation: AnyCancellable?
+        observation = service.$conversations.sink { [weak service] conversations in
+            MainActor.assumeIsolated {
+                guard let service else { return }
+                for conversation in conversations {
+                    guard let message = conversation.messages.last,
+                          message.content.contains("Need to check."),
+                          service.isReasoningMessage(message.id, conversationID: conversation.id) else { continue }
+                    laterThinking.seen = true
+                }
             }
+        }
+        await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
+        let deadline = ContinuousClock.now + .seconds(30)
+        while !laterThinking.seen, service.isStreaming, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(2))
         }
-        #expect(laterThinkingWasVisible)
+        #expect(laterThinking.seen)
         try await waitUntilIdle(service)
+        observation?.cancel()
+        observation = nil
         let message = try #require(service.activeConversation?.messages.last)
         #expect(message.reasoning == "first thoughtsecond thought")
         #expect(message.content == "Need to check.\n\nDone.")
@@ -1056,4 +1069,10 @@ struct ChatServiceTests {
         #expect(ledgerSink.events.first?.cost == nil)
         #expect(ledgerSink.events.first?.modelID == "test/model")
     }
+}
+
+/// Main-actor flag the `agentReasoningAcrossTurns` observer sets.
+@MainActor
+private final class LaterThinkingProbe {
+    var seen = false
 }
