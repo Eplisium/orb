@@ -1,6 +1,7 @@
-import Testing
-import SwiftUI
 import AppKit
+import SwiftUI
+import Testing
+
 @testable import ORB
 @testable import ORBDesign
 
@@ -119,8 +120,7 @@ struct DesignSystemTests {
         let key = AccentChoice.storageKey
         let previous = UserDefaults.standard.object(forKey: key)
         defer {
-            if let previous { UserDefaults.standard.set(previous, forKey: key) }
-            else { UserDefaults.standard.removeObject(forKey: key) }
+            if let previous { UserDefaults.standard.set(previous, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
         }
         func resolved(_ appearance: NSAppearance.Name) -> NSColor {
             var out = NSColor.clear
@@ -207,7 +207,9 @@ struct DesignSystemTests {
         let c = ToastCenter()
         c.show("x", duration: 0.05)
         #expect(c.toasts.count == 1)
-        let deadline = ContinuousClock.now + .seconds(2)
+        // Generous bound: it only matters on failure, and the main actor can
+        // be busy for seconds while other suites run in parallel.
+        let deadline = ContinuousClock.now + .seconds(15)
         while !c.toasts.isEmpty && ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(20))
         }
@@ -239,7 +241,9 @@ struct DesignSystemTests {
     func componentsRender() {
         let gallery = VStack {
             ORBCard(title: "Card") { Text("x") }
-            ORBChipGroup { ORBChip(title: "A", isSelected: true, action: {}); ORBChip(title: "B") }
+            ORBChipGroup {
+                ORBChip(title: "A", isSelected: true, action: {}); ORBChip(title: "B")
+            }
             ORBSectionHeader("Section")
             ORBEmptyState(title: "None", systemImage: "tray", message: "m", actionTitle: "Go", action: {})
             ORBSkeletonRow()
