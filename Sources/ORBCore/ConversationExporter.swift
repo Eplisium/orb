@@ -120,10 +120,13 @@ package enum ConversationExporter {
                     reasoning: msg.reasoning?.isEmpty == false ? msg.reasoning : nil,
                     reasoningSeconds: msg.reasoningDuration,
                     toolCalls: msg.toolCalls.flatMap { calls in
-                        calls.isEmpty ? nil : calls.map {
-                            ExportedToolCall(name: $0.name, arguments: $0.arguments ?? $0.argumentsSummary,
-                                             result: $0.result, isError: $0.isError)
-                        }
+                        calls.isEmpty
+                            ? nil
+                            : calls.map {
+                                ExportedToolCall(
+                                    name: $0.name, arguments: $0.arguments ?? $0.argumentsSummary,
+                                    result: $0.result, isError: $0.isError)
+                            }
                     },
                     toolName: msg.toolName,
                     attachments: msg.parts.flatMap { $0.isEmpty ? nil : $0.count },

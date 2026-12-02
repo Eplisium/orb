@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -87,11 +88,11 @@ struct W1BrowsePercentileTests {
     @Test("Object-shaped percentiles decode; p50 is shown")
     func objectShape() throws {
         let json = #"""
-        {"data":{"id":"openai/gpt-4o","name":"GPT-4o","endpoints":[
-          {"provider_name":"OpenAI","status":0,
-           "latency_last_30m":{"p50":25.5,"p75":31,"p90":48,"p99":120},
-           "throughput_last_30m":{"p50":88.2,"p75":80,"p90":70,"p99":40}}]}}
-        """#
+            {"data":{"id":"openai/gpt-4o","name":"GPT-4o","endpoints":[
+              {"provider_name":"OpenAI","status":0,
+               "latency_last_30m":{"p50":25.5,"p75":31,"p90":48,"p99":120},
+               "throughput_last_30m":{"p50":88.2,"p75":80,"p90":70,"p99":40}}]}}
+            """#
         let response = try JSONDecoder().decode(EndpointResponse.self, from: Data(json.utf8))
         let ep = try #require(response.data.endpoints.first)
         #expect(ep.latencyLast30m?.p50 == 25.5)
@@ -112,11 +113,11 @@ struct W1BrowsePercentileTests {
     @Test("An unexpected shape becomes nil instead of failing the whole response")
     func unknownShapeIsLenient() throws {
         let json = #"""
-        {"data":{"id":"m","name":"M","endpoints":[
-          {"provider_name":"Odd","latency_last_30m":"fast","throughput_last_30m":[1,2],
-           "status":"ok","context_length":"lots","uptime_last_1d":"99.5","pricing":{"prompt":"0.1","completion":"0.2"}},
-          {"provider_name":"Normal","latency_last_30m":null,"throughput_last_30m":null,"status":0}]}}
-        """#
+            {"data":{"id":"m","name":"M","endpoints":[
+              {"provider_name":"Odd","latency_last_30m":"fast","throughput_last_30m":[1,2],
+               "status":"ok","context_length":"lots","uptime_last_1d":"99.5","pricing":{"prompt":"0.1","completion":"0.2"}},
+              {"provider_name":"Normal","latency_last_30m":null,"throughput_last_30m":null,"status":0}]}}
+            """#
         let response = try JSONDecoder().decode(EndpointResponse.self, from: Data(json.utf8))
         #expect(response.data.endpoints.count == 2)
         let odd = response.data.endpoints[0]
@@ -149,14 +150,16 @@ struct W1BrowsePercentileTests {
     @Test("Compare uses the best median across providers")
     func compareMedian() throws {
         let eps = [
-            ModelEndpoint(name: nil, modelId: nil, providerName: "A", contextLength: nil, maxCompletionTokens: nil,
-                          pricing: nil, quantization: nil, latencyLast30m: PercentileStats(p50: 900, p99: 2000),
-                          throughputLast30m: PercentileStats(p50: 40), uptimeLast5m: nil, uptimeLast30m: nil,
-                          uptimeLast1d: nil, supportsImplicitCaching: nil, status: 0),
-            ModelEndpoint(name: nil, modelId: nil, providerName: "B", contextLength: nil, maxCompletionTokens: nil,
-                          pricing: nil, quantization: nil, latencyLast30m: PercentileStats(p50: 400.4),
-                          throughputLast30m: PercentileStats(p50: 85), uptimeLast5m: nil, uptimeLast30m: nil,
-                          uptimeLast1d: nil, supportsImplicitCaching: nil, status: 0),
+            ModelEndpoint(
+                name: nil, modelId: nil, providerName: "A", contextLength: nil, maxCompletionTokens: nil,
+                pricing: nil, quantization: nil, latencyLast30m: PercentileStats(p50: 900, p99: 2000),
+                throughputLast30m: PercentileStats(p50: 40), uptimeLast5m: nil, uptimeLast30m: nil,
+                uptimeLast1d: nil, supportsImplicitCaching: nil, status: 0),
+            ModelEndpoint(
+                name: nil, modelId: nil, providerName: "B", contextLength: nil, maxCompletionTokens: nil,
+                pricing: nil, quantization: nil, latencyLast30m: PercentileStats(p50: 400.4),
+                throughputLast30m: PercentileStats(p50: 85), uptimeLast5m: nil, uptimeLast30m: nil,
+                uptimeLast1d: nil, supportsImplicitCaching: nil, status: 0),
         ]
         let column = ComparisonColumn.make(model: w1BrowseModel("a/m"), endpoints: eps)
         #expect(column.latency == "400 ms")
@@ -338,8 +341,10 @@ struct W1BrowseSearchTests {
 
     @Test("Searching ranks matches above pinned favorites; no query keeps the chosen sort")
     func favoritesDoNotOutrank() {
-        let models = [w1BrowseModel("z/fav", name: "Fav", description: "mentions alpha", created: 9),
-                      w1BrowseModel("a/alpha", name: "Alpha", created: 1)]
+        let models = [
+            w1BrowseModel("z/fav", name: "Fav", description: "mentions alpha", created: 9),
+            w1BrowseModel("a/alpha", name: "Alpha", created: 1),
+        ]
         let vm = w1BrowseVM(models)
         vm.favoriteIds = ["z/fav"]
         vm.searchText = "alpha"

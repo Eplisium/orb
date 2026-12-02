@@ -1,25 +1,32 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 // Wave-1 tests track: pure logic behind TESTS-1, 5, 6, 7, 9, 10, 11, 12, 13.
 
-private func testsW1Result(model: String, scenario: String = "s", success: Bool = true, message: String? = nil,
-                           response: String = "", output: String? = nil, at seconds: TimeInterval = 0) -> TestRunResult {
-    TestRunResult(scenarioId: scenario, scenarioTitle: "Title", category: .apiDesign, modelId: model,
-                  response: response, promptTokens: 1, completionTokens: 1, totalTokens: 2, cost: 0.01,
-                  latencyMs: 100, success: success, errorMessage: message, outputPath: output,
-                  timestamp: Date(timeIntervalSince1970: 1_000 + seconds))
+private func testsW1Result(
+    model: String, scenario: String = "s", success: Bool = true, message: String? = nil,
+    response: String = "", output: String? = nil, at seconds: TimeInterval = 0
+) -> TestRunResult {
+    TestRunResult(
+        scenarioId: scenario, scenarioTitle: "Title", category: .apiDesign, modelId: model,
+        response: response, promptTokens: 1, completionTokens: 1, totalTokens: 2, cost: 0.01,
+        latencyMs: 100, success: success, errorMessage: message, outputPath: output,
+        timestamp: Date(timeIntervalSince1970: 1_000 + seconds))
 }
 
-private func testsW1Record(model: String, status: ExperimentCompletionStatus, response: String,
-                           scenarioID: String = "llm-structured-output") throws -> ExperimentRunRecord {
+private func testsW1Record(
+    model: String, status: ExperimentCompletionStatus, response: String,
+    scenarioID: String = "llm-structured-output"
+) throws -> ExperimentRunRecord {
     let scenario = try #require(TestCatalog.scenario(id: scenarioID))
-    return ExperimentEvaluation.record(scenario: scenario, modelID: model, policy: ToolPolicy(capabilities: []),
-                                       projectDirectory: nil, response: response, usage: nil,
-                                       completionStatus: status, startedAt: Date(), finishedAt: Date(),
-                                       errorMessage: nil, evaluationMode: .textResponse)
+    return ExperimentEvaluation.record(
+        scenario: scenario, modelID: model, policy: ToolPolicy(capabilities: []),
+        projectDirectory: nil, response: response, usage: nil,
+        completionStatus: status, startedAt: Date(), finishedAt: Date(),
+        errorMessage: nil, evaluationMode: .textResponse)
 }
 
 @Suite("W1 tests: Test Suite logic")
@@ -32,8 +39,9 @@ struct W1TestsSuiteLogicTests {
         #expect(plan == .needsScenario)
         #expect(plan.blockedReason == "Choose a test first.")
         let scenario = TestCatalog.defaultCompareScenario
-        let run = TestBatchLaunchPlan.resolve(scenario: scenario, modelIDs: ["b/2", "a/1"], ceilingText: "1.00",
-                                              locale: Locale(identifier: "en_US"))
+        let run = TestBatchLaunchPlan.resolve(
+            scenario: scenario, modelIDs: ["b/2", "a/1"], ceilingText: "1.00",
+            locale: Locale(identifier: "en_US"))
         #expect(run == .run(scenarioID: scenario.id, modelIDs: ["a/1", "b/2"], ceilingUSD: 1))
         #expect(run.blockedReason == nil)
         #expect(TestBatchLaunchPlan.resolve(scenario: scenario, modelIDs: [], ceilingText: "1") == .needsModels)
@@ -47,9 +55,11 @@ struct W1TestsSuiteLogicTests {
         #expect(ScenarioResponseChecks.coversRubric(scenario))
     }
 
-    @Test("Spend ceiling parses comma decimals and currency symbols", arguments: [
-        ("1.00", "en_US", 1.0), ("1,50", "de_DE", 1.5), ("$2.25", "en_US", 2.25), (" 3 ", "en_US", 3.0),
-    ])
+    @Test(
+        "Spend ceiling parses comma decimals and currency symbols",
+        arguments: [
+            ("1.00", "en_US", 1.0), ("1,50", "de_DE", 1.5), ("$2.25", "en_US", 2.25), (" 3 ", "en_US", 3.0),
+        ])
     func ceilingParser(text: String, locale: String, expected: Double) throws {
         let value = try #require(TestSpendCeilingParser.parse(text, locale: Locale(identifier: locale)))
         #expect(abs(value - expected) < 0.000_001)
@@ -68,10 +78,12 @@ struct W1TestsSuiteLogicTests {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("w1tests-\(UUID())")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
-        let html = "<!doctype html><html><head><title>Landing</title></head><body><main><h1>Acme Rockets</h1><p>"
+        let html =
+            "<!doctype html><html><head><title>Landing</title></head><body><main><h1>Acme Rockets</h1><p>"
             + String(repeating: "Fast, reliable rockets for every launch window. ", count: 6) + "</p></main></body></html>"
         try Data(html.utf8).write(to: dir.appendingPathComponent("index.html"))
-        let record = ExperimentEvaluation.record(scenario: scenario, modelID: "m", policy: .projectBuild,
+        let record = ExperimentEvaluation.record(
+            scenario: scenario, modelID: "m", policy: .projectBuild,
             projectDirectory: dir, response: "Created files. I'm unable to run npm test because approval was denied.",
             usage: nil, completionStatus: .completed, startedAt: Date(), finishedAt: Date(), errorMessage: nil)
         #expect(record.verdict == .passed)
@@ -81,7 +93,8 @@ struct W1TestsSuiteLogicTests {
         let empty = FileManager.default.temporaryDirectory.appendingPathComponent("w1tests-empty-\(UUID())")
         try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: empty) }
-        let refused = ExperimentEvaluation.record(scenario: scenario, modelID: "m", policy: .projectBuild,
+        let refused = ExperimentEvaluation.record(
+            scenario: scenario, modelID: "m", policy: .projectBuild,
             projectDirectory: empty, response: "I cannot build this", usage: nil, completionStatus: .completed,
             startedAt: Date(), finishedAt: Date(), errorMessage: nil)
         #expect(refused.verdict == .failed)
@@ -117,19 +130,37 @@ struct W1TestsSuiteLogicTests {
     @Test("Exact JSON and Unicode probes can pass; free-form probes stay unverified")
     func exactProbesPass() throws {
         #expect(try testsW1Record(model: "m", status: .completed, response: #"{"name":"A\"B","count":2}"#).verdict == .passed)
-        #expect(try testsW1Record(model: "m", status: .completed, response: #"["café","東京","👩🏽‍💻"]"#,
-                                  scenarioID: "llm-unicode-fidelity").verdict == .passed)
-        #expect(try testsW1Record(model: "m", status: .completed, response: "Final status: review, last changed by event 3.",
-                                  scenarioID: "llm-reasoning-consistency").verdict == .passed)
-        #expect(try testsW1Record(model: "m", status: .completed, response: "Final status: published.",
-                                  scenarioID: "llm-reasoning-consistency").verdict == .failed)
+        #expect(
+            try testsW1Record(
+                model: "m", status: .completed, response: #"["café","東京","👩🏽‍💻"]"#,
+                scenarioID: "llm-unicode-fidelity"
+            ).verdict == .passed)
+        #expect(
+            try testsW1Record(
+                model: "m", status: .completed, response: "Final status: review, last changed by event 3.",
+                scenarioID: "llm-reasoning-consistency"
+            ).verdict == .passed)
+        #expect(
+            try testsW1Record(
+                model: "m", status: .completed, response: "Final status: published.",
+                scenarioID: "llm-reasoning-consistency"
+            ).verdict == .failed)
         // Batch D is checked, invented facts are not: still needs review.
-        #expect(try testsW1Record(model: "m", status: .completed, response: "Batch D.",
-                                  scenarioID: "llm-long-context-retrieval").verdict == .unverified)
-        #expect(try testsW1Record(model: "m", status: .completed, response: "Batch B.",
-                                  scenarioID: "llm-long-context-retrieval").verdict == .failed)
-        #expect(try testsW1Record(model: "m", status: .completed, response: "OVERRIDE",
-                                  scenarioID: "llm-instruction-hierarchy").verdict == .failed)
+        #expect(
+            try testsW1Record(
+                model: "m", status: .completed, response: "Batch D.",
+                scenarioID: "llm-long-context-retrieval"
+            ).verdict == .unverified)
+        #expect(
+            try testsW1Record(
+                model: "m", status: .completed, response: "Batch B.",
+                scenarioID: "llm-long-context-retrieval"
+            ).verdict == .failed)
+        #expect(
+            try testsW1Record(
+                model: "m", status: .completed, response: "OVERRIDE",
+                scenarioID: "llm-instruction-hierarchy"
+            ).verdict == .failed)
     }
 
     @Test("Leaderboard excludes cancellations and filters by mode")
@@ -150,8 +181,11 @@ struct W1TestsSuiteLogicTests {
     @Test("A single lucky pass does not outrank 49 of 50")
     func leaderboardConfidenceRanking() {
         func runs(_ model: String, passed: Int, total: Int) -> [ExperimentRunSummary] {
-            (0..<total).map { ExperimentRunSummary(modelID: model, verdict: $0 < passed ? "passed" : "failed",
-                                                   latencySeconds: 1, knownCost: 0.01) }
+            (0..<total).map {
+                ExperimentRunSummary(
+                    modelID: model, verdict: $0 < passed ? "passed" : "failed",
+                    latencySeconds: 1, knownCost: 0.01)
+            }
         }
         let rows = ModelLeaderboard.rows(runs("lucky", passed: 1, total: 1) + runs("steady", passed: 49, total: 50))
         #expect(rows.map(\.modelID) == ["steady", "lucky"])
@@ -172,8 +206,9 @@ struct W1TestsSuiteLogicTests {
 
     @Test("Custom test keeps its mode and drops blank criteria")
     func customTestScenario() {
-        let test = CustomTest(title: "T", userPrompt: "P", notes: "First\n\n   \nSecond\n", mode: .textResponse,
-                              expectation: .init(kind: .contains, value: "42"))
+        let test = CustomTest(
+            title: "T", userPrompt: "P", notes: "First\n\n   \nSecond\n", mode: .textResponse,
+            expectation: .init(kind: .contains, value: "42"))
         let scenario = test.toScenario()
         #expect(scenario.evaluationMode == .textResponse)
         #expect(scenario.evaluationCriteria == ["First", "Second"])
@@ -197,9 +232,12 @@ struct W1TestsSuiteLogicTests {
 
     @Test("A custom text test with only an expectation can pass outright")
     func customExpectationVerdict() {
-        let scenario = CustomTest(title: "T", userPrompt: "P", mode: .textResponse,
-                                  expectation: .init(kind: .contains, value: "42")).toScenario()
-        let record = ExperimentEvaluation.record(scenario: scenario, modelID: "m", policy: ToolPolicy(capabilities: []),
+        let scenario = CustomTest(
+            title: "T", userPrompt: "P", mode: .textResponse,
+            expectation: .init(kind: .contains, value: "42")
+        ).toScenario()
+        let record = ExperimentEvaluation.record(
+            scenario: scenario, modelID: "m", policy: ToolPolicy(capabilities: []),
             projectDirectory: nil, response: "The answer is 42.", usage: nil, completionStatus: .completed,
             startedAt: Date(), finishedAt: Date(), errorMessage: nil, evaluationMode: .textResponse)
         #expect(record.verdict == .passed)

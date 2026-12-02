@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -46,9 +47,11 @@ private final class ThrowingSendMediaTransport: MediaTransport, @unchecked Senda
 /// `transport.request` throws before anything is sent.
 private final class KeylessMediaTransport: MediaTransport, @unchecked Sendable {
     init() {
-        super.init(session: URLSession(configuration: .ephemeral), apiKeyProvider: {
-            throw MediaServiceError.missingAPIKey
-        })
+        super.init(
+            session: URLSession(configuration: .ephemeral),
+            apiKeyProvider: {
+                throw MediaServiceError.missingAPIKey
+            })
     }
 }
 
@@ -156,8 +159,10 @@ struct VideoSubmissionOutcomeTests {
 
     @Test("a 5xx answer or an undecodable body stays outcome-unknown")
     func serverErrorStaysOutcomeUnknown() async throws {
-        for error in [MediaServiceError.http(status: 503, message: "upstream unavailable"),
-                      MediaServiceError.decoding("unexpected body")] {
+        for error in [
+            MediaServiceError.http(status: 503, message: "upstream unavailable"),
+            MediaServiceError.decoding("unexpected body"),
+        ] {
             let (service, controller) = makeService(transport: ThrowingSendMediaTransport(error: error))
             do {
                 _ = try await service.submitAndPoll(VideoGenRequest(model: "test/video-model", prompt: "clip"))
@@ -199,8 +204,9 @@ struct VideoSubmissionOutcomeTests {
             #expect(error == .missingAPIKey)
         }
 
-        #expect(controller.allJobs().isEmpty,
-                "no POST /videos was sent, so there is no unknown outcome to record")
+        #expect(
+            controller.allJobs().isEmpty,
+            "no POST /videos was sent, so there is no unknown outcome to record")
     }
 
     @Test("a successful submit records .submitted — never outcomeUnknown")

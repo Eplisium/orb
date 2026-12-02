@@ -1,9 +1,9 @@
 import AppKit
 import ImageIO
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 /// Unpinned requests can be routed to any endpoint. A slug pin is shown only
 /// when it names exactly one advertised endpoint; otherwise its capabilities
@@ -32,7 +32,8 @@ struct ImageStudioCapabilities {
 
     func options(_ parameter: String) -> [String] {
         guard let first = applicable.first,
-              case .enumValues(let values) = first.supportedParameters[parameter] else { return ["auto"] }
+            case .enumValues(let values) = first.supportedParameters[parameter]
+        else { return ["auto"] }
         let common = values.filter { value in
             applicable.allSatisfy {
                 if case .enumValues(let accepted) = $0.supportedParameters[parameter] { return accepted.contains(value) }
@@ -86,9 +87,10 @@ enum MediaStudioImageFile {
         }
         let data = try Data(contentsOf: url)
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let type = CGImageSourceGetType(source) as String?,
-              let mime = UTType(type)?.preferredMIMEType,
-              ["image/png", "image/jpeg", "image/gif", "image/heic", "image/webp"].contains(mime) else {
+            let type = CGImageSourceGetType(source) as String?,
+            let mime = UTType(type)?.preferredMIMEType,
+            ["image/png", "image/jpeg", "image/gif", "image/heic", "image/webp"].contains(mime)
+        else {
             throw Failure.invalid("\(url.lastPathComponent) is not a supported image (PNG, JPEG, GIF, HEIC, or WebP).")
         }
         return "data:\(mime);base64,\(data.base64EncodedString())"
@@ -188,8 +190,7 @@ struct ImagesView: View {
             let requested = selectedModelId
             let lookup = endpointLookup.begin()
             let outcome: Result<[ImageModelEndpoint], Error>
-            do { outcome = .success(try await service.fetchImageModelEndpoints(modelID: requested)) }
-            catch { outcome = .failure(error) }
+            do { outcome = .success(try await service.fetchImageModelEndpoints(modelID: requested)) } catch { outcome = .failure(error) }
             // A quick model switch supersedes this lookup: its endpoints are
             // stale and its cancellation is not a failure worth a banner.
             guard endpointLookup.finish(lookup), !Task.isCancelled, selectedModelId == requested else { return }
@@ -199,7 +200,9 @@ struct ImagesView: View {
                 if !(error is CancellationError) { endpointError = error.localizedDescription }
             }
         }
-        .task { CreationActions.pruneStaging(); Self.cleanEditReferences(keeping: referenceURLs) }
+        .task {
+            CreationActions.pruneStaging(); Self.cleanEditReferences(keeping: referenceURLs)
+        }
         .onChange(of: selectedProviderSlug) { _, _ in
             if imageCount > maximumCount { imageCount = maximumCount }
             let r = PresetReset.imageProviderChange(to: selectedProviderSlug, model: selectedModelId, pending: pendingPreset)
@@ -219,8 +222,9 @@ struct ImagesView: View {
                     StudioPresetMenu(
                         studio: .images,
                         snapshot: {
-                            StudioPreset.imageSettings(model: selectedModelId, count: imageCount, aspect: aspectRatio,
-                                                       resolution: resolution, quality: quality, provider: selectedProviderSlug)
+                            StudioPreset.imageSettings(
+                                model: selectedModelId, count: imageCount, aspect: aspectRatio,
+                                resolution: resolution, quality: quality, provider: selectedProviderSlug)
                         },
                         apply: { preset in
                             let v = ImagePresetValues(preset, maxCount: Self.maxImagesPerRun)
@@ -232,82 +236,90 @@ struct ImagesView: View {
                         })
                 }
 
-            modelPicker
-            if !endpoints.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    StudioLabel("Provider Routing")
-                    Picker("Provider", selection: $selectedProviderSlug) {
-                        Text("Automatic routing").tag("")
-                        ForEach(pinOptions, id: \.providerSlug) { endpoint in
-                            Text(endpoint.providerName).tag(endpoint.providerSlug)
+                modelPicker
+                if !endpoints.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        StudioLabel("Provider Routing")
+                        Picker("Provider", selection: $selectedProviderSlug) {
+                            Text("Automatic routing").tag("")
+                            ForEach(pinOptions, id: \.providerSlug) { endpoint in
+                                Text(endpoint.providerName).tag(endpoint.providerSlug)
+                            }
+                        }.labelsHidden()
+                        Text(
+                            selectedEndpoint == nil
+                                ? "Auto routing: settings require support from every listed endpoint. Prices are estimates, not a selected route."
+                                : "Pinned to \(selectedEndpoint!.providerName); fallback to other providers disabled."
+                        )
+                        .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        StudioLabel("Prompt")
+                        Spacer(minLength: 0)
+                        StudioPromptHistoryMenu(
+                            history: promptHistory, onPick: { prompt = $0 },
+                            revision: promptHistoryRevision)
+                    }
+                    StudioPromptEditor(
+                        text: $prompt, placeholder: "Describe the image you want…",
+                        accessibilityLabel: "Image prompt")
+                    enhanceRow
+                }
+
+                StudioCard(title: "Options") {
+                    StudioGrid {
+                        StudioField("Count") {
+                            Stepper("\(imageCount)", value: $imageCount, in: 1...Self.maxImagesPerRun)
                         }
-                    }.labelsHidden()
-                    Text(selectedEndpoint == nil
-                         ? "Auto routing: settings require support from every listed endpoint. Prices are estimates, not a selected route."
-                         : "Pinned to \(selectedEndpoint!.providerName); fallback to other providers disabled.")
+                        StudioField("Aspect") {
+                            Picker("Aspect", selection: $aspectRatio) {
+                                ForEach(options("aspect_ratio"), id: \.self) { Text($0).tag($0) }
+                            }.labelsHidden()
+                        }
+                        StudioField("Quality") {
+                            Picker("Quality", selection: $quality) {
+                                ForEach(options("quality"), id: \.self) { Text($0).tag($0) }
+                            }.labelsHidden()
+                        }
+                        StudioField("Resolution") {
+                            Picker("Resolution", selection: $resolution) {
+                                ForEach(options("resolution"), id: \.self) { Text($0).tag($0) }
+                            }.labelsHidden()
+                        }
+                    }
+                    StudioField("Seed (optional)") {
+                        TextField("random", text: $seedText)
+                            .textFieldStyle(.roundedBorder)
+                            .disabled(!supports("seed"))
+                    }
+                }
+
+                referenceRow
+                if !referenceURLs.isEmpty && selectedImageModel?.architecture?.takesReferenceImages != true {
+                    Text("This model does not accept reference images. Remove them before generating.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+                if let warning = capabilities.referenceError(count: referenceURLs.count) {
+                    Text(warning).font(.caption).foregroundStyle(.orange)
+                }
+                if let endpointError {
+                    Text("Endpoint capabilities and prices unavailable: \(ErrorCopy.fragment(endpointError)). Only default settings are available.")
+                        .font(.caption2).foregroundStyle(.orange)
+                }
+                if let endpoint = selectedEndpoint, !endpoint.pricing.isEmpty {
+                    Text(
+                        "\(endpoint.providerName) advertised rates (actual charge may vary): "
+                            + endpoint.pricing.map { "\($0.billable): $\(String(format: "%.4f", $0.costUSD))/\($0.unit)\($0.variant.map { " (\($0))" } ?? "")" }
+                            .joined(separator: " · ")
+                    )
+                    .font(.caption2).foregroundStyle(.secondary)
+                } else if !endpoints.isEmpty {
+                    Text("Provider rates differ; pin a provider to inspect its advertised pricing. Actual charge is reported after generation.")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    StudioLabel("Prompt")
-                    Spacer(minLength: 0)
-                    StudioPromptHistoryMenu(history: promptHistory, onPick: { prompt = $0 },
-                                            revision: promptHistoryRevision)
-                }
-                StudioPromptEditor(text: $prompt, placeholder: "Describe the image you want…",
-                                   accessibilityLabel: "Image prompt")
-                enhanceRow
-            }
-
-            StudioCard(title: "Options") {
-                StudioGrid {
-                    StudioField("Count") {
-                        Stepper("\(imageCount)", value: $imageCount, in: 1...Self.maxImagesPerRun)
-                    }
-                    StudioField("Aspect") {
-                        Picker("Aspect", selection: $aspectRatio) {
-                            ForEach(options("aspect_ratio"), id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden()
-                    }
-                    StudioField("Quality") {
-                        Picker("Quality", selection: $quality) {
-                            ForEach(options("quality"), id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden()
-                    }
-                    StudioField("Resolution") {
-                        Picker("Resolution", selection: $resolution) {
-                            ForEach(options("resolution"), id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden()
-                    }
-                }
-                StudioField("Seed (optional)") {
-                    TextField("random", text: $seedText)
-                        .textFieldStyle(.roundedBorder)
-                        .disabled(!supports("seed"))
-                }
-            }
-
-            referenceRow
-            if !referenceURLs.isEmpty && selectedImageModel?.architecture?.takesReferenceImages != true {
-                Text("This model does not accept reference images. Remove them before generating.")
-                    .font(.caption).foregroundStyle(.orange)
-            }
-            if let warning = capabilities.referenceError(count: referenceURLs.count) {
-                Text(warning).font(.caption).foregroundStyle(.orange)
-            }
-            if let endpointError {
-                Text("Endpoint capabilities and prices unavailable: \(ErrorCopy.fragment(endpointError)). Only default settings are available.")
-                    .font(.caption2).foregroundStyle(.orange)
-            }
-            if let endpoint = selectedEndpoint, !endpoint.pricing.isEmpty {
-                Text("\(endpoint.providerName) advertised rates (actual charge may vary): " + endpoint.pricing.map { "\($0.billable): $\(String(format: "%.4f", $0.costUSD))/\($0.unit)\($0.variant.map { " (\($0))" } ?? "")" }.joined(separator: " · "))
-                    .font(.caption2).foregroundStyle(.secondary)
-            } else if !endpoints.isEmpty {
-                Text("Provider rates differ; pin a provider to inspect its advertised pricing. Actual charge is reported after generation.")
-                    .font(.caption2).foregroundStyle(.secondary)
-            }
 
             }
             .padding(18)
@@ -332,14 +344,18 @@ struct ImagesView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                StudioPrimaryButton(title: "Generate", busyTitle: "Generating…", isBusy: pendingImages > 0,
-                                    isEnabled: canGenerate, accent: accent, action: generate)
-                    .keyboardShortcut(.return, modifiers: .command)
+                StudioPrimaryButton(
+                    title: "Generate", busyTitle: "Generating…", isBusy: pendingImages > 0,
+                    isEnabled: canGenerate, accent: accent, action: generate
+                )
+                .keyboardShortcut(.return, modifiers: .command)
                 Text(costLine)
                     .font(.caption2).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if pendingImages > 0 {
-                    Button(role: .cancel) { cancelRun() } label: {
+                    Button(role: .cancel) {
+                        cancelRun()
+                    } label: {
                         Label("Cancel", systemImage: "stop.circle")
                     }
                     .keyboardShortcut(.escape, modifiers: [])
@@ -375,7 +391,8 @@ struct ImagesView: View {
                 }
                 .labelsHidden()
                 if let model = service.models.first(where: { $0.id == selectedModelId }),
-                   let desc = model.description, !desc.isEmpty {
+                    let desc = model.description, !desc.isEmpty
+                {
                     Text(CatalogDescriptionText.plain(desc))
                         .font(.caption).foregroundStyle(.secondary)
                         .lineLimit(3)
@@ -393,7 +410,8 @@ struct ImagesView: View {
                     Label("Add", systemImage: "plus")
                 }
                 .buttonStyle(StudioChipButtonStyle())
-                .disabled(service.models.first(where: { $0.id == selectedModelId })?.architecture?.takesReferenceImages != true || capabilities.referenceLimit == 0)
+                .disabled(
+                    service.models.first(where: { $0.id == selectedModelId })?.architecture?.takesReferenceImages != true || capabilities.referenceLimit == 0)
                 Text(referenceURLs.isEmpty ? "Guide image-to-image runs" : "\(referenceURLs.count) selected")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -403,7 +421,9 @@ struct ImagesView: View {
                         ForEach(referenceURLs, id: \.self) { url in
                             HStack(spacing: 4) {
                                 Text(url.lastPathComponent).lineLimit(1)
-                                Button { referenceURLs.removeAll { $0 == url } } label: {
+                                Button {
+                                    referenceURLs.removeAll { $0 == url }
+                                } label: {
                                     Image(systemName: "xmark").orbFont(size: 11, weight: .bold)
                                 }.buttonStyle(.plain)
                             }
@@ -460,9 +480,12 @@ struct ImagesView: View {
                         HStack {
                             Text("RECENTLY SAVED").font(.caption.bold()).foregroundStyle(.secondary)
                             Spacer()
-                            Button(recent.hiddenCount > 0 ? "Show all \(recent.items.count + recent.hiddenCount) in Library"
-                                                          : "Show all in Library") { showLibrary() }
-                                .font(.caption)
+                            Button(
+                                recent.hiddenCount > 0
+                                    ? "Show all \(recent.items.count + recent.hiddenCount) in Library"
+                                    : "Show all in Library"
+                            ) { showLibrary() }
+                            .font(.caption)
                         }
                         .padding(.horizontal, 20).padding(.top, 8)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
@@ -490,9 +513,13 @@ struct ImagesView: View {
 
     private var enhanceRow: some View {
         HStack(spacing: 8) {
-            Button { Task { await enhancePrompt() } } label: {
+            Button {
+                Task { await enhancePrompt() }
+            } label: {
                 if isEnhancing {
-                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Enhancing…") }
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small); Text("Enhancing…")
+                    }
                 } else {
                     Label("Enhance with AI", systemImage: "wand.and.stars")
                 }
@@ -500,7 +527,9 @@ struct ImagesView: View {
             .disabled(isEnhancing || !canEnhance)
             .help("Rewrite the prompt with \(enhanceModelLabel)")
             if let original = promptBeforeEnhance, !isEnhancing {
-                Button("Undo") { prompt = original; promptBeforeEnhance = nil }
+                Button("Undo") {
+                    prompt = original; promptBeforeEnhance = nil
+                }
             }
             Spacer()
             Text(enhanceModelLabel)
@@ -528,9 +557,10 @@ struct ImagesView: View {
     }
 
     private var emptyGallery: some View {
-        StudioEmptyState(icon: "photo.on.rectangle.angled", title: "Your image gallery",
-                         message: "Pick a model and describe your image. ORB saves generated images here for later; failed saves can be retried or exported.",
-                         accent: accent)
+        StudioEmptyState(
+            icon: "photo.on.rectangle.angled", title: "Your image gallery",
+            message: "Pick a model and describe your image. ORB saves generated images here for later; failed saves can be retried or exported.",
+            accent: accent)
     }
 
     /// Lightweight card for an older saved image: lazy downsampled thumbnail
@@ -548,8 +578,9 @@ struct ImagesView: View {
             HStack(spacing: 6) {
                 Text(creation.prompt ?? creation.modelID).font(.caption).lineLimit(1)
                 Spacer()
-                CreationActionsMenu(creation: creation, store: saved, onError: { errorMessage = $0 },
-                                    openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
+                CreationActionsMenu(
+                    creation: creation, store: saved, onError: { errorMessage = $0 },
+                    openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
             }
         }
         .padding(8)
@@ -557,8 +588,9 @@ struct ImagesView: View {
         .contextMenu {
             if let text = creation.prompt, !text.isEmpty { Button("Reuse Prompt") { prompt = text } }
             Button("Edit") { editSaved(creation) }
-            CreationActionItems(creation: creation, store: saved, onError: { errorMessage = $0 },
-                                openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
+            CreationActionItems(
+                creation: creation, store: saved, onError: { errorMessage = $0 },
+                openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
         }
     }
 
@@ -571,12 +603,15 @@ struct ImagesView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Group {
                 if let savedCreation {
-                    AssistantImageRow(images: [result.attachment], accent: accent,
-                                      onReusePrompt: { prompt = $0 }, showsExport: false)
-                        .creationDrag(savedCreation, store: saved)
+                    AssistantImageRow(
+                        images: [result.attachment], accent: accent,
+                        onReusePrompt: { prompt = $0 }, showsExport: false
+                    )
+                    .creationDrag(savedCreation, store: saved)
                 } else {
-                    AssistantImageRow(images: [result.attachment], accent: accent,
-                                      onReusePrompt: { prompt = $0 }, showsExport: false)
+                    AssistantImageRow(
+                        images: [result.attachment], accent: accent,
+                        onReusePrompt: { prompt = $0 }, showsExport: false)
                 }
             }
             Text(result.modelId)
@@ -590,16 +625,21 @@ struct ImagesView: View {
                         .buttonStyle(.link)
                         .help("Show this image in the Library")
                     if let savedCreation {
-                        CreationActionsMenu(creation: savedCreation, store: saved, onError: { errorMessage = $0 },
-                                            openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
+                        CreationActionsMenu(
+                            creation: savedCreation, store: saved, onError: { errorMessage = $0 },
+                            openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
                     }
                 } else {
                     Button("Retry save") { Task { await persist(result.id) } }
                     Text(result.saveError ?? "Not saved").foregroundStyle(.orange).lineLimit(2)
                 }
                 Spacer()
-                Button { editImage(result) } label: { Label("Edit", systemImage: "wand.and.stars") }
-                    .help("Use this image as a reference and describe the changes")
+                Button {
+                    editImage(result)
+                } label: {
+                    Label("Edit", systemImage: "wand.and.stars")
+                }
+                .help("Use this image as a reference and describe the changes")
                 Button("Export…") { exportImage(result) }
             }.font(.caption)
         }
@@ -627,8 +667,9 @@ struct ImagesView: View {
     /// or a min–max range across every endpoint when unpinned.
     private var costEstimate: StudioCostEstimate? {
         let pricing = selectedEndpoint.map { [$0.pricing] } ?? endpoints.map(\.pricing)
-        return StudioCostEstimate.images(endpoints: pricing, count: imageCount,
-                                         variant: resolution == "auto" ? nil : resolution)
+        return StudioCostEstimate.images(
+            endpoints: pricing, count: imageCount,
+            variant: resolution == "auto" ? nil : resolution)
     }
 
     private var costLine: String {
@@ -780,7 +821,8 @@ struct ImagesView: View {
             if summary.delivered > 0 {
                 promptHistory.record(promptText)
                 promptHistoryRevision += 1
-                StudioNotifier.shared.finished(section: SidebarSection.images.rawValue,
+                StudioNotifier.shared.finished(
+                    section: SidebarSection.images.rawValue,
                     title: "Images ready", body: "\(summary.delivered) image\(summary.delivered == 1 ? "" : "s") generated with \(shortModelName(modelId)).")
             }
         }
@@ -794,7 +836,8 @@ struct ImagesView: View {
             return
         }
         do {
-            let creation = try await saved.save(data, mimeType: result.attachment.mimeType,
+            let creation = try await saved.save(
+                data, mimeType: result.attachment.mimeType,
                 kind: .image, modelID: result.modelId, prompt: result.attachment.prompt)
             if let current = results.firstIndex(where: { $0.id == id }) {
                 results[current].savedID = creation.id
@@ -850,16 +893,18 @@ struct ImagesView: View {
     private func editImage(_ result: GeneratedImage) {
         guard let data = result.attachment.inlineData else { errorMessage = "Image bytes are unavailable."; return }
         guard selectReferenceCapableModel(preferring: result.modelId) else { return }
-        useAsReference(write: { try data.write(to: $0, options: .atomic) },
-                       name: "edit-\(result.id.uuidString.prefix(8)).\(result.attachment.fileExtension)")
+        useAsReference(
+            write: { try data.write(to: $0, options: .atomic) },
+            name: "edit-\(result.id.uuidString.prefix(8)).\(result.attachment.fileExtension)")
     }
 
     /// Uses a saved image (copied from its stored file) as an edit reference.
     private func editSaved(_ creation: SavedCreation) {
         guard selectReferenceCapableModel(preferring: creation.modelID) else { return }
-        useAsReference(write: { url in
-            try FileManager.default.copyItem(at: try saved.fileURL(for: creation), to: url)
-        }, name: "edit-\(creation.id.uuidString.prefix(8)).\(creationExtension(creation))")
+        useAsReference(
+            write: { url in
+                try FileManager.default.copyItem(at: try saved.fileURL(for: creation), to: url)
+            }, name: "edit-\(creation.id.uuidString.prefix(8)).\(creationExtension(creation))")
     }
 
     private func exportImage(_ result: GeneratedImage) {
@@ -868,8 +913,7 @@ struct ImagesView: View {
         panel.nameFieldStringValue = "orb-image.\(result.attachment.fileExtension)"
         if panel.runModal() == .OK, let url = panel.url {
             Task {
-                do { try saved.export(data: data, to: url) }
-                catch { errorMessage = "Export failed: \(error.localizedDescription)" }
+                do { try saved.export(data: data, to: url) } catch { errorMessage = "Export failed: \(error.localizedDescription)" }
             }
         }
     }
@@ -891,10 +935,12 @@ struct ImageGeneratingPlaceholder: View {
                     RoundedRectangle(cornerRadius: 12)
                         .fill(accent.opacity(0.06 + 0.04 * pulse))
                     GeometryReader { geo in
-                        LinearGradient(colors: [.clear, accent.opacity(0.28), .clear],
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: geo.size.width * 0.5)
-                            .offset(x: -geo.size.width * 0.5 + sweep * geo.size.width * 1.5)
+                        LinearGradient(
+                            colors: [.clear, accent.opacity(0.28), .clear],
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                        .frame(width: geo.size.width * 0.5)
+                        .offset(x: -geo.size.width * 0.5 + sweep * geo.size.width * 1.5)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     VStack(spacing: 8) {

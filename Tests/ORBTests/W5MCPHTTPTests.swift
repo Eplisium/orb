@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -237,7 +238,7 @@ private final class W5HTTPMCPServer: @unchecked Sendable {
     private func text(_ string: String, isError: Bool = false) -> JSONValue {
         .object([
             "content": .array([.object(["type": .string("text"), "text": .string(string)])]),
-            "isError": .bool(isError)
+            "isError": .bool(isError),
         ])
     }
 
@@ -275,7 +276,8 @@ private final class W5HTTPMCPServer: @unchecked Sendable {
         let method = body["method"]?.stringValue
         if method == "initialize" {
             guard request.headers["accept"]?.contains("application/json") == true,
-                  request.headers["accept"]?.contains("text/event-stream") == true else {
+                request.headers["accept"]?.contains("text/event-stream") == true
+            else {
                 respond(client, status: "406 Not Acceptable")
                 return
             }
@@ -284,11 +286,15 @@ private final class W5HTTPMCPServer: @unchecked Sendable {
             let fresh = "session-\(sessionCounter)"
             liveSession = fresh
             lock.unlock()
-            respondJSON(client, result(body["id"] ?? .null, .object([
-                "protocolVersion": .string(protocolVersion),
-                "capabilities": .object(["tools": .object([:]), "resources": .object([:]), "prompts": .object([:])]),
-                "serverInfo": .object(["name": .string("loopback-http")])
-            ])), headers: ["Mcp-Session-Id": fresh])
+            respondJSON(
+                client,
+                result(
+                    body["id"] ?? .null,
+                    .object([
+                        "protocolVersion": .string(protocolVersion),
+                        "capabilities": .object(["tools": .object([:]), "resources": .object([:]), "prompts": .object([:])]),
+                        "serverInfo": .object(["name": .string("loopback-http")]),
+                    ])), headers: ["Mcp-Session-Id": fresh])
             return
         }
         // Everything after initialize needs the live session and version.
@@ -319,53 +325,99 @@ private final class W5HTTPMCPServer: @unchecked Sendable {
             }
         case "tools/list" where params["cursor"] == nil:
             // Page 1 over SSE, preceded by a server ping that must be answered.
-            respondSSE(client, [
-                .object(["jsonrpc": .string("2.0"), "id": .string("server-ping-1"), "method": .string("ping")]),
-                result(id, .object([
-                    "tools": .array([
-                        Self.tool("echo"), Self.tool("fail"), Self.tool("boom")
-                    ]),
-                    "nextCursor": .string("page-2")
-                ]))
-            ])
+            respondSSE(
+                client,
+                [
+                    .object(["jsonrpc": .string("2.0"), "id": .string("server-ping-1"), "method": .string("ping")]),
+                    result(
+                        id,
+                        .object([
+                            "tools": .array([
+                                Self.tool("echo"), Self.tool("fail"), Self.tool("boom"),
+                            ]),
+                            "nextCursor": .string("page-2"),
+                        ])),
+                ])
         case "tools/list":
-            respondJSON(client, result(id, .object(["tools": .array([
-                Self.tool("slow"),
-                Self.tool("a_remote_tool_name_well_beyond_thirty_bytes")
-            ])])))
+            respondJSON(
+                client,
+                result(
+                    id,
+                    .object([
+                        "tools": .array([
+                            Self.tool("slow"),
+                            Self.tool("a_remote_tool_name_well_beyond_thirty_bytes"),
+                        ])
+                    ])))
         case "resources/list":
-            respondJSON(client, result(id, .object(["resources": .array([.object([
-                "uri": .string("memo://greeting"), "name": .string("Greeting")
-            ])])])))
+            respondJSON(
+                client,
+                result(
+                    id,
+                    .object([
+                        "resources": .array([
+                            .object([
+                                "uri": .string("memo://greeting"), "name": .string("Greeting"),
+                            ])
+                        ])
+                    ])))
         case "resources/read":
-            respondJSON(client, result(id, .object(["contents": .array([.object([
-                "uri": params["uri"] ?? .null, "text": .string("hello from a remote resource")
-            ])])])))
+            respondJSON(
+                client,
+                result(
+                    id,
+                    .object([
+                        "contents": .array([
+                            .object([
+                                "uri": params["uri"] ?? .null, "text": .string("hello from a remote resource"),
+                            ])
+                        ])
+                    ])))
         case "prompts/list":
-            respondJSON(client, result(id, .object(["prompts": .array([.object([
-                "name": .string("greet"), "arguments": .array([.object(["name": .string("who"), "required": .bool(true)])])
-            ])])])))
+            respondJSON(
+                client,
+                result(
+                    id,
+                    .object([
+                        "prompts": .array([
+                            .object([
+                                "name": .string("greet"), "arguments": .array([.object(["name": .string("who"), "required": .bool(true)])]),
+                            ])
+                        ])
+                    ])))
         case "prompts/get":
             let who = params["arguments"]?.objectValue?["who"]?.stringValue ?? "?"
-            respondJSON(client, result(id, .object(["messages": .array([.object([
-                "role": .string("user"), "content": .object(["type": .string("text"), "text": .string("Say hi to \(who)")])
-            ])])])))
+            respondJSON(
+                client,
+                result(
+                    id,
+                    .object([
+                        "messages": .array([
+                            .object([
+                                "role": .string("user"), "content": .object(["type": .string("text"), "text": .string("Say hi to \(who)")]),
+                            ])
+                        ])
+                    ])))
         case "tools/call":
             let name = params["name"]?.stringValue ?? ""
             let arguments = params["arguments"]?.objectValue ?? [:]
             switch name {
             case "echo":
-                respondSSE(client, [
-                    .object(["jsonrpc": .string("2.0"), "method": .string("notifications/tools/list_changed")]),
-                    result(id, text("echo: \(arguments["text"]?.stringValue ?? "")"))
-                ])
+                respondSSE(
+                    client,
+                    [
+                        .object(["jsonrpc": .string("2.0"), "method": .string("notifications/tools/list_changed")]),
+                        result(id, text("echo: \(arguments["text"]?.stringValue ?? "")")),
+                    ])
             case "a_remote_tool_name_well_beyond_thirty_bytes":
                 respondJSON(client, result(id, text("long name reached")))
             case "fail":
-                respondJSON(client, .object([
-                    "jsonrpc": .string("2.0"), "id": id,
-                    "error": .object(["code": .number(-32602), "message": .string("bad arguments")])
-                ]))
+                respondJSON(
+                    client,
+                    .object([
+                        "jsonrpc": .string("2.0"), "id": id,
+                        "error": .object(["code": .number(-32602), "message": .string("bad arguments")]),
+                    ]))
             case "boom":
                 respondSSE(client, [result(id, text("it broke", isError: true))])
             case "slow":
@@ -375,16 +427,20 @@ private final class W5HTTPMCPServer: @unchecked Sendable {
                 heldClients.append(client)
                 lock.unlock()
             default:
-                respondJSON(client, .object([
-                    "jsonrpc": .string("2.0"), "id": id,
-                    "error": .object(["code": .number(-32601), "message": .string("no tool \(name)")])
-                ]))
+                respondJSON(
+                    client,
+                    .object([
+                        "jsonrpc": .string("2.0"), "id": id,
+                        "error": .object(["code": .number(-32601), "message": .string("no tool \(name)")]),
+                    ]))
             }
         default:
-            respondJSON(client, .object([
-                "jsonrpc": .string("2.0"), "id": id,
-                "error": .object(["code": .number(-32601), "message": .string("Method not found")])
-            ]))
+            respondJSON(
+                client,
+                .object([
+                    "jsonrpc": .string("2.0"), "id": id,
+                    "error": .object(["code": .number(-32601), "message": .string("Method not found")]),
+                ]))
         }
     }
 
@@ -394,8 +450,8 @@ private final class W5HTTPMCPServer: @unchecked Sendable {
             "description": .string("Loopback \(name)"),
             "inputSchema": .object([
                 "type": .string("object"),
-                "properties": .object(["text": .object(["type": .string("string")])])
-            ])
+                "properties": .object(["text": .object(["type": .string("string")])]),
+            ]),
         ])
     }
 }
@@ -446,9 +502,11 @@ struct W5MCPHTTPRegistryTests {
         store: InMemoryCredentialStore,
         requestTimeout: Duration = .seconds(30)
     ) -> MCPRegistry {
-        MCPRegistry(configProvider: { [config] }, connectionFactory: { config in
-            MCPHTTPConnection(config: config, secretStore: store, requestTimeout: requestTimeout, initializeTimeout: .seconds(10))
-        })
+        MCPRegistry(
+            configProvider: { [config] },
+            connectionFactory: { config in
+                MCPHTTPConnection(config: config, secretStore: store, requestTimeout: requestTimeout, initializeTimeout: .seconds(10))
+            })
     }
 
     @Test("initialize → tools/list → tools/call, with session, version and bearer headers", .timeLimit(.minutes(1)))
@@ -664,7 +722,8 @@ struct W5MCPHTTPConnectionTests {
 
     @Test("redirects are reported, never followed with the bearer token", .timeLimit(.minutes(1)))
     func redirectRefused() async throws {
-        let canned = try W5HTTPCannedServer(response: "HTTP/1.1 307 Temporary Redirect\r\nLocation: /elsewhere\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        let canned = try W5HTTPCannedServer(
+            response: "HTTP/1.1 307 Temporary Redirect\r\nLocation: /elsewhere\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         defer { canned.stop() }
         let store = InMemoryCredentialStore()
         _ = store.saveSecret("token", forReference: "ref")
@@ -745,7 +804,12 @@ struct W5MCPHTTPConfigTests {
         #expect(object["url"]?.stringValue == "https://mcp.example.com/mcp")
         #expect(object["bearerTokenRef"]?.stringValue == "ref")
         #expect(config.isRemote)
-        #expect(MCPRowEdit.classify(old: config, new: { var c = config; c.url = "https://other/mcp"; return c }()) == .launchInputsChanged)
+        #expect(
+            MCPRowEdit.classify(
+                old: config,
+                new: {
+                    var c = config; c.url = "https://other/mcp"; return c
+                }()) == .launchInputsChanged)
     }
 
     @Test("bearer token goes to the store; config keeps a reference; removal deletes it")

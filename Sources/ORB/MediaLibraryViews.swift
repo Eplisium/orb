@@ -1,9 +1,9 @@
-import AppKit
 import AVFoundation
+import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 /// Catalog absence is not the same as a model explicitly lacking a capability.
 enum CatalogCapability: Equatable {
@@ -47,9 +47,9 @@ enum CatalogCapability: Equatable {
                 loadingModality = nil
                 loadTask = nil
             }
-            do { models = try await catalog.fetch(outputModalities: [modality]) }
-            catch is CancellationError { }
-            catch { self.error = error.localizedDescription }
+            do { models = try await catalog.fetch(outputModalities: [modality]) } catch is CancellationError {} catch {
+                self.error = error.localizedDescription
+            }
         }
         loadTask = task
         await task.value

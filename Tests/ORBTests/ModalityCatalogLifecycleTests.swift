@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -11,7 +12,7 @@ struct ModalityCatalogLifecycleTests {
         let transport = MockMediaTransport(responses: [
             .json(#"{"data":[{"id":"speech/old","name":"Old"}]}"#),
             .status(503, "offline fixture"),
-            .json(#"{"data":[{"id":"speech/new","name":"New"}]}"#)
+            .json(#"{"data":[{"id":"speech/new","name":"New"}]}"#),
         ])
         let choices = ModalityModelChoices(catalog: GenerateModelCatalog(transport: transport))
         await choices.load("speech")
@@ -115,8 +116,9 @@ private final class ModalityHeldTransport: MediaTransport, @unchecked Sendable {
     }
     override func send<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
         let url = request.url!
-        let modality = url.path.hasSuffix("embeddings/models") ? "embeddings" :
-            URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.first(where: { $0.name == "output_modalities" })!.value!
+        let modality =
+            url.path.hasSuffix("embeddings/models")
+            ? "embeddings" : URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.first(where: { $0.name == "output_modalities" })!.value!
         await gate.pause(modality)
         try Task.checkCancellation()
         return try JSONDecoder().decode(T.self, from: Data("{\"data\":[{\"id\":\"\(modality)/fixture\",\"name\":\"Fixture\"}]}".utf8))

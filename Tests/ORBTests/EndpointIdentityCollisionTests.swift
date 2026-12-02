@@ -1,20 +1,28 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 @Suite("Endpoint literal identity collisions")
 struct EndpointIdentityCollisionTests {
     private func response(_ bases: [String], tagged: Bool) throws -> Data {
-        try JSONSerialization.data(withJSONObject: ["data": ["id": "fixture/model", "endpoints": bases.map {
-            [tagged ? "tag" : "provider_name": $0]
-        }]])
+        try JSONSerialization.data(withJSONObject: [
+            "data": [
+                "id": "fixture/model",
+                "endpoints": bases.map {
+                    [tagged ? "tag" : "provider_name": $0]
+                },
+            ]
+        ])
     }
 
     @Test("Generated suffixes reserve literal identities regardless of order", arguments: [true, false])
     func literalSuffixes(tagged: Bool) throws {
-        for bases in [["X", "X", "X#2"], ["X#2", "X", "X"],
-                      ["X", "X#2", "X", "X#3", "X#2", "X#2#2"]] {
+        for bases in [
+            ["X", "X", "X#2"], ["X#2", "X", "X"],
+            ["X", "X#2", "X", "X#3", "X#2", "X#2#2"],
+        ] {
             let decoded = try JSONDecoder().decode(EndpointResponse.self, from: response(bases, tagged: tagged)).data.endpoints
             let endpoints = ModelEndpoint.uniquified(decoded)
             #expect(Set(endpoints.map(\.id)).count == endpoints.count)

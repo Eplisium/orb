@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -23,12 +24,18 @@ struct StorageBackendFixTests {
     }
 
     private func denyTranscriptReads(_ db: DatabaseManager) {
-        #expect(sqlite3_set_authorizer(db.db, { _, action, table, column, _, _ in
-            if action == SQLITE_READ,
-               let table, String(cString: table) == "messages",
-               let column, String(cString: column) == "content" { return SQLITE_DENY }
-            return SQLITE_OK
-        }, nil) == SQLITE_OK)
+        #expect(
+            sqlite3_set_authorizer(
+                db.db,
+                { _, action, table, column, _, _ in
+                    if action == SQLITE_READ,
+                        let table, String(cString: table) == "messages",
+                        let column, String(cString: column) == "content"
+                    {
+                        return SQLITE_DENY
+                    }
+                    return SQLITE_OK
+                }, nil) == SQLITE_OK)
     }
 
     @Test("B02: transcript prepare errors propagate through the real store")
@@ -46,8 +53,9 @@ struct StorageBackendFixTests {
         let conversation = try seed(db)
         denyTranscriptReads(db)
         defer { sqlite3_set_authorizer(db.db, nil, nil) }
-        let service = ChatService(client: StorageBackendNeverNetworkClient(),
-                                  store: DatabaseConversationStore(database: db), apiKeyProvider: { nil })
+        let service = ChatService(
+            client: StorageBackendNeverNetworkClient(),
+            store: DatabaseConversationStore(database: db), apiKeyProvider: { nil })
         sqlite3_set_authorizer(db.db, nil, nil)
         if let loaded = service.conversations.first {
             service.selectConversation(loaded)
@@ -61,10 +69,13 @@ struct StorageBackendFixTests {
     func failedConversationReadMustThrow() throws {
         let db = DatabaseManager(path: ":memory:")
         _ = try seed(db)
-        #expect(sqlite3_set_authorizer(db.db, { _, action, table, _, _, _ in
-            if action == SQLITE_READ, let table, String(cString: table) == "conversations" { return SQLITE_DENY }
-            return SQLITE_OK
-        }, nil) == SQLITE_OK)
+        #expect(
+            sqlite3_set_authorizer(
+                db.db,
+                { _, action, table, _, _, _ in
+                    if action == SQLITE_READ, let table, String(cString: table) == "conversations" { return SQLITE_DENY }
+                    return SQLITE_OK
+                }, nil) == SQLITE_OK)
         defer { sqlite3_set_authorizer(db.db, nil, nil) }
         #expect(throws: (any Error).self) { _ = try DatabaseConversationStore(database: db).loadRecords() }
     }
@@ -79,7 +90,8 @@ struct StorageBackendFixTests {
         // Index avoids an eager sorter, so the first row is delivered before
         // abs(Int64.min) raises SQLITE_ERROR on the second row.
         try db.execChecked("CREATE INDEX audit_message_order ON stored_messages(conversation_id, sort_order);")
-        try db.execChecked("CREATE VIEW messages AS SELECT *, abs(CASE WHEN sort_order = 1 THEN -9223372036854775808 ELSE 0 END) AS audit_fault FROM stored_messages;")
+        try db.execChecked(
+            "CREATE VIEW messages AS SELECT *, abs(CASE WHEN sort_order = 1 THEN -9223372036854775808 ELSE 0 END) AS audit_fault FROM stored_messages;")
         let probe = try #require(db.prepare("SELECT * FROM messages WHERE conversation_id = '\(conversation.id.uuidString)' ORDER BY sort_order ASC;"))
         #expect(sqlite3_step(probe) == SQLITE_ROW)
         #expect(sqlite3_step(probe) == SQLITE_ERROR)
@@ -96,7 +108,9 @@ struct StorageBackendFixTests {
         try db.saveConversationRecordChecked(second, agentHistoryJSON: "[]")
         try db.execChecked("ALTER TABLE conversations RENAME TO stored_conversations;")
         try db.execChecked("CREATE INDEX audit_conversation_order ON stored_conversations(created_at DESC);")
-        try db.execChecked("CREATE VIEW conversations AS SELECT *, abs(CASE WHEN created_at = 1 THEN -9223372036854775808 ELSE 0 END) AS audit_fault FROM stored_conversations;")
+        try db.execChecked(
+            "CREATE VIEW conversations AS SELECT *, abs(CASE WHEN created_at = 1 THEN -9223372036854775808 ELSE 0 END) AS audit_fault FROM stored_conversations;"
+        )
         let probe = try #require(db.prepare("SELECT * FROM conversations ORDER BY created_at DESC;"))
         #expect(sqlite3_step(probe) == SQLITE_ROW)
         #expect(sqlite3_step(probe) == SQLITE_ERROR)
@@ -146,10 +160,13 @@ struct StorageBackendFixTests {
     func ledgerPrepareFailureRetainsEvent() throws {
         let db = DatabaseManager(path: ":memory:")
         let ledger = UsageLedger(database: { db })
-        #expect(sqlite3_set_authorizer(db.db, { _, action, table, _, _, _ in
-            if action == SQLITE_INSERT, let table, String(cString: table) == "usage_events" { return SQLITE_DENY }
-            return SQLITE_OK
-        }, nil) == SQLITE_OK)
+        #expect(
+            sqlite3_set_authorizer(
+                db.db,
+                { _, action, table, _, _, _ in
+                    if action == SQLITE_INSERT, let table, String(cString: table) == "usage_events" { return SQLITE_DENY }
+                    return SQLITE_OK
+                }, nil) == SQLITE_OK)
         defer { sqlite3_set_authorizer(db.db, nil, nil) }
         ledger.record(.agentWebSearch, model: "fixture/search", cost: nil)
         let original = try #require(ledger.pendingEvents.first)
@@ -176,7 +193,8 @@ struct StorageBackendFixTests {
         let original = ledger.pendingEvents
         #expect(original.count == 2)
         try db.execChecked("DROP TRIGGER deny_usage_insert;")
-        try db.execChecked("CREATE TRIGGER deny_usage_insert BEFORE INSERT ON usage_events WHEN NEW.feature = 'Chat' BEGIN SELECT RAISE(ABORT, 'injected chat failure'); END;")
+        try db.execChecked(
+            "CREATE TRIGGER deny_usage_insert BEFORE INSERT ON usage_events WHEN NEW.feature = 'Chat' BEGIN SELECT RAISE(ABORT, 'injected chat failure'); END;")
         ledger.retryPendingEvents()
         #expect(ledger.pendingEvents == original.filter { $0.feature == "Chat" })
         #expect(ledger.persistenceError != nil)
@@ -210,10 +228,11 @@ struct StorageBackendFixTests {
         db.insertUsageEvent(UsageEvent(feature: "Chat", modelID: payload, cost: 1))
         #expect(db.usageBuckets(.model).first?.key == payload)
         // The separate media extension must share the same text binder.
-        var job = JobRecord(id: UUID(), remoteID: "fixture/job", kind: "video", submissionState: .submitted,
-                            pollingState: .completed, lastRemoteStatus: "completed", conversationID: nil,
-                            messageID: nil, modelID: "fixture/model", usageCost: nil, recoverableError: nil,
-                            createdAt: Date(), updatedAt: Date())
+        var job = JobRecord(
+            id: UUID(), remoteID: "fixture/job", kind: "video", submissionState: .submitted,
+            pollingState: .completed, lastRemoteStatus: "completed", conversationID: nil,
+            messageID: nil, modelID: "fixture/model", usageCost: nil, recoverableError: nil,
+            createdAt: Date(), updatedAt: Date())
         job.prompt = payload
         try db.saveJobRecordChecked(job)
         try db.saveJobMediaFieldsChecked(job)

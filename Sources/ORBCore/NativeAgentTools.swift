@@ -8,14 +8,16 @@ package enum NativeAgentTools {
     package typealias ProcessSignalSender = @Sendable (pid_t, Int32) -> Int32
 
     package static func definitions(fullComputerAccess: Bool) -> [AgentToolDefinition] {
-        var tools = [definition(
-            name: "fetch_url",
-            description: "Fetch the text content of an HTTP or HTTPS URL.",
-            properties: [
-                "url": .init(type: "string", description: "The absolute HTTP or HTTPS URL to fetch."),
-            ],
-            required: ["url"]
-        )]
+        var tools = [
+            definition(
+                name: "fetch_url",
+                description: "Fetch the text content of an HTTP or HTTPS URL.",
+                properties: [
+                    "url": .init(type: "string", description: "The absolute HTTP or HTTPS URL to fetch.")
+                ],
+                required: ["url"]
+            )
+        ]
         guard fullComputerAccess else { return tools }
 
         tools += [
@@ -33,7 +35,7 @@ package enum NativeAgentTools {
                 name: "list_directory",
                 description: "List files and folders in a directory on the Mac.",
                 properties: [
-                    "path": .init(type: "string", description: "Directory path, absolute or relative to the workspace."),
+                    "path": .init(type: "string", description: "Directory path, absolute or relative to the workspace.")
                 ],
                 required: ["path"]
             ),
@@ -57,11 +59,13 @@ package enum NativeAgentTools {
             ),
             definition(
                 name: "run_command",
-                description: "Run a zsh command on the Mac and return stdout, stderr, and exit status. Use for builds, scripts, and system operations. Commands are stopped after timeout_seconds (default 120); never start servers or watchers that do not exit.",
+                description:
+                    "Run a zsh command on the Mac and return stdout, stderr, and exit status. Use for builds, scripts, and system operations. Commands are stopped after timeout_seconds (default 120); never start servers or watchers that do not exit.",
                 properties: [
                     "command": .init(type: "string", description: "Shell command to run."),
                     "working_directory": .init(type: "string", description: "Optional working directory; defaults to the selected workspace."),
-                    "timeout_seconds": .init(type: "integer", description: "Optional time limit in seconds (default 120, maximum 1800). Raise it only for long builds or test runs."),
+                    "timeout_seconds": .init(
+                        type: "integer", description: "Optional time limit in seconds (default 120, maximum 1800). Raise it only for long builds or test runs."),
                 ],
                 required: ["command"]
             ),
@@ -69,7 +73,7 @@ package enum NativeAgentTools {
                 name: "run_applescript",
                 description: "Run AppleScript for native macOS application automation. System Events actions require Accessibility permission.",
                 properties: [
-                    "script": .init(type: "string", description: "AppleScript source to execute."),
+                    "script": .init(type: "string", description: "AppleScript source to execute.")
                 ],
                 required: ["script"]
             ),
@@ -77,7 +81,7 @@ package enum NativeAgentTools {
                 name: "open_application",
                 description: "Launch or activate a macOS application by name.",
                 properties: [
-                    "name": .init(type: "string", description: "Application name, such as Safari or Notes."),
+                    "name": .init(type: "string", description: "Application name, such as Safari or Notes.")
                 ],
                 required: ["name"]
             ),
@@ -85,7 +89,7 @@ package enum NativeAgentTools {
                 name: "open_url",
                 description: "Open a URL using its default macOS application.",
                 properties: [
-                    "url": .init(type: "string", description: "URL to open."),
+                    "url": .init(type: "string", description: "URL to open.")
                 ],
                 required: ["url"]
             ),
@@ -93,23 +97,27 @@ package enum NativeAgentTools {
                 name: "capture_screen",
                 description: "Capture the current macOS screen to a PNG file and return its path. Use before coordinate-based computer actions.",
                 properties: [
-                    "path": .init(type: "string", description: "Optional destination PNG path."),
+                    "path": .init(type: "string", description: "Optional destination PNG path.")
                 ]
             ),
             definition(
                 name: "computer_action",
-                description: "Control the Mac with a trusted mouse click, text entry, or keyboard key. Capture the screen before coordinate clicks. Requires macOS Accessibility permission.",
+                description:
+                    "Control the Mac with a trusted mouse click, text entry, or keyboard key. Capture the screen before coordinate clicks. Requires macOS Accessibility permission.",
                 properties: [
                     "action": .init(type: "string", description: "One of: click, type, key."),
                     "x": .init(type: "number", description: "Screen x coordinate for click."),
                     "y": .init(type: "number", description: "Screen y coordinate for click."),
-                    "text": .init(type: "string", description: "Text for the type action, or key name for key: return, tab, escape, space, delete, left, right, up, down."),
+                    "text": .init(
+                        type: "string", description: "Text for the type action, or key name for key: return, tab, escape, space, delete, left, right, up, down."
+                    ),
                 ],
                 required: ["action"]
             ),
             definition(
                 name: "view_image",
-                description: "Look at an image file (PNG, JPEG, GIF, WebP) and describe what you see. Use this on screenshots from capture_screen so you can ground coordinates and verify UI state.",
+                description:
+                    "Look at an image file (PNG, JPEG, GIF, WebP) and describe what you see. Use this on screenshots from capture_screen so you can ground coordinates and verify UI state.",
                 properties: [
                     "path": .init(type: "string", description: "Image file path, absolute or relative to the workspace."),
                     "question": .init(type: "string", description: "Optional question to answer about the image, e.g. where is the login button."),
@@ -120,7 +128,7 @@ package enum NativeAgentTools {
                 name: "remember",
                 description: "Store a durable fact for future sessions (preferences, project paths, conventions, lessons). Keep it short and factual.",
                 properties: [
-                    "content": .init(type: "string", description: "The fact to remember, as a complete sentence."),
+                    "content": .init(type: "string", description: "The fact to remember, as a complete sentence.")
                 ],
                 required: ["content"]
             ),
@@ -128,15 +136,16 @@ package enum NativeAgentTools {
                 name: "recall",
                 description: "Search stored memories for a topic before acting, so you reuse what past sessions learned.",
                 properties: [
-                    "query": .init(type: "string", description: "Topic to search for, e.g. build commands or user preferences."),
+                    "query": .init(type: "string", description: "Topic to search for, e.g. build commands or user preferences.")
                 ],
                 required: ["query"]
             ),
             definition(
                 name: "plan_tasks",
-                description: "Keep an explicit task list for multi-step work: create it at the start, check items off as you finish, so nothing is silently dropped.",
+                description:
+                    "Keep an explicit task list for multi-step work: create it at the start, check items off as you finish, so nothing is silently dropped.",
                 properties: [
-                    "tasks": .init(type: "string", description: "JSON array of {title, status} where status is pending, in_progress, or completed."),
+                    "tasks": .init(type: "string", description: "JSON array of {title, status} where status is pending, in_progress, or completed.")
                 ],
                 required: ["tasks"]
             ),
@@ -151,7 +160,8 @@ package enum NativeAgentTools {
             ),
             definition(
                 name: "speak_text",
-                description: "Synthesize speech from text with an OpenRouter TTS model and save the audio to a file. Ask the user which voice they want, or omit for the default.",
+                description:
+                    "Synthesize speech from text with an OpenRouter TTS model and save the audio to a file. Ask the user which voice they want, or omit for the default.",
                 properties: [
                     "text": .init(type: "string", description: "Text to speak (a sentence or two works best)."),
                     "path": .init(type: "string", description: "Destination audio path, e.g. ~/speech.mp3."),
@@ -162,7 +172,8 @@ package enum NativeAgentTools {
             ),
             definition(
                 name: "generate_image",
-                description: "Generate an image from a text prompt with an OpenRouter image model and save it to a file. Uses the user's API key and spends credits.",
+                description:
+                    "Generate an image from a text prompt with an OpenRouter image model and save it to a file. Uses the user's API key and spends credits.",
                 properties: [
                     "prompt": .init(type: "string", description: "Text description of the desired image."),
                     "path": .init(type: "string", description: "Destination image path, e.g. ~/Pictures/orb-dragon.png."),
@@ -186,7 +197,8 @@ package enum NativeAgentTools {
         }
 
         guard let data = argumentsJSON.data(using: .utf8),
-              let arguments = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            let arguments = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
             return .init(content: "Invalid JSON arguments for \(name).", isError: true)
         }
 
@@ -244,11 +256,12 @@ package enum NativeAgentTools {
         properties: [String: AgentToolProperty],
         required: [String] = []
     ) -> AgentToolDefinition {
-        AgentToolDefinition(function: .init(
-            name: name,
-            description: description,
-            parameters: .native(AgentToolParameters(properties: properties, required: required))
-        ))
+        AgentToolDefinition(
+            function: .init(
+                name: name,
+                description: description,
+                parameters: .native(AgentToolParameters(properties: properties, required: required))
+            ))
     }
 
     private static func resolvedPath(_ rawPath: String, workspace: String) -> URL {
@@ -267,7 +280,8 @@ package enum NativeAgentTools {
         guard let rawPath = arguments["path"] as? String else {
             throw ToolError.missing("path")
         }
-        let url = constrained
+        let url =
+            constrained
             ? try WorkspacePathGuard.containedURL(forRawPath: rawPath, workspace: workspace)
             : resolvedPath(rawPath, workspace: workspace)
         // Never load a huge file wholesale: whatever is read becomes a tool
@@ -309,7 +323,8 @@ package enum NativeAgentTools {
         guard let rawPath = arguments["path"] as? String else {
             throw ToolError.missing("path")
         }
-        let url = constrained
+        let url =
+            constrained
             ? try WorkspacePathGuard.containedURL(forRawPath: rawPath, workspace: workspace)
             : resolvedPath(rawPath, workspace: workspace)
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey]
@@ -328,7 +343,8 @@ package enum NativeAgentTools {
         if entries.isEmpty { output = "(empty folder; hidden files are not listed)" }
         if entries.count > shown.count {
             // Never let a cut-off listing read as complete.
-            output += "\n… and \(entries.count - shown.count) more entries (showing the first \(shown.count) of \(entries.count), sorted by name). "
+            output +=
+                "\n… and \(entries.count - shown.count) more entries (showing the first \(shown.count) of \(entries.count), sorted by name). "
                 + "Use search_files, or run_command with ls or find, to see the rest."
         }
         return .init(content: "path: \(url.path)\n\(output)", isError: false)
@@ -341,14 +357,17 @@ package enum NativeAgentTools {
     ) throws -> NativeAgentToolResult {
         guard let rawPath = arguments["path"] as? String else { throw ToolError.missing("path") }
         guard let query = arguments["query"] as? String, !query.isEmpty else { throw ToolError.missing("query") }
-        let root = constrained
+        let root =
+            constrained
             ? try WorkspacePathGuard.containedURL(forRawPath: rawPath, workspace: workspace)
             : resolvedPath(rawPath, workspace: workspace)
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else {
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            )
+        else {
             throw ToolError.message("Could not enumerate \(root.path)")
         }
         var matches: [String] = []
@@ -392,7 +411,8 @@ package enum NativeAgentTools {
     ) throws -> NativeAgentToolResult {
         guard let rawPath = arguments["path"] as? String else { throw ToolError.missing("path") }
         guard let content = arguments["content"] as? String else { throw ToolError.missing("content") }
-        let url = constrained
+        let url =
+            constrained
             ? try WorkspacePathGuard.containedURL(forRawPath: rawPath, workspace: workspace)
             : resolvedPath(rawPath, workspace: workspace)
         // Compare with what is there before replacing it, so the card (and
@@ -498,9 +518,10 @@ package enum NativeAgentTools {
         switch action.lowercased() {
         case "click":
             guard let x = number(arguments["x"]), let y = number(arguments["y"]),
-                  // `Int(exactly:)`: a model-supplied 1e20 (or NaN) must fail
-                  // the call, not trap the app.
-                  let px = Int(exactly: x.rounded()), let py = Int(exactly: y.rounded()) else {
+                // `Int(exactly:)`: a model-supplied 1e20 (or NaN) must fail
+                // the call, not trap the app.
+                let px = Int(exactly: x.rounded()), let py = Int(exactly: y.rounded())
+            else {
                 throw ToolError.message("click requires numeric x and y coordinates")
             }
             script = "tell application \"System Events\" to click at {\(px), \(py)}"
@@ -548,8 +569,9 @@ package enum NativeAgentTools {
 
     private static func fetchURL(_ arguments: [String: Any], session: URLSession = .shared) async throws -> NativeAgentToolResult {
         guard let value = arguments["url"] as? String,
-              let url = URL(string: value),
-              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+            let url = URL(string: value),
+            ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        else {
             throw ToolError.message("A valid HTTP or HTTPS url is required.")
         }
         var request = URLRequest(url: url)
@@ -567,8 +589,9 @@ package enum NativeAgentTools {
 
         if FetchBody.isBinaryMIME(mime) {
             let size = expected > 0 ? sizeText(expected) : "unknown size"
-            return .init(content: "HTTP \(status)\n<binary response: \(mime), \(size); not downloaded>",
-                         isError: !(200..<400).contains(status))
+            return .init(
+                content: "HTTP \(status)\n<binary response: \(mime), \(size); not downloaded>",
+                isError: !(200..<400).contains(status))
         }
 
         var data = Data()
@@ -586,7 +609,8 @@ package enum NativeAgentTools {
         }
         var body = String(decoding: data, as: UTF8.self)
         if hasMore {
-            let omitted = expected > Int64(data.count)
+            let omitted =
+                expected > Int64(data.count)
                 ? "\(expected - Int64(data.count)) bytes omitted"
                 : "the rest was not downloaded"
             body += "\n… [response truncated after \(data.count) bytes: \(omitted)] …"
@@ -844,7 +868,8 @@ package enum NativeAgentTools {
         var fileActions: posix_spawn_file_actions_t?
         var attributes: posix_spawnattr_t?
         guard posix_spawn_file_actions_init(&fileActions) == 0,
-              posix_spawnattr_init(&attributes) == 0 else {
+            posix_spawnattr_init(&attributes) == 0
+        else {
             throw POSIXError(.ENOMEM)
         }
         defer {
@@ -893,9 +918,10 @@ package enum NativeAgentTools {
             POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF
         )
         guard posix_spawnattr_setflags(&attributes, flags) == 0,
-              posix_spawnattr_setpgroup(&attributes, 0) == 0,
-              posix_spawnattr_setsigmask(&attributes, &emptyMask) == 0,
-              posix_spawnattr_setsigdefault(&attributes, &defaultSignals) == 0 else {
+            posix_spawnattr_setpgroup(&attributes, 0) == 0,
+            posix_spawnattr_setsigmask(&attributes, &emptyMask) == 0,
+            posix_spawnattr_setsigdefault(&attributes, &defaultSignals) == 0
+        else {
             throw POSIXError(.EINVAL)
         }
 
@@ -992,9 +1018,10 @@ package enum NativeAgentTools {
                             // block on a descendant that escaped the group.
                             outputPipe.fileHandleForReading.readabilityHandler = nil
                             errorPipe.fileHandleForReading.readabilityHandler = nil
-                            continuation.resume(returning: ProcessResult(
-                                stdout: output.output, stderr: errors.output, exitCode: exitCode, timedOut: true
-                            ))
+                            continuation.resume(
+                                returning: ProcessResult(
+                                    stdout: output.output, stderr: errors.output, exitCode: exitCode, timedOut: true
+                                ))
                             return
                         }
                         if box.isCancelled { throw CancellationError() }
@@ -1003,11 +1030,12 @@ package enum NativeAgentTools {
                         output.append((try? outputPipe.fileHandleForReading.readToEnd()) ?? Data())
                         errors.append((try? errorPipe.fileHandleForReading.readToEnd()) ?? Data())
                         progress?.flush()
-                        continuation.resume(returning: ProcessResult(
-                            stdout: output.output,
-                            stderr: errors.output,
-                            exitCode: exitCode
-                        ))
+                        continuation.resume(
+                            returning: ProcessResult(
+                                stdout: output.output,
+                                stderr: errors.output,
+                                exitCode: exitCode
+                            ))
                     } catch {
                         continuation.resume(throwing: error)
                     }
@@ -1120,7 +1148,9 @@ package enum NativeAgentTools {
             throw ToolError.message("No OpenRouter API key configured. Add one in Settings → Accounts & Keys first.")
         }
         let question = (arguments["question"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let promptText = question?.isEmpty == false ? question! : "Describe this image in detail: layout, UI elements with approximate positions, text content, and anything unusual."
+        let promptText =
+            question?.isEmpty == false
+            ? question! : "Describe this image in detail: layout, UI elements with approximate positions, text content, and anything unusual."
         // A cheap vision-capable default; the router falls back if unavailable.
         let visionModel = "google/gemini-2.5-flash-lite"
         var settings = GenerationSettings()
@@ -1182,7 +1212,8 @@ package enum NativeAgentTools {
 
     private static func remember(_ arguments: [String: Any]) -> NativeAgentToolResult {
         guard let content = (arguments["content"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !content.isEmpty else {
+            !content.isEmpty
+        else {
             return .init(content: "Missing required argument: content", isError: true)
         }
         do {
@@ -1195,7 +1226,8 @@ package enum NativeAgentTools {
 
     private static func recall(_ arguments: [String: Any]) -> NativeAgentToolResult {
         guard let query = (arguments["query"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !query.isEmpty else {
+            !query.isEmpty
+        else {
             return .init(content: "Missing required argument: query", isError: true)
         }
         let hits = DatabaseManager.shared.searchMemories(query: query, limit: 8)
@@ -1212,8 +1244,9 @@ package enum NativeAgentTools {
 
     private static func planTasks(_ arguments: [String: Any]) -> NativeAgentToolResult {
         guard let raw = arguments["tasks"] as? String,
-              let data = raw.data(using: .utf8),
-              let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            let data = raw.data(using: .utf8),
+            let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+        else {
             return .init(content: "tasks must be a JSON array of {title, status}.", isError: true)
         }
         var lines: [String] = []
@@ -1249,7 +1282,8 @@ package enum NativeAgentTools {
         }
     ) async throws -> NativeAgentToolResult {
         guard let query = (arguments["query"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !query.isEmpty else {
+            !query.isEmpty
+        else {
             throw ToolError.missing("query")
         }
         guard let apiKey = credential(), !apiKey.isEmpty else {
@@ -1328,14 +1362,16 @@ package enum NativeAgentTools {
         workspace: String
     ) async throws -> NativeAgentToolResult {
         guard let text = (arguments["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !text.isEmpty else {
+            !text.isEmpty
+        else {
             throw ToolError.missing("text")
         }
         guard let rawPath = arguments["path"] as? String, !rawPath.isEmpty else {
             throw ToolError.missing("path")
         }
         let url = resolvedPath(rawPath, workspace: workspace)
-        let modelArg = ((arguments["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).orbNilIfEmpty
+        let modelArg =
+            ((arguments["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).orbNilIfEmpty
             ?? "openai/gpt-4o-mini-tts"
         var request = SpeechRequest(
             model: modelArg,
@@ -1378,14 +1414,16 @@ package enum NativeAgentTools {
         workspace: String
     ) async throws -> NativeAgentToolResult {
         guard let prompt = (arguments["prompt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !prompt.isEmpty else {
+            !prompt.isEmpty
+        else {
             throw ToolError.missing("prompt")
         }
         guard let rawPath = arguments["path"] as? String, !rawPath.isEmpty else {
             throw ToolError.missing("path")
         }
         let url = resolvedPath(rawPath, workspace: workspace)
-        let imageModelArg = ((arguments["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).orbNilIfEmpty
+        let imageModelArg =
+            ((arguments["model"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)).orbNilIfEmpty
             ?? "google/gemini-2.0-flash-preview-image-generation"
         var request = ImageGenRequest(
             model: imageModelArg,

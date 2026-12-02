@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -17,8 +18,9 @@ struct LibraryExtendedAuditTests {
         return (root, db, assets, store)
     }
 
-    @Test("E03: export cannot replace the library SQLite database or its sidecars",
-          arguments: ["", "-wal", "-shm", "-journal"])
+    @Test(
+        "E03: export cannot replace the library SQLite database or its sidecars",
+        arguments: ["", "-wal", "-shm", "-journal"])
     func exportCannotOverwriteDatabase(suffix: String) async throws {
         let (root, db, _, store) = try fixture(fileBacked: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -44,8 +46,9 @@ struct LibraryExtendedAuditTests {
         #expect(db.findAssetRecord(checksum: item.checksum) != nil)
     }
 
-    @Test("E03: export rejects managed assets and manifest including symlink aliases",
-          arguments: ["self", "other", "alias", "manifest", "case"])
+    @Test(
+        "E03: export rejects managed assets and manifest including symlink aliases",
+        arguments: ["self", "other", "alias", "manifest", "case"])
     func exportCannotOverwriteManagedFiles(target: String) async throws {
         let (root, _, _, store) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -157,17 +160,20 @@ struct LibraryExtendedAuditTests {
         // then successfully loads all metadata and deletes the protected file.
         var denied = false
         withUnsafeMutablePointer(to: &denied) { flag in
-            sqlite3_set_authorizer(db.db, { context, action, table, column, _, _ in
-                guard let context else { return SQLITE_OK }
-                let flag = context.assumingMemoryBound(to: Bool.self)
-                if !flag.pointee, action == SQLITE_READ,
-                   let table, String(cString: table) == "assets",
-                   let column, String(cString: column) == "job_id" {
-                    flag.pointee = true
-                    return SQLITE_DENY
-                }
-                return SQLITE_OK
-            }, flag)
+            sqlite3_set_authorizer(
+                db.db,
+                { context, action, table, column, _, _ in
+                    guard let context else { return SQLITE_OK }
+                    let flag = context.assumingMemoryBound(to: Bool.self)
+                    if !flag.pointee, action == SQLITE_READ,
+                        let table, String(cString: table) == "assets",
+                        let column, String(cString: column) == "job_id"
+                    {
+                        flag.pointee = true
+                        return SQLITE_DENY
+                    }
+                    return SQLITE_OK
+                }, flag)
             defer { sqlite3_set_authorizer(db.db, nil, nil) }
             #expect(throws: Error.self) { try assets.removeUnattached(checksum: asset.checksum) }
         }

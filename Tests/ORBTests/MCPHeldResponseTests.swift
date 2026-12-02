@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -27,21 +28,27 @@ struct MCPHeldResponseTests {
         let deadline = ContinuousClock.now + .seconds(5)
         while ContinuousClock.now < deadline {
             if await connection.isRunning,
-               let state = try? await connection.callTool(name: "state", arguments: .object([:])), state.content == method { return }
+                let state = try? await connection.callTool(name: "state", arguments: .object([:])), state.content == method
+            {
+                return
+            }
             await Task.yield()
         }
         throw MCPError.transport("Fixture did not receive held request")
     }
 
-    @Test("Actual delayed initialize success/error cannot publish obsolete launch inputs",
-          .enabled(if: Self.node != nil, "requires Node"), arguments: [false, true])
+    @Test(
+        "Actual delayed initialize success/error cannot publish obsolete launch inputs",
+        .enabled(if: Self.node != nil, "requires Node"), arguments: [false, true])
     func replacedInitialize(fail: Bool) async throws {
         let original = try config(holding: "initialize")
         let source = MCPHeldConfigSource(original)
         let old = MCPConnection(config: original, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
-        let registry = MCPRegistry(configProvider: { source.load() }, connectionFactory: { config in
-            config == original ? old : MCPConnection(config: config, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
-        })
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                config == original ? old : MCPConnection(config: config, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
+            })
         let startup = MCPHeldTask { await registry.startEnabledServers() }
         do {
             try await waitForHeld("initialize", on: old)
@@ -71,15 +78,18 @@ struct MCPHeldResponseTests {
         }
     }
 
-    @Test("Actual delayed tools/resources/prompts results are rejected after config replacement",
-          .enabled(if: Self.node != nil, "requires Node"), arguments: ["tools/call", "resources/read", "prompts/get"])
+    @Test(
+        "Actual delayed tools/resources/prompts results are rejected after config replacement",
+        .enabled(if: Self.node != nil, "requires Node"), arguments: ["tools/call", "resources/read", "prompts/get"])
     func replacedRPC(method: String) async throws {
         let original = try config(holding: method)
         let source = MCPHeldConfigSource(original)
         let old = MCPConnection(config: original, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
-        let registry = MCPRegistry(configProvider: { source.load() }, connectionFactory: { config in
-            config == original ? old : MCPConnection(config: config, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
-        })
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                config == original ? old : MCPConnection(config: config, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
+            })
         await registry.startEnabledServers()
         let tool: String
         let args: String
@@ -116,8 +126,10 @@ struct MCPHeldResponseTests {
         }
     }
 
-    @Test("Cancelled registry waiters finish without waiting for held initialize or mutating its result",
-          .enabled(if: Self.node != nil, "requires Node"), arguments: ["inventory", "definitions", "resources", "prompts", "status", "start", "targeted-start", "stop", "shutdown", "call"])
+    @Test(
+        "Cancelled registry waiters finish without waiting for held initialize or mutating its result",
+        .enabled(if: Self.node != nil, "requires Node"),
+        arguments: ["inventory", "definitions", "resources", "prompts", "status", "start", "targeted-start", "stop", "shutdown", "call"])
     func cancelledLifecycleWaiter(operation: String) async throws {
         let original = try config(holding: "initialize")
         let old = MCPConnection(config: original, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
@@ -132,8 +144,9 @@ struct MCPHeldResponseTests {
             }
             pendingWaiter = waiter
             try await mcpHeldWait("registry waiter entry") { signal.started.value == true }
-            #expect(await registry.heldWaiterBarrier(signal) == false,
-                    "Waiter must actually suspend behind held initialization")
+            #expect(
+                await registry.heldWaiterBarrier(signal) == false,
+                "Waiter must actually suspend behind held initialization")
             waiter.cancel()
             try await waiter.value()
             #expect(signal.finished.value == true, "Cancelled caller must finish before initialize is released")
@@ -157,8 +170,9 @@ struct MCPHeldResponseTests {
         }
     }
 
-    @Test("Cancelled initial startup remains retryable without publishing a server error",
-          .enabled(if: Self.node != nil, "requires Node"))
+    @Test(
+        "Cancelled initial startup remains retryable without publishing a server error",
+        .enabled(if: Self.node != nil, "requires Node"))
     func cancelledFirstStartupRetries() async throws {
         let original = try config(holding: "initialize")
         let old = MCPConnection(config: original, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
@@ -243,8 +257,7 @@ struct MCPHeldTask<Value: Sendable>: Sendable {
         return try #require(result.value)
     }
     func drain() async {
-        do { _ = try await value() }
-        catch { Issue.record("Held fixture cleanup did not drain: \(error)") }
+        do { _ = try await value() } catch { Issue.record("Held fixture cleanup did not drain: \(error)") }
     }
 }
 
@@ -262,10 +275,10 @@ private final class MCPHeldWaiterSignal: @unchecked Sendable {
     let finished = MCPHeldValue<Bool>()
 }
 
-private extension MCPRegistry {
+extension MCPRegistry {
     /// Announce entry on the operation's own actor, then run until it suspends.
     /// A later actor barrier cannot observe a merely queued cross-actor hop.
-    func heldWaiter(_ operation: String, name: String, signal: MCPHeldWaiterSignal) async {
+    fileprivate func heldWaiter(_ operation: String, name: String, signal: MCPHeldWaiterSignal) async {
         signal.started.store(true)
         defer { signal.finished.store(true) }
         switch operation {
@@ -284,7 +297,7 @@ private extension MCPRegistry {
         }
     }
 
-    func heldWaiterBarrier(_ signal: MCPHeldWaiterSignal) -> Bool {
+    fileprivate func heldWaiterBarrier(_ signal: MCPHeldWaiterSignal) -> Bool {
         signal.finished.value == true
     }
 }

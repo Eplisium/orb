@@ -1,6 +1,6 @@
 import Foundation
-import Observation
 import ORBCore
+import Observation
 
 // MARK: - Durable media job records (W06)
 //
@@ -25,7 +25,8 @@ final class JobController {
         let database = DatabaseManager.shared
         // Production opts in explicitly. Existing fixtures (including implicit
         // SwiftPM shared databases) must never open the user's recovery files.
-        let directory = database.testDatabasePath == nil
+        let directory =
+            database.testDatabasePath == nil
             ? ManagedStoragePaths.jobRecoveryDirectory
             : nil
         return launched(database: database, recoveryDirectory: directory)
@@ -72,8 +73,10 @@ final class JobController {
             .compactMap { persistenceErrors[$0] }.first ?? journalError ?? readError
     }
 
-    init(database: DatabaseManager = .shared, recoveryDirectory: URL? = nil,
-         recoveryFault: ((JobRecoveryJournal.Operation) throws -> Void)? = nil) {
+    init(
+        database: DatabaseManager = .shared, recoveryDirectory: URL? = nil,
+        recoveryFault: ((JobRecoveryJournal.Operation) throws -> Void)? = nil
+    ) {
         self.database = database
         journal = recoveryDirectory.map { JobRecoveryJournal(directory: $0, fault: recoveryFault) }
         importRecoveryJournal()
@@ -132,6 +135,7 @@ final class JobController {
             updatedAt: now,
             prompt: prompt
         )
+        // swift-format-ignore
         ORBLog.jobs.info("job \(record.id, privacy: .private) \(record.kind, privacy: .public) submitted state=\(record.pollingState.rawValue, privacy: .public)")
         persist(record)
         return record
@@ -301,8 +305,7 @@ final class JobController {
     }
 
     func record(remoteID: String) -> JobRecord? {
-        do { return try recordChecked(remoteID: remoteID) }
-        catch {
+        do { return try recordChecked(remoteID: remoteID) } catch {
             setReadError(error.localizedDescription)
             return nil
         }
@@ -435,6 +438,7 @@ final class JobController {
         mutate(&record)
         record.updatedAt = Date()
         if record.pollingState != previousState {
+            // swift-format-ignore
             ORBLog.jobs.info("job \(record.id, privacy: .private) \(record.kind, privacy: .public) \(previousState.rawValue, privacy: .public) -> \(record.pollingState.rawValue, privacy: .public)")
         }
         persist(record)
@@ -448,7 +452,8 @@ final class JobController {
         if let previous, (try? JobRecoveryEnvelope.same(previous.candidate, record)) == true {
             entry = previous
         } else {
-            entry = JobRecoveryEnvelope(candidate: record,
+            entry = JobRecoveryEnvelope(
+                candidate: record,
                 expectedDurableBase: previous?.expectedDurableBase ?? knownBases[record.id] ?? .missing)
         }
         pending[record.id] = record
@@ -457,8 +462,7 @@ final class JobController {
         guard let journal else {
             memoryOnlyRecordIDs.insert(record.id)
             if persistenceConflicts[record.id] != nil {
-                do { try captureJournalConflict(entry, disk: nil) }
-                catch { persistenceErrors[record.id] = error.localizedDescription }
+                do { try captureJournalConflict(entry, disk: nil) } catch { persistenceErrors[record.id] = error.localizedDescription }
                 return
             }
             commitRecovery(entry, access: nil)
@@ -514,7 +518,9 @@ final class JobController {
                 case .busy, .unavailable:
                     if journalGenerations[record.id] != entry.generation { memoryOnlyRecordIDs.insert(record.id) }
                 }
-            } else { memoryOnlyRecordIDs.insert(record.id) }
+            } else {
+                memoryOnlyRecordIDs.insert(record.id)
+            }
             persistenceErrors[record.id] = error.localizedDescription
         }
     }
@@ -527,7 +533,8 @@ final class JobController {
             case .identical, .ready: finishSaved(entry, access: access)
             }
         } catch {
-            let suffix = memoryOnlyRecordIDs.contains(entry.candidate.id)
+            let suffix =
+                memoryOnlyRecordIDs.contains(entry.candidate.id)
                 ? " Latest changes are only in memory; save before quitting." : " Local recovery journal retained."
             persistenceErrors[entry.candidate.id] = error.localizedDescription + suffix
         }
@@ -558,7 +565,8 @@ final class JobController {
             journalGenerations[id] = nil
             persistenceErrors[id] = nil
         } catch {
-            persistenceErrors[id] = "Job saved to SQLite; recovery journal acknowledgement failed. Retry local cleanup. "
+            persistenceErrors[id] =
+                "Job saved to SQLite; recovery journal acknowledgement failed. Retry local cleanup. "
                 + error.localizedDescription
         }
     }
@@ -576,8 +584,7 @@ final class JobController {
                 removedGenerations[id] = entry.generation
                 journalGenerations[id] = nil
                 if pending[id] != nil { memoryOnlyRecordIDs.insert(id) }
-            }
-            catch JobJournalPartialMutation.removed(let generation) {
+            } catch JobJournalPartialMutation.removed(let generation) {
                 removedGenerations[id] = generation
                 journalGenerations[id] = nil
                 if pending[id] != nil { memoryOnlyRecordIDs.insert(id) }
@@ -631,16 +638,14 @@ final class JobController {
                 // to replay our older/local snapshot or resume it remotely.
                 for (id, local) in envelopes where inventory[id] == nil && journalGenerations[id] != nil {
                     memoryOnlyRecordIDs.insert(id)
-                    do { try captureJournalConflict(local, disk: nil) }
-                    catch { persistenceErrors[id] = error.localizedDescription }
+                    do { try captureJournalConflict(local, disk: nil) } catch { persistenceErrors[id] = error.localizedDescription }
                 }
                 for id in inventory.keys.sorted(by: { $0.uuidString < $1.uuidString }) {
                     guard acknowledgements[id] == nil, let entry = inventory[id] else { continue }
                     if let local = envelopes[id] {
                         if entry.generation != journalGenerations[id] {
                             memoryOnlyRecordIDs.insert(id)
-                            do { try captureJournalConflict(local, disk: entry) }
-                            catch { persistenceErrors[id] = error.localizedDescription }
+                            do { try captureJournalConflict(local, disk: entry) } catch { persistenceErrors[id] = error.localizedDescription }
                         }
                         continue
                     }
@@ -684,13 +689,15 @@ final class JobController {
         conflict.competingJournal = disk != nil && disk?.generation != conflict.candidateGeneration
         // Reads of an unchanged conflict must not invalidate an open review.
         if let old = persistenceConflicts[id], old.candidateGeneration == conflict.candidateGeneration,
-           old.journal?.generation == disk?.generation,
-           (try? JobDurableBase(old.durable).matches(conflict.durable)) == true,
-           (try? JobDurableBase(old.remoteOwner).matches(conflict.remoteOwner)) == true {
+            old.journal?.generation == disk?.generation,
+            (try? JobDurableBase(old.durable).matches(conflict.durable)) == true,
+            (try? JobDurableBase(old.remoteOwner).matches(conflict.remoteOwner)) == true
+        {
             conflict.reviewToken = old.reviewToken
         }
         persistenceConflicts[id] = conflict
-        persistenceErrors[id] = conflict.remoteOwner == nil
+        persistenceErrors[id] =
+            conflict.remoteOwner == nil
             ? "Local job snapshots differ. Review the candidate, SQLite and journal snapshots, then choose which to keep locally."
             : "Another durable UUID owns this remote job. All snapshots are retained; only Keep SQLite is allowed."
         // Repeated reads of the same review do not publish another revision.
@@ -703,8 +710,9 @@ final class JobController {
     @discardableResult
     func resolvePendingPersistence(id: UUID, resolution: JobPersistenceResolution, reviewToken: UUID? = nil) -> Bool {
         guard let conflict = persistenceConflicts[id], let entry = envelopes[id],
-              reviewToken == nil || reviewToken == conflict.reviewToken,
-              conflict.candidateGeneration == entry.generation else { return false }
+            reviewToken == nil || reviewToken == conflict.reviewToken,
+            conflict.candidateGeneration == entry.generation
+        else { return false }
         guard resolution == .keepDurable || conflict.canRetryCandidate else { return false }
         if resolution == .useJournal && conflict.journal == nil { return false }
         defer { revision += 1 }
@@ -725,8 +733,10 @@ final class JobController {
         }
     }
 
-    private func resolveReviewed(_ entry: JobRecoveryEnvelope, conflict: JobPersistenceConflict,
-                                 resolution: JobPersistenceResolution, access: JobRecoveryJournal.Access?) throws -> Bool {
+    private func resolveReviewed(
+        _ entry: JobRecoveryEnvelope, conflict: JobPersistenceConflict,
+        resolution: JobPersistenceResolution, access: JobRecoveryJournal.Access?
+    ) throws -> Bool {
         let id = entry.candidate.id
         if resolution == .keepDurable {
             // Lock order is always journal -> dbLock -> SQLite connection mutex
@@ -771,7 +781,9 @@ final class JobController {
                 memoryOnlyRecordIDs.insert(id)
             }
             journalGenerations[id] = replacement.generation
-        } else { memoryOnlyRecordIDs.insert(id) }
+        } else {
+            memoryOnlyRecordIDs.insert(id)
+        }
         pending[id] = chosen
         envelopes[id] = replacement
         persistenceConflicts[id] = nil

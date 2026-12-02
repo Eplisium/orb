@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -28,7 +29,7 @@ struct VideoResumeTests {
         // A fresh service (as after a restart) resumes the durable record.
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-resume","status":"queued"}"#),
-            .json(#"{"id":"job-resume","status":"completed","usage":{"cost":0.11}}"#)
+            .json(#"{"id":"job-resume","status":"completed","usage":{"cost":0.11}}"#),
         ])
         let service = VideoGenService(transport: transport, jobController: controller)
         let record = try #require(controller.record(remoteID: "job-resume"))
@@ -126,9 +127,10 @@ struct VideoResumeTests {
         let service = VideoGenService(transport: transport, jobController: controller)
 
         // No remote ID: nothing to poll.
-        let unknown = try #require(controller.recordUnknownSubmission(
-            kind: "video", modelID: "m", error: "Submission outcome unknown."
-        ))
+        let unknown = try #require(
+            controller.recordUnknownSubmission(
+                kind: "video", modelID: "m", error: "Submission outcome unknown."
+            ))
         do {
             _ = try await service.resume(unknown, pollInterval: .milliseconds(1))
             Issue.record("Expected a record without a remote ID to be refused.")
@@ -205,39 +207,39 @@ struct ImageEndpointDiscoveryTests {
     // definitive supported_parameters descriptors, passthrough allowlist,
     // streaming support, and billable pricing lines.
     private static let fixture = """
-    {
-      "id": "bytedance-seed/seedream 4.5",
-      "endpoints": [
         {
-          "provider_name": "Bytedance",
-          "provider_slug": "bytedance",
-          "provider_tag": "bytedance",
-          "supported_parameters": {
-            "resolution": { "type": "enum", "values": ["1K", "2K", "4K"] },
-            "seed": { "type": "boolean" }
-          },
-          "allowed_passthrough_parameters": [],
-          "supports_streaming": false,
-          "pricing": [
-            { "billable": "output_image", "unit": "image", "cost_usd": 0.05 }
-          ]
-        },
-        {
-          "provider_name": "Replicate",
-          "provider_slug": "replicate",
-          "provider_tag": null,
-          "supported_parameters": {
-            "output_compression": { "type": "range", "min": 0, "max": 100 }
-          },
-          "allowed_passthrough_parameters": ["custom_key"],
-          "supports_streaming": true,
-          "pricing": [
-            { "billable": "output_image", "unit": "megapixel", "cost_usd": 0.01, "variant": "2k" }
+          "id": "bytedance-seed/seedream 4.5",
+          "endpoints": [
+            {
+              "provider_name": "Bytedance",
+              "provider_slug": "bytedance",
+              "provider_tag": "bytedance",
+              "supported_parameters": {
+                "resolution": { "type": "enum", "values": ["1K", "2K", "4K"] },
+                "seed": { "type": "boolean" }
+              },
+              "allowed_passthrough_parameters": [],
+              "supports_streaming": false,
+              "pricing": [
+                { "billable": "output_image", "unit": "image", "cost_usd": 0.05 }
+              ]
+            },
+            {
+              "provider_name": "Replicate",
+              "provider_slug": "replicate",
+              "provider_tag": null,
+              "supported_parameters": {
+                "output_compression": { "type": "range", "min": 0, "max": 100 }
+              },
+              "allowed_passthrough_parameters": ["custom_key"],
+              "supports_streaming": true,
+              "pricing": [
+                { "billable": "output_image", "unit": "megapixel", "cost_usd": 0.01, "variant": "2k" }
+              ]
+            }
           ]
         }
-      ]
-    }
-    """
+        """
 
     @Test("endpoint discovery hits the documented per-model route with percent-encoded segments")
     func discoveryCapturesExactURLAndDecodes() async throws {
@@ -250,8 +252,7 @@ struct ImageEndpointDiscoveryTests {
 
         let request = try #require(transport.sentRequests().first)
         #expect(request.httpMethod == "GET")
-        #expect(request.url?.absoluteString ==
-                "https://openrouter.ai/api/v1/images/models/bytedance-seed/seedream%204.5/endpoints")
+        #expect(request.url?.absoluteString == "https://openrouter.ai/api/v1/images/models/bytedance-seed/seedream%204.5/endpoints")
         #expect(request.url?.path == "/api/v1/images/models/bytedance-seed/seedream 4.5/endpoints")
         #expect(request.url?.query == nil)
         // V-4: the endpoint list is a public catalog route — no credential.

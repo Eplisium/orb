@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// The conversation screen Chat and Agent share: session sidebar, header,
 /// transcript with auto-follow and find, composer, edit / regenerate, export,
@@ -55,9 +55,11 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     /// far above the end of the scroll content.
     static var transcriptPadding: CGFloat { 28 }
 
-    init(mode: Mode, viewModel: BrowserViewModel, chatService: ChatService,
-         hasAPIKey: @escaping () -> Bool = { KeychainManager.hasAPIKey },
-         settingsInitiallyShown: Bool = false) {
+    init(
+        mode: Mode, viewModel: BrowserViewModel, chatService: ChatService,
+        hasAPIKey: @escaping () -> Bool = { KeychainManager.hasAPIKey },
+        settingsInitiallyShown: Bool = false
+    ) {
         self.mode = mode
         self.viewModel = viewModel
         self.chatService = chatService
@@ -79,7 +81,8 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     /// and its message still exists.
     private var activeEdit: (edit: ChatService.ConversationEdit, replacedCount: Int)? {
         guard let edit = pendingEdit, edit.conversationID == chatService.activeConversation?.id,
-              let replaced = chatService.messagesReplaced(by: edit) else { return nil }
+            let replaced = chatService.messagesReplaced(by: edit)
+        else { return nil }
         return (edit, replaced.count)
     }
 
@@ -117,7 +120,9 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
         // into layout (AppKit aborts the window after too many constraint
         // passes). Measured with the inspector closed, or once if it opens
         // before any measurement.
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: { width in
             if ConversationLayout.acceptsWidthMeasurement(current: screenWidth, inspectorPresented: showSettings) {
                 screenWidth = width
             }
@@ -178,7 +183,8 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 .fill(.orbSurface(0.07))
                 .frame(height: 1)
             if let error = chatService.lastError,
-               chatService.lastErrorConversationID == nil || chatService.lastErrorConversationID == chatService.activeConversation?.id {
+                chatService.lastErrorConversationID == nil || chatService.lastErrorConversationID == chatService.activeConversation?.id
+            {
                 PlaygroundErrorBanner(message: error, mode: spec.playgroundMode) { chatService.lastError = nil }
             }
             mode.runBanner(context)
@@ -202,7 +208,9 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             UndoToastView(
                 message: UndoToast.message(deleted: toast.payload.count),
                 token: toast.id,
-                undo: { chatService.restore(toast.payload); undoSnapshot = nil },
+                undo: {
+                    chatService.restore(toast.payload); undoSnapshot = nil
+                },
                 dismiss: { undoSnapshot = nil }
             )
             .padding(.bottom, 80)
@@ -211,7 +219,9 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             UndoToastView(
                 message: UndoToast.message(deletedMessages: toast.payload.count),
                 token: toast.id,
-                undo: { chatService.restoreMessages(toast.payload); messageUndo = nil },
+                undo: {
+                    chatService.restoreMessages(toast.payload); messageUndo = nil
+                },
                 dismiss: { messageUndo = nil }
             )
             .padding(.bottom, 80)
@@ -317,8 +327,10 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            PlaygroundHeaderTitle(title: chatService.activeConversation?.title ?? spec.untitledTitle,
-                                  subtitle: spec.headerSubtitle, subtitleIcon: spec.headerSubtitleIcon) { name in
+            PlaygroundHeaderTitle(
+                title: chatService.activeConversation?.title ?? spec.untitledTitle,
+                subtitle: spec.headerSubtitle, subtitleIcon: spec.headerSubtitleIcon
+            ) { name in
                 if let id = chatService.activeConversation?.id { chatService.renameConversation(id, to: name) }
             }
 
@@ -343,15 +355,29 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
 
     private func moreActionsMenu(_ conversation: ChatConversation) -> some View {
         Menu {
-            Button { exportConversation(conversation) } label: { Label("Export as Markdown", systemImage: "square.and.arrow.up") }
-            Button { exportConversationJSON(conversation) } label: { Label("Export as JSON", systemImage: "curlybraces") }
-            Button { _ = chatService.duplicateConversation(conversation.id) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-                .disabled(chatService.isStreaming)
+            Button {
+                exportConversation(conversation)
+            } label: {
+                Label("Export as Markdown", systemImage: "square.and.arrow.up")
+            }
+            Button {
+                exportConversationJSON(conversation)
+            } label: {
+                Label("Export as JSON", systemImage: "curlybraces")
+            }
+            Button {
+                _ = chatService.duplicateConversation(conversation.id)
+            } label: {
+                Label("Duplicate", systemImage: "plus.square.on.square")
+            }
+            .disabled(chatService.isStreaming)
             Divider()
             Button(role: .destructive) {
                 undoSnapshot = chatService.deleteConversationsUndoable(ids: [conversation.id]).map { UndoToastItem($0) }
-            } label: { Label("Delete Session", systemImage: "trash") }
-                .disabled(chatService.isRunning(conversationID: conversation.id))
+            } label: {
+                Label("Delete Session", systemImage: "trash")
+            }
+            .disabled(chatService.isRunning(conversationID: conversation.id))
         } label: {
             Image(systemName: "ellipsis.circle")
                 .orbFont(size: 13, weight: .semibold)
@@ -425,15 +451,16 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     }
 
     private var settingsInspector: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Image(systemName: "slider.horizontal.3")
-                    .foregroundStyle(accent)
-                Text("\(spec.sidebarTitle) Settings")
-                    .font(.headline)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Image(systemName: "slider.horizontal.3")
+                        .foregroundStyle(accent)
+                    Text("\(spec.sidebarTitle) Settings")
+                        .font(.headline)
+                }
+                mode.settingsSections(context)
             }
-            mode.settingsSections(context)
-        }
         }
         .padding(18)
     }
@@ -443,7 +470,8 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     @ViewBuilder
     private var messageArea: some View {
         if let conversation = chatService.activeConversation,
-           !conversation.messages.isEmpty {
+            !conversation.messages.isEmpty
+        {
             transcript(conversation)
         } else {
             mode.welcome(context)
@@ -506,12 +534,16 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             .overlay(alignment: .topTrailing) {
                 if showFind { findBar(matchCount: findMatches.count) }
             }
-            .onDisappear { pendingFollowScroll?.cancel(); pendingFollowScroll = nil }
+            .onDisappear {
+                pendingFollowScroll?.cancel(); pendingFollowScroll = nil
+            }
         }
     }
 
-    private func transcriptRows(_ conversation: ChatConversation, running conversationIsRunning: Bool,
-                                findTarget: UUID?) -> some View {
+    private func transcriptRows(
+        _ conversation: ChatConversation, running conversationIsRunning: Bool,
+        findTarget: UUID?
+    ) -> some View {
         LazyVStack(spacing: 28) {
             ForEach(visibleMessages(conversation)) { message in
                 messageRow(message, in: conversation, running: conversationIsRunning)
@@ -597,27 +629,41 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 .frame(width: 170)
                 .focused($findFocused)
                 .onSubmit { stepFind(1, count: matchCount) }
-                .onKeyPress(.escape) { closeFind(refocusComposer: true); return .handled }
+                .onKeyPress(.escape) {
+                    closeFind(refocusComposer: true); return .handled
+                }
             Text(ChatFindModel.status(query: findQuery, index: findIndex, count: matchCount))
                 .orbFont(size: 11, weight: .medium)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .fixedSize()
-            Button { stepFind(-1, count: matchCount) } label: { Image(systemName: "chevron.up") }
-                .buttonStyle(.plain)
-                .disabled(matchCount == 0)
-                .help("Previous match")
-                .accessibilityLabel("Previous match")
-            Button { stepFind(1, count: matchCount) } label: { Image(systemName: "chevron.down") }
-                .buttonStyle(.plain)
-                .disabled(matchCount == 0)
-                .help("Next match (Return)")
-                .accessibilityLabel("Next match")
-            Button { closeFind(refocusComposer: true) } label: { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Close (Esc)")
-                .accessibilityLabel("Close find")
+            Button {
+                stepFind(-1, count: matchCount)
+            } label: {
+                Image(systemName: "chevron.up")
+            }
+            .buttonStyle(.plain)
+            .disabled(matchCount == 0)
+            .help("Previous match")
+            .accessibilityLabel("Previous match")
+            Button {
+                stepFind(1, count: matchCount)
+            } label: {
+                Image(systemName: "chevron.down")
+            }
+            .buttonStyle(.plain)
+            .disabled(matchCount == 0)
+            .help("Next match (Return)")
+            .accessibilityLabel("Next match")
+            Button {
+                closeFind(refocusComposer: true)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .help("Close (Esc)")
+            .accessibilityLabel("Close find")
         }
         .orbFont(size: 12)
         .padding(.horizontal, 10)
@@ -696,12 +742,18 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
         .fileDropHighlight(dropTargeted, accent: accent)
-        .dropDestination(for: URL.self) { urls, _ in handleDrop(urls) } isTargeted: { dropTargeted = $0 }
+        .dropDestination(for: URL.self) { urls, _ in
+            handleDrop(urls)
+        } isTargeted: {
+            dropTargeted = $0
+        }
     }
 
     private var composerToolbar: some View {
         HStack(spacing: 9) {
-            Button { mode.chooseAttachments(context) } label: {
+            Button {
+                mode.chooseAttachments(context)
+            } label: {
                 Image(systemName: "paperclip")
                     .orbFont(size: 12, weight: .semibold)
                     .frame(width: 25, height: 25)
@@ -786,7 +838,8 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     private var statusText: String {
         if chatService.isStreaming {
             guard let id = chatService.activeConversation?.id,
-                  chatService.isRunning(conversationID: id) else {
+                chatService.isRunning(conversationID: id)
+            else {
                 return spec.otherSessionStatus
             }
             return mode.runningStatus(chatService)
@@ -795,8 +848,9 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     }
 
     private func scrollFollowKey(_ conversation: ChatConversation) -> String {
-        ConversationScrollFollowKey.make(messages: conversation.messages, activityLabel: chatService.activityLabel,
-                                         countsImages: spec.followKeyCountsImages)
+        ConversationScrollFollowKey.make(
+            messages: conversation.messages, activityLabel: chatService.activityLabel,
+            countsImages: spec.followKeyCountsImages)
     }
 
     // MARK: - Actions
@@ -822,11 +876,13 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     private func editLastOnArrow(_ press: KeyPress) -> KeyPress.Result {
         guard spec.editsLastMessageOnUpArrow else { return .ignored }
         let composing = ((NSApp.keyWindow ?? NSApp.mainWindow)?.firstResponder as? NSTextView)?.hasMarkedText() == true
-        guard ChatComposerArrowPolicy.editsLastMessage(
-            text: messageText, modifiers: press.modifiers, composing: composing,
-            hasDrafts: mode.hasSendableAttachments, isEditing: activeEdit != nil, isRunning: currentSessionRunning
-        ), let conversation = chatService.activeConversation,
-           let last = ChatComposerArrowPolicy.lastUserMessageID(in: conversation.messages) else { return .ignored }
+        guard
+            ChatComposerArrowPolicy.editsLastMessage(
+                text: messageText, modifiers: press.modifiers, composing: composing,
+                hasDrafts: mode.hasSendableAttachments, isEditing: activeEdit != nil, isRunning: currentSessionRunning
+            ), let conversation = chatService.activeConversation,
+            let last = ChatComposerArrowPolicy.lastUserMessageID(in: conversation.messages)
+        else { return .ignored }
         beginEdit(last, in: conversation.id)
         return .handled
     }
@@ -949,8 +1005,10 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     /// animations and can crash NSScrollView under load.
     private func requestFollowScroll(_ proxy: ScrollViewProxy) {
         let now = ContinuousClock.now
-        switch FollowScrollThrottle.decide(now: now, lastScroll: lastScrollRequest,
-                                           hasPendingScroll: pendingFollowScroll != nil) {
+        switch FollowScrollThrottle.decide(
+            now: now, lastScroll: lastScrollRequest,
+            hasPendingScroll: pendingFollowScroll != nil)
+        {
         case .alreadyQueued:
             return
         case .scrollAfter(let remaining):

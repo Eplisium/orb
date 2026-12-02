@@ -1,6 +1,7 @@
-import Testing
-import SwiftUI
 import AppKit
+import SwiftUI
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -11,8 +12,9 @@ import AppKit
 @Suite("Phase 5 chrome: render smoke", .serialized)
 struct ChatChromeRenderTests {
     private func render<V: View>(_ view: V, scheme: ColorScheme) -> NSBitmapImageRep? {
-        let renderer = ImageRenderer(content:
-            view.environment(\.colorScheme, scheme)
+        let renderer = ImageRenderer(
+            content:
+                view.environment(\.colorScheme, scheme)
                 .background(scheme == .dark ? Color.black : Color.white)
                 .frame(width: 460))
         renderer.scale = 1
@@ -59,7 +61,8 @@ struct ChatChromeRenderTests {
             #expect(render(UndoToastView(message: "Deleted 2 sessions", undo: {}, dismiss: {}), scheme: scheme).map(isNotBlank) == true)
             #expect(render(SlashCommandMenu(entries: SlashCommand.catalog) { _ in }, scheme: scheme).map(isNotBlank) == true)
             let msgs = [ChatMessage(role: "assistant", content: "x")]
-            #expect(render(AgentRunStatusStrip(messages: msgs, startedAt: .now, phaseText: "Agent working", cancel: {}), scheme: scheme).map(isNotBlank) == true)
+            #expect(
+                render(AgentRunStatusStrip(messages: msgs, startedAt: .now, phaseText: "Agent working", cancel: {}), scheme: scheme).map(isNotBlank) == true)
         }
     }
 

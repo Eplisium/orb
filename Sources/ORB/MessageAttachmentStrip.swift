@@ -1,9 +1,9 @@
 import AppKit
 import ImageIO
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // MARK: - Sent attachments under a user message
 //
@@ -217,7 +217,8 @@ enum SentImageThumbnailCache {
     /// A PNG thumbnail of a `data:` image URL, or nil when it can't decode.
     nonisolated static func thumbnailPNG(dataURL: String, maxPixelSize: Int) -> Data? {
         guard let data = ChatImageAttachment(dataURL: dataURL).inlineData,
-              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let source = CGImageSourceCreateWithData(data as CFData, nil)
+        else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

@@ -1,12 +1,13 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 @MainActor
 struct UsageLedgerTests {
     private func makeLedger() -> (UsageLedger, DatabaseManager) {
-        let db = DatabaseManager()   // isolated temp DB under test
+        let db = DatabaseManager() // isolated temp DB under test
         return (UsageLedger(database: { db }), db)
     }
 
@@ -39,8 +40,10 @@ struct UsageLedgerTests {
 
     @Test func rangeFilterExcludesOlderEvents() {
         let (ledger, db) = makeLedger()
-        db.insertUsageEvent(UsageEvent(timestamp: Date().addingTimeInterval(-86_400 * 40),
-                                       feature: "Chat", modelID: "m", cost: 5))
+        db.insertUsageEvent(
+            UsageEvent(
+                timestamp: Date().addingTimeInterval(-86_400 * 40),
+                feature: "Chat", modelID: "m", cost: 5))
         ledger.record(.chat, model: "m", cost: 1)
         let recent = ledger.buckets(.feature, since: Date().addingTimeInterval(-86_400 * 30))
         #expect(recent.first?.cost == 1)

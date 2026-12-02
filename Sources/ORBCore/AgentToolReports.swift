@@ -30,7 +30,8 @@ package enum UnifiedDiff {
         while prefix < a.count, prefix < b.count, a[prefix] == b[prefix] { prefix += 1 }
         var suffix = 0
         while suffix < a.count - prefix, suffix < b.count - prefix,
-              a[a.count - 1 - suffix] == b[b.count - 1 - suffix] { suffix += 1 }
+            a[a.count - 1 - suffix] == b[b.count - 1 - suffix]
+        { suffix += 1 }
         let midA = Array(a[prefix..<(a.count - suffix)])
         let midB = Array(b[prefix..<(b.count - suffix)])
 
@@ -42,8 +43,12 @@ package enum UnifiedDiff {
         }
         ops += a[(a.count - suffix)...].map { .same($0) }
 
-        let added = ops.filter { if case .add = $0 { return true }; return false }.count
-        let removed = ops.filter { if case .remove = $0 { return true }; return false }.count
+        let added = ops.filter {
+            if case .add = $0 { return true }; return false
+        }.count
+        let removed = ops.filter {
+            if case .remove = $0 { return true }; return false
+        }.count
         guard added + removed > 0 else { return Result(added: 0, removed: 0, text: "") }
 
         // Group changes into hunks with `context` unchanged lines around them.
@@ -64,8 +69,12 @@ package enum UnifiedDiff {
             var end = index
             while end < ops.count, keep[end] { end += 1 }
             let slice = ops[index..<end]
-            let oldCount = slice.filter { if case .add = $0 { return false }; return true }.count
-            let newCount = slice.filter { if case .remove = $0 { return false }; return true }.count
+            let oldCount = slice.filter {
+                if case .add = $0 { return false }; return true
+            }.count
+            let newCount = slice.filter {
+                if case .remove = $0 { return false }; return true
+            }.count
             output.append("@@ -\(oldLine),\(oldCount) +\(newLine),\(newCount) @@")
             for op in slice {
                 switch op {
@@ -78,7 +87,8 @@ package enum UnifiedDiff {
         }
         var text: String
         if output.count > maxLines {
-            text = output.prefix(maxLines).joined(separator: "\n")
+            text =
+                output.prefix(maxLines).joined(separator: "\n")
                 + "\n… \(output.count - maxLines) more diff lines not shown …"
         } else {
             text = output.joined(separator: "\n")
@@ -95,7 +105,8 @@ package enum UnifiedDiff {
         let width = m + 1
         for i in stride(from: n - 1, through: 0, by: -1) {
             for j in stride(from: m - 1, through: 0, by: -1) {
-                table[i * width + j] = a[i] == b[j]
+                table[i * width + j] =
+                    a[i] == b[j]
                     ? table[(i + 1) * width + j + 1] + 1
                     : max(table[(i + 1) * width + j], table[i * width + j + 1])
             }
@@ -103,9 +114,13 @@ package enum UnifiedDiff {
         var ops: [Op] = []
         var i = 0, j = 0
         while i < n, j < m {
-            if a[i] == b[j] { ops.append(.same(a[i])); i += 1; j += 1 }
-            else if table[(i + 1) * width + j] >= table[i * width + j + 1] { ops.append(.remove(a[i])); i += 1 }
-            else { ops.append(.add(b[j])); j += 1 }
+            if a[i] == b[j] {
+                ops.append(.same(a[i])); i += 1; j += 1
+            } else if table[(i + 1) * width + j] >= table[i * width + j + 1] {
+                ops.append(.remove(a[i])); i += 1
+            } else {
+                ops.append(.add(b[j])); j += 1
+            }
         }
         while i < n { ops.append(.remove(a[i])); i += 1 }
         while j < m { ops.append(.add(b[j])); j += 1 }
@@ -166,10 +181,12 @@ enum FetchBody {
         if ["image/", "video/", "audio/", "font/"].contains(where: { type.hasPrefix($0) }) {
             return type != "image/svg+xml"
         }
-        return ["application/octet-stream", "application/zip", "application/gzip", "application/x-gzip",
-                "application/pdf", "application/x-apple-diskimage", "application/x-iso9660-image",
-                "application/x-tar", "application/vnd.rar", "application/x-7z-compressed",
-                "application/x-msdownload", "application/wasm"].contains(type)
+        return [
+            "application/octet-stream", "application/zip", "application/gzip", "application/x-gzip",
+            "application/pdf", "application/x-apple-diskimage", "application/x-iso9660-image",
+            "application/x-tar", "application/vnd.rar", "application/x-7z-compressed",
+            "application/x-msdownload", "application/wasm",
+        ].contains(type)
     }
 
     /// Strict UTF-8 without NUL bytes. When the body was cut off, up to three

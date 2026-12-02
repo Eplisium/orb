@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -18,11 +19,13 @@ struct MediaLibraryExpandedUITests {
 
     @Test("Embedding batch results pair by response index, rejecting missing or duplicate indices")
     func orderedVectors() throws {
-        let items = try JSONDecoder().decode([EmbeddingResponse.Item].self,
+        let items = try JSONDecoder().decode(
+            [EmbeddingResponse.Item].self,
             from: Data(#"[{"index":1,"embedding":[2.0]},{"index":0,"embedding":[1.0]}]"#.utf8))
         #expect(try orderedEmbeddingVectors(items, inputCount: 2) == [[1], [2]])
         #expect(throws: (any Error).self) { try orderedEmbeddingVectors(items, inputCount: 1) }
-        let duplicate = try JSONDecoder().decode([EmbeddingResponse.Item].self,
+        let duplicate = try JSONDecoder().decode(
+            [EmbeddingResponse.Item].self,
             from: Data(#"[{"index":0,"embedding":[1.0]},{"index":0,"embedding":[2.0]}]"#.utf8))
         #expect(throws: (any Error).self) { try orderedEmbeddingVectors(duplicate, inputCount: 2) }
     }
@@ -44,8 +47,9 @@ struct MediaLibraryExpandedUITests {
         #expect(encodedEmbed["input_type"] as? String == "query")
         #expect(encodedEmbed["encoding_format"] as? String == "float")
 
-        var transcription = TranscriptionRequest(model: "discovered/stt", filename: "clip.wav",
-                                                  mimeType: "audio/wav", audioData: Data([0x52]))
+        var transcription = TranscriptionRequest(
+            model: "discovered/stt", filename: "clip.wav",
+            mimeType: "audio/wav", audioData: Data([0x52]))
         transcription.responseFormat = "verbose_json"
         transcription.timestampGranularities = ["word", "segment"]
         let multipart = String(decoding: transcription.multipartBody(boundary: "test"), as: UTF8.self)
@@ -56,8 +60,10 @@ struct MediaLibraryExpandedUITests {
     @Test("Saved media extensions never present audio/video as text")
     func mediaExtensions() {
         func extensionFor(_ mime: String) -> String {
-            creationExtension(SavedCreation(id: UUID(), kind: .audio, modelID: "m", prompt: nil,
-                                           mimeType: mime, createdAt: Date(), assetPath: "", checksum: ""))
+            creationExtension(
+                SavedCreation(
+                    id: UUID(), kind: .audio, modelID: "m", prompt: nil,
+                    mimeType: mime, createdAt: Date(), assetPath: "", checksum: ""))
         }
         #expect(extensionFor("audio/mpeg") == "mp3")
         #expect(extensionFor("audio/pcm") == "pcm")

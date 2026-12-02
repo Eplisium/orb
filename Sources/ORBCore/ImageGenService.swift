@@ -79,7 +79,8 @@ package enum ImageEndpointCapability: Decodable, Hashable, Sendable {
             }
         case "range":
             if let min = try? container.decode(Double.self, forKey: .min),
-               let max = try? container.decode(Double.self, forKey: .max) {
+                let max = try? container.decode(Double.self, forKey: .max)
+            {
                 self = .range(min: min, max: max)
                 return
             }
@@ -321,7 +322,8 @@ package final class ImageGenService {
         }
         let path = "images/models/\(trimmed)/endpoints"
         // Public catalog route: no credential is attached (V-4).
-        let request = try MediaTransport.isPublicCatalogPath(path)
+        let request =
+            try MediaTransport.isPublicCatalogPath(path)
             ? transport.publicRequest(path: path) : transport.request(path: path)
         let response: ImageModelEndpointsResponse = try await transport.send(request)
         return response.endpoints.sorted { $0.providerSlug < $1.providerSlug }
@@ -337,10 +339,12 @@ package final class ImageGenService {
     /// requests can be costed without racing on `lastUsage`.
     package func generateWithUsage(_ request: ImageGenRequest) async throws -> (images: [ChatImageAttachment], usage: ImageGenUsage?) {
         guard (1...10).contains(request.n ?? 1),
-              (0...100).contains(request.outputCompression ?? 0),
-              request.background != "transparent" || request.outputFormat == "png" || request.outputFormat == "webp",
-              request.provider?.only?.isEmpty != true else {
-            throw MediaServiceError.invalidUpload("Invalid image options: n must be 1–10, compression 0–100, transparent output png/webp, and a provider pin must be nonempty.")
+            (0...100).contains(request.outputCompression ?? 0),
+            request.background != "transparent" || request.outputFormat == "png" || request.outputFormat == "webp",
+            request.provider?.only?.isEmpty != true
+        else {
+            throw MediaServiceError.invalidUpload(
+                "Invalid image options: n must be 1–10, compression 0–100, transparent output png/webp, and a provider pin must be nonempty.")
         }
         guard request.inputReferences.map({ $0.count <= 16 }) ?? true else {
             throw MediaServiceError.invalidUpload("Image generation allows at most 16 reference images.")
@@ -351,10 +355,11 @@ package final class ImageGenService {
         let urlRequest = try transport.request(path: "images", method: "POST", body: body)
         let response: ImageGenResponse = try await transport.send(urlRequest)
         lastUsage = response.usage
-        UsageLedger.shared.record(.images, model: request.model, cost: response.usage?.cost,
-                                  promptTokens: response.usage?.promptTokens,
-                                  completionTokens: response.usage?.completionTokens,
-                                  totalTokens: response.usage?.totalTokens)
+        UsageLedger.shared.record(
+            .images, model: request.model, cost: response.usage?.cost,
+            promptTokens: response.usage?.promptTokens,
+            completionTokens: response.usage?.completionTokens,
+            totalTokens: response.usage?.totalTokens)
         let images = response.data.map { item -> ChatImageAttachment in
             let mime = item.mediaType ?? "image/png"
             return ChatImageAttachment(

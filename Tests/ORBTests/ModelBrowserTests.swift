@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -359,10 +360,10 @@ struct BrowserCompareTests {
     @Test("Endpoint latency and throughput use the best available endpoint")
     func endpointStats() throws {
         let json = """
-        [{"provider_name":"A","latency_last_30m":900,"throughput_last_30m":40,"status":0},
-         {"provider_name":"B","latency_last_30m":400,"throughput_last_30m":85,"status":0},
-         {"provider_name":"C","status":0}]
-        """
+            [{"provider_name":"A","latency_last_30m":900,"throughput_last_30m":40,"status":0},
+             {"provider_name":"B","latency_last_30m":400,"throughput_last_30m":85,"status":0},
+             {"provider_name":"C","status":0}]
+            """
         let eps = try JSONDecoder().decode([ModelEndpoint].self, from: Data(json.utf8))
         let c = ComparisonColumn.make(model: browserModel(id: "a/m"), endpoints: eps)
         #expect(c.latency == "400 ms")
@@ -410,19 +411,26 @@ struct BrowserListStateTests {
     @Test("Error with no cached models is a hard error; with cache it is an offline banner")
     func errorVsOffline() {
         let when = Date(timeIntervalSince1970: 1_000)
-        #expect(BrowserListState.resolve(isLoading: false, hasModels: false, error: "boom", resultCount: 0, hasRefinements: false, lastUpdated: nil) == .error("boom"))
-        #expect(BrowserListState.resolve(isLoading: false, hasModels: true, error: "boom", resultCount: 5, hasRefinements: false, lastUpdated: when) == .list(offlineSince: when))
+        #expect(
+            BrowserListState.resolve(isLoading: false, hasModels: false, error: "boom", resultCount: 0, hasRefinements: false, lastUpdated: nil)
+                == .error("boom"))
+        #expect(
+            BrowserListState.resolve(isLoading: false, hasModels: true, error: "boom", resultCount: 5, hasRefinements: false, lastUpdated: when)
+                == .list(offlineSince: when))
     }
 
     @Test("Refreshing with cached models keeps showing the list")
     func refreshKeepsList() {
-        #expect(BrowserListState.resolve(isLoading: true, hasModels: true, error: nil, resultCount: 3, hasRefinements: false, lastUpdated: nil) == .list(offlineSince: nil))
+        #expect(
+            BrowserListState.resolve(isLoading: true, hasModels: true, error: nil, resultCount: 3, hasRefinements: false, lastUpdated: nil)
+                == .list(offlineSince: nil))
     }
 
     @Test("Zero results with refinements is no-results; without is empty catalog")
     func noResults() {
         #expect(BrowserListState.resolve(isLoading: false, hasModels: true, error: nil, resultCount: 0, hasRefinements: true, lastUpdated: nil) == .noResults)
-        #expect(BrowserListState.resolve(isLoading: false, hasModels: true, error: nil, resultCount: 0, hasRefinements: false, lastUpdated: nil) == .emptySection)
+        #expect(
+            BrowserListState.resolve(isLoading: false, hasModels: true, error: nil, resultCount: 0, hasRefinements: false, lastUpdated: nil) == .emptySection)
     }
 
     @Test("Offline banner text names the cache time and is hidden when unknown")
@@ -450,7 +458,9 @@ struct BrowserListStateTests {
 struct BrowserRowFactsTests {
     @Test("Row facts: context, price in/out, capability icons with names")
     func facts() {
-        let m = browserModel(id: "openai/gpt", inputs: ["text", "image"], params: ["tools", "reasoning"], context: 1_000_000, prompt: "0.000002", completion: "0.00001", description: "A model.\nSecond line.")
+        let m = browserModel(
+            id: "openai/gpt", inputs: ["text", "image"], params: ["tools", "reasoning"], context: 1_000_000, prompt: "0.000002", completion: "0.00001",
+            description: "A model.\nSecond line.")
         let r = ModelRowFacts.make(m)
         #expect(r.context == "1.0M")
         #expect(r.price == "$2 in · $10 out")

@@ -329,22 +329,26 @@ enum MessagesStreamDecoder {
             return [.contentBlockStop(index: index ?? 0)]
         case "message_delta":
             let delta = object["delta"]?.objectValue
-            return [.messageDelta(
-                stopReason: delta?["stop_reason"]?.stringValue,
-                stopSequence: delta?["stop_sequence"]?.stringValue,
-                usage: object["usage"]?.decode(as: MessagesUsage.self)
-            )]
+            return [
+                .messageDelta(
+                    stopReason: delta?["stop_reason"]?.stringValue,
+                    stopSequence: delta?["stop_sequence"]?.stringValue,
+                    usage: object["usage"]?.decode(as: MessagesUsage.self)
+                )
+            ]
         case "message_stop":
             return [.messageStop(metadata: object["openrouter_metadata"])]
         case "ping":
             return [.ping]
         case "error":
             let error = object["error"]?.objectValue
-            return [.streamError(
-                type: error?["type"]?.stringValue,
-                errorType: error?["error_type"]?.stringValue,
-                message: error?["message"]?.stringValue
-            )]
+            return [
+                .streamError(
+                    type: error?["type"]?.stringValue,
+                    errorType: error?["error_type"]?.stringValue,
+                    message: error?["message"]?.stringValue
+                )
+            ]
         default:
             // Unknown forward-compatible events must not crash streaming.
             return [.unknown(type: type)]

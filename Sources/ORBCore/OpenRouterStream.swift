@@ -155,12 +155,15 @@ struct ServerSentEventDecoder {
         do {
             let envelope = try JSONDecoder().decode(StreamEnvelope.self, from: payload)
             if let error = envelope.error {
-                return [.apiError(.init(
-                    code: error.code,
-                    message: error.message,
-                    errorType: error.metadata?.errorType ?? error.codeText,
-                    providerName: error.metadata?.providerName
-                ))]
+                return [
+                    .apiError(
+                        .init(
+                            code: error.code,
+                            message: error.message,
+                            errorType: error.metadata?.errorType ?? error.codeText,
+                            providerName: error.metadata?.providerName
+                        ))
+                ]
             }
 
             var events: [OpenRouterStreamEvent] = []
@@ -183,14 +186,15 @@ struct ServerSentEventDecoder {
                     events.append(.imageDelta(choiceIndex: choice.index ?? 0, imageURL: image.url))
                 }
                 for tool in choice.delta?.toolCalls ?? [] {
-                    events.append(.toolCallFragment(
-                        choiceIndex: choice.index ?? 0,
-                        toolIndex: tool.index,
-                        id: tool.id,
-                        type: tool.type,
-                        name: tool.function?.name,
-                        arguments: tool.function?.arguments
-                    ))
+                    events.append(
+                        .toolCallFragment(
+                            choiceIndex: choice.index ?? 0,
+                            toolIndex: tool.index,
+                            id: tool.id,
+                            type: tool.type,
+                            name: tool.function?.name,
+                            arguments: tool.function?.arguments
+                        ))
                 }
                 if let finish = choice.finishReason {
                     events.append(.finishReason(choiceIndex: choice.index ?? 0, reason: finish))
@@ -304,7 +308,8 @@ private struct StreamAPIError: Decodable {
         if let text = try? container.decode(String.self, forKey: .message), !text.isEmpty {
             message = text
         } else {
-            message = codeText.map { "The provider returned an error (\($0))." }
+            message =
+                codeText.map { "The provider returned an error (\($0))." }
                 ?? code.map { "The provider returned an error (code \($0))." }
                 ?? "The provider returned an error."
         }

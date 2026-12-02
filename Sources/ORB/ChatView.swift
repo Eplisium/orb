@@ -1,8 +1,8 @@
 import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 /// A polished OpenRouter chat playground — direct model conversations with
 /// streaming, temperature/max-token controls, and live cost tracking.
@@ -90,8 +90,9 @@ struct ChatConversationMode: ConversationScreenMode {
     func headerAccessories(_ screen: ConversationScreenContext) -> some View {
         // Regenerate button
         if let conv = screen.chatService.activeConversation,
-           !screen.chatService.isStreaming,
-           conv.messages.last?.role == "assistant" {
+            !screen.chatService.isStreaming,
+            conv.messages.last?.role == "assistant"
+        {
             Button {
                 Task {
                     await screen.chatService.regenerateLastResponse(
@@ -115,8 +116,9 @@ struct ChatConversationMode: ConversationScreenMode {
         Divider()
         allParametersSection(screen)
         Divider()
-        ConversationSystemPromptSection(chatService: screen.chatService,
-                                        caption: "Prepended as a system message to every request.")
+        ConversationSystemPromptSection(
+            chatService: screen.chatService,
+            caption: "Prepended as a system message to every request.")
     }
 
     private var samplingSection: some View {
@@ -128,9 +130,20 @@ struct ChatConversationMode: ConversationScreenMode {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
-            PresetPicker(temperature: Binding(get: { temperature }, set: { temperature = $0; temperatureIsModelDefault = false }), accent: accent)
-            Slider(value: Binding(get: { temperature }, set: { temperature = $0; temperatureIsModelDefault = false }), in: 0...2, step: 0.05)
-                .disabled(temperatureIsModelDefault)
+            PresetPicker(
+                temperature: Binding(
+                    get: { temperature },
+                    set: {
+                        temperature = $0; temperatureIsModelDefault = false
+                    }), accent: accent)
+            Slider(
+                value: Binding(
+                    get: { temperature },
+                    set: {
+                        temperature = $0; temperatureIsModelDefault = false
+                    }), in: 0...2, step: 0.05
+            )
+            .disabled(temperatureIsModelDefault)
             Toggle("Use model default (send no temperature)", isOn: $temperatureIsModelDefault)
                 .font(.caption)
             HStack {
@@ -254,17 +267,22 @@ struct ChatConversationMode: ConversationScreenMode {
                 Label("\(carried.count) attachment\(carried.count == 1 ? "" : "s") from the original message", systemImage: "paperclip")
                     .orbFont(size: 11)
                     .foregroundStyle(.secondary)
-                Button { carriedParts = nil } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Remove original attachments")
+                Button {
+                    carriedParts = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Remove original attachments")
                 Spacer()
             }
         }
 
         if showsContinueBanner(screen) {
-            ContinueReplyBanner(maxTokens: maxTokens > 0 ? Int(maxTokens) : nil, accent: accent,
-                                onContinue: { continueTruncatedReply(screen) })
+            ContinueReplyBanner(
+                maxTokens: maxTokens > 0 ? Int(maxTokens) : nil, accent: accent,
+                onContinue: { continueTruncatedReply(screen) })
         }
 
         composerWarningList(composerWarnings(screen))
@@ -322,21 +340,25 @@ struct ChatConversationMode: ConversationScreenMode {
         let conversation = screen.chatService.activeConversation
         let messages = conversation?.messages ?? []
         let draft = screen.messageText.wrappedValue
-        let draftAllowance = attachmentDrafts.reduce(0) { $0 + $1.estimatedTokens }
+        let draftAllowance =
+            attachmentDrafts.reduce(0) { $0 + $1.estimatedTokens }
             + (carriedParts ?? []).reduce(0) { $0 + ContextGauge.allowance(for: $1) }
-        let key = ContextGaugeMemo.Key(conversationID: conversation?.id, messages: messages,
-                                       system: conversation?.systemPrompt ?? "", draft: draft,
-                                       draftAllowance: draftAllowance, contextLength: length)
+        let key = ContextGaugeMemo.Key(
+            conversationID: conversation?.id, messages: messages,
+            system: conversation?.systemPrompt ?? "", draft: draft,
+            draftAllowance: draftAllowance, contextLength: length)
         return gaugeMemo.gauge(for: key) {
-            ContextGauge.make(system: conversation?.systemPrompt ?? "", history: messages, draft: draft,
-                              draftAllowance: draftAllowance, contextLength: length)
+            ContextGauge.make(
+                system: conversation?.systemPrompt ?? "", history: messages, draft: draft,
+                draftAllowance: draftAllowance, contextLength: length)
         }
     }
 
     /// Attach-time notes plus capability notes for the model selected now.
     private func composerWarnings(_ screen: ConversationScreenContext) -> [String] {
-        ComposerWarnings.make(classify: attachmentWarnings, model: screen.currentModel, drafts: attachmentDrafts,
-                              settings: requestSettings)
+        ComposerWarnings.make(
+            classify: attachmentWarnings, model: screen.currentModel, drafts: attachmentDrafts,
+            settings: requestSettings)
     }
 
     private func showsContinueBanner(_ screen: ConversationScreenContext) -> Bool {
@@ -348,8 +370,9 @@ struct ChatConversationMode: ConversationScreenMode {
     /// asking the model to pick up where it stopped.
     private func continueTruncatedReply(_ screen: ConversationScreenContext) {
         guard screen.hasAPIKey, !screen.chatService.isStreaming else { return }
-        screen.chatService.sendMessage(ChatContinuation.prompt, modelId: screen.currentModelId, settings: requestSettings,
-                                       parts: nil, replacing: nil)
+        screen.chatService.sendMessage(
+            ChatContinuation.prompt, modelId: screen.currentModelId, settings: requestSettings,
+            parts: nil, replacing: nil)
     }
 
     func send(_ screen: ConversationScreenContext, replacing edit: ChatService.ConversationEdit?) {
@@ -392,8 +415,10 @@ struct ChatConversationMode: ConversationScreenMode {
         if attachmentDrafts.isEmpty { attachmentWarnings = [] }
     }
 
-    func regenerateAction(for message: ChatMessage, in conversation: ChatConversation, running: Bool,
-                          _ screen: ConversationScreenContext) -> (() -> Void)? {
+    func regenerateAction(
+        for message: ChatMessage, in conversation: ChatConversation, running: Bool,
+        _ screen: ConversationScreenContext
+    ) -> (() -> Void)? {
         guard !running, message.role == "assistant", conversation.messages.last?.id == message.id else { return nil }
         return {
             Task { await screen.chatService.regenerateLastResponse(modelId: screen.currentModelId, settings: requestSettings) }
@@ -489,13 +514,16 @@ final class ContextGaugeMemo {
 }
 
 extension ContextGaugeMemo.Key {
-    init(conversationID: UUID?, messages: [ChatMessage], system: String, draft: String,
-         draftAllowance: Int, contextLength: Int?) {
+    init(
+        conversationID: UUID?, messages: [ChatMessage], system: String, draft: String,
+        draftAllowance: Int, contextLength: Int?
+    ) {
         let last = messages.last
-        self.init(conversationID: conversationID, messageCount: messages.count, lastMessageID: last?.id,
-                  lastContentBytes: last?.content.utf8.count ?? 0, lastPromptTokens: last?.usage?.promptTokens,
-                  lastPartCount: last?.parts?.count ?? 0, systemBytes: system.utf8.count, draft: draft,
-                  draftAllowance: draftAllowance, contextLength: contextLength)
+        self.init(
+            conversationID: conversationID, messageCount: messages.count, lastMessageID: last?.id,
+            lastContentBytes: last?.content.utf8.count ?? 0, lastPromptTokens: last?.usage?.promptTokens,
+            lastPartCount: last?.parts?.count ?? 0, systemBytes: system.utf8.count, draft: draft,
+            draftAllowance: draftAllowance, contextLength: contextLength)
     }
 }
 
@@ -532,8 +560,10 @@ enum ChatFindModel {
 /// composition, no pending attachments and no edit already open qualifies,
 /// so it never steals the caret from text you are writing.
 enum ChatComposerArrowPolicy {
-    static func editsLastMessage(text: String, modifiers: EventModifiers, composing: Bool,
-                                 hasDrafts: Bool, isEditing: Bool, isRunning: Bool) -> Bool {
+    static func editsLastMessage(
+        text: String, modifiers: EventModifiers, composing: Bool,
+        hasDrafts: Bool, isEditing: Bool, isRunning: Bool
+    ) -> Bool {
         let chord: EventModifiers = [.command, .option, .control, .shift]
         return text.isEmpty && modifiers.intersection(chord).isEmpty && !composing
             && !hasDrafts && !isEditing && !isRunning
@@ -605,14 +635,17 @@ enum ChatWelcomeStarter: CaseIterable {
         case .chooseModel:
             return .init(title: "Pick a model", subtitle: "Search the whole catalog · ⌘L", icon: "cpu", prompt: "")
         case .summarizeFile:
-            return .init(title: "Summarize a file", subtitle: "Attach a PDF, text, or code file",
-                         icon: "doc.text.magnifyingglass", prompt: Self.summarizePrompt)
+            return .init(
+                title: "Summarize a file", subtitle: "Attach a PDF, text, or code file",
+                icon: "doc.text.magnifyingglass", prompt: Self.summarizePrompt)
         case .reviewCode:
-            return .init(title: "Review code", subtitle: "Paste a snippet for bugs and fixes",
-                         icon: "chevron.left.forwardslash.chevron.right", prompt: Self.reviewPrompt)
+            return .init(
+                title: "Review code", subtitle: "Paste a snippet for bugs and fixes",
+                icon: "chevron.left.forwardslash.chevron.right", prompt: Self.reviewPrompt)
         case .explain:
-            return .init(title: "Explain a concept", subtitle: "Plain language, one concrete example",
-                         icon: "lightbulb", prompt: Self.explainPrompt)
+            return .init(
+                title: "Explain a concept", subtitle: "Plain language, one concrete example",
+                icon: "lightbulb", prompt: Self.explainPrompt)
         }
     }
 

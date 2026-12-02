@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -54,7 +55,11 @@ struct MediaContractTests {
         request.dimensions = 128
         request.inputType = "search_query"
         request.encodingFormat = "float"
-        let transport = MockMediaTransport(responses: [.json(#"{"id":"embd-1","model":"embed/model","object":"list","data":[{"object":"embedding","index":0,"embedding":[0.1,0.2]}],"usage":{"prompt_tokens":2,"cost":0.001}}"#)])
+        let transport = MockMediaTransport(responses: [
+            .json(
+                #"{"id":"embd-1","model":"embed/model","object":"list","data":[{"object":"embedding","index":0,"embedding":[0.1,0.2]}],"usage":{"prompt_tokens":2,"cost":0.001}}"#
+            )
+        ])
         let response = try await EmbeddingService(transport: transport).embed(request)
         let sent = try #require(transport.sentRequests().first)
         let body = try #require(sent.httpBody)
@@ -68,7 +73,11 @@ struct MediaContractTests {
 
     @Test("rerank result retains document, model, provider and usage")
     func rerank() async throws {
-        let transport = MockMediaTransport(responses: [.json(#"{"id":"gen-rerank-1","model":"rank/model","provider":"Cohere","results":[{"index":0,"relevance_score":0.9,"document":{"text":"one"}}],"usage":{"search_units":1,"total_tokens":12}}"#)])
+        let transport = MockMediaTransport(responses: [
+            .json(
+                #"{"id":"gen-rerank-1","model":"rank/model","provider":"Cohere","results":[{"index":0,"relevance_score":0.9,"document":{"text":"one"}}],"usage":{"search_units":1,"total_tokens":12}}"#
+            )
+        ])
         var request = RerankRequest(model: "rank/model", query: "q", documents: ["one"])
         request.topN = 1
         let response = try await EmbeddingService(transport: transport).rerank(request)
@@ -82,7 +91,9 @@ struct MediaContractTests {
 
     @Test("catalog uses explicit output modality filter, not text default")
     func catalog() async throws {
-        let transport = MockMediaTransport(responses: [.json(#"{"data":[{"id":"speech/m","name":"Speech","architecture":{"output_modalities":["speech"]},"supported_voices":["speaker"]}]}"#)])
+        let transport = MockMediaTransport(responses: [
+            .json(#"{"data":[{"id":"speech/m","name":"Speech","architecture":{"output_modalities":["speech"]},"supported_voices":["speaker"]}]}"#)
+        ])
         let models = try await GenerateModelCatalog(transport: transport).fetch(outputModalities: ["speech", "transcription", "rerank"])
         #expect(models.first?.id == "speech/m")
         #expect(models.first?.outputModalities == ["speech"])
@@ -140,7 +151,9 @@ struct MediaContractTests {
         image.inputReferences = Array(repeating: "https://example.com/a.png", count: 17)
         await #expect(throws: MediaServiceError.self) { try await ImageGenService(transport: transport).generate(image) }
         await #expect(throws: MediaServiceError.self) { try await FileService(transport: transport).listPage(limit: 1001) }
-        await #expect(throws: MediaServiceError.self) { try await VideoGenService(transport: transport).download(VideoJob(id: "bad/segment", status: "completed")) }
+        await #expect(throws: MediaServiceError.self) {
+            try await VideoGenService(transport: transport).download(VideoJob(id: "bad/segment", status: "completed"))
+        }
         #expect(transport.keyCounter?.current == 0)
         #expect(transport.sentRequests().isEmpty)
         #expect(transport.sentRawRequests().isEmpty)
@@ -148,7 +161,9 @@ struct MediaContractTests {
 
     @Test("catalog decodes nullable capability without claiming lack of support")
     func nullableCatalogAndEmbeddingRoute() async throws {
-        let transport = MockMediaTransport(responses: [.json(#"{"data":[{"id":"e/m","name":"Embed","architecture":{"output_modalities":["embeddings"]},"supported_voices":null}]}"#)])
+        let transport = MockMediaTransport(responses: [
+            .json(#"{"data":[{"id":"e/m","name":"Embed","architecture":{"output_modalities":["embeddings"]},"supported_voices":null}]}"#)
+        ])
         let result = try await GenerateModelCatalog(transport: transport).fetch(outputModalities: ["embeddings"])
         #expect(result.first?.supportedVoices == nil)
         #expect(result.first?.outputModalities == ["embeddings"])

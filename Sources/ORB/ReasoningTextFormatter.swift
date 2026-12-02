@@ -69,7 +69,10 @@ enum ReasoningTextFormatter {
         // Rejoin split relative paths (Test\n/tests), not prose + an absolute
         // path ("inspect\n/usr/bin"). Keep the rule deliberately conservative.
         if first == "/", let token = previous.split(separator: " ").last,
-           token.contains("/") || previous.dropLast(token.count).contains(String(token) + "/") { return "" }
+            token.contains("/") || previous.dropLast(token.count).contains(String(token) + "/")
+        {
+            return ""
+        }
         return " "
     }
 
@@ -77,7 +80,10 @@ enum ReasoningTextFormatter {
         if line.hasPrefix("#") || line.hasPrefix(">") || line.hasPrefix("|")
             || line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ")
             || line.hasPrefix("```") || line.hasPrefix("~~~")
-            || ["---", "***", "___"].contains(line) { return true }
+            || ["---", "***", "___"].contains(line)
+        {
+            return true
+        }
         let digits = line.prefix { $0.isNumber }
         let rest = line.dropFirst(digits.count)
         return !digits.isEmpty && (rest.hasPrefix(". ") || rest.hasPrefix(") "))

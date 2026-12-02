@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -19,8 +20,9 @@ import Testing
 @Suite("Job recovery managed-path protection", .serialized)
 @MainActor
 struct JobRecoveryPathProtectionTests {
-    @Test("Single export preserves journal entries and the stable lock inode",
-          arguments: ["entry", "lock"], [false, true])
+    @Test(
+        "Single export preserves journal entries and the stable lock inode",
+        arguments: ["entry", "lock"], [false, true])
     func singleExportRejectsRecoveryFile(kind: String, rawData: Bool) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         let pending = try f.seedPending()
@@ -29,16 +31,16 @@ struct JobRecoveryPathProtectionTests {
         let bytes = try Data(contentsOf: target)
         let inode = try f.inode(target)
         expectManagedDestination {
-            if rawData { try f.store.export(data: Data("must not replace recovery".utf8), to: target) }
-            else { try f.store.export(creation, to: target) }
+            if rawData { try f.store.export(data: Data("must not replace recovery".utf8), to: target) } else { try f.store.export(creation, to: target) }
         }
         #expect(try Data(contentsOf: target) == bytes)
         #expect(try f.inode(target) == inode, "Replacing an empty .lock can split the flock coordination domain")
         try f.expectPendingEnvelope(pending)
     }
 
-    @Test("Single export rejects both leaf and ancestor symlink aliases",
-          arguments: ["leaf", "parent", "case"])
+    @Test(
+        "Single export rejects both leaf and ancestor symlink aliases",
+        arguments: ["leaf", "parent", "case"])
     func singleExportRejectsRecoveryAliases(alias: String) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         let pending = try f.seedPending()
@@ -67,8 +69,9 @@ struct JobRecoveryPathProtectionTests {
         }
     }
 
-    @Test("Absent entries and nested paths remain reserved, including through ancestor aliases",
-          arguments: ["entry", "lock", "nested", "absent-root"])
+    @Test(
+        "Absent entries and nested paths remain reserved, including through ancestor aliases",
+        arguments: ["entry", "lock", "nested", "absent-root"])
     func missingRecoveryPathsFailWithManagedDestination(kind: String) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         _ = try await f.saveOrdinaryCreation()
@@ -97,8 +100,9 @@ struct JobRecoveryPathProtectionTests {
         }
     }
 
-    @Test("Bulk refuses the recovery folder, descendants and directory aliases before staging",
-          arguments: ["root", "descendant", "alias", "descendant-alias"])
+    @Test(
+        "Bulk refuses the recovery folder, descendants and directory aliases before staging",
+        arguments: ["root", "descendant", "alias", "descendant-alias"])
     func bulkExportRejectsRecoveryTree(kind: String) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         let pending = try f.seedPending()
@@ -108,12 +112,15 @@ struct JobRecoveryPathProtectionTests {
         if kind.contains("descendant") {
             actual = f.recovery.appendingPathComponent("reserved-subdirectory")
             try FileManager.default.createDirectory(at: actual, withIntermediateDirectories: true)
-        } else { actual = f.recovery }
+        } else {
+            actual = f.recovery
+        }
         let folder = kind.contains("alias") ? try f.alias(to: actual) : actual
         let names = try FileManager.default.contentsOfDirectory(atPath: actual.path).sorted()
         var publicationCalls = 0
-        let result = LibraryExport.copy(LibraryExport.plan([creation]), to: folder, store: f.store,
-                                         beforePublication: { _ in publicationCalls += 1 })
+        let result = LibraryExport.copy(
+            LibraryExport.plan([creation]), to: folder, store: f.store,
+            beforePublication: { _ in publicationCalls += 1 })
         #expect(result.written == 0)
         #expect(result.failed.count == 1)
         #expect(publicationCalls == 0, "Reject managed destinations before any staged publication")
@@ -122,8 +129,9 @@ struct JobRecoveryPathProtectionTests {
         #expect(try await f.store.data(for: creation) == Data("ordinary creation".utf8))
     }
 
-    @Test("Committed raw and Library file saves must not consume a recovery envelope",
-          arguments: ["asset", "library"], [false, true])
+    @Test(
+        "Committed raw and Library file saves must not consume a recovery envelope",
+        arguments: ["asset", "library"], [false, true])
     func fileSavePreservesRecoveryAfterCommit(writer: String, parentAlias: Bool) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         let pending = try f.seedPending()
@@ -140,18 +148,21 @@ struct JobRecoveryPathProtectionTests {
             try #require(reopened.launchFailure == nil)
             #expect(try reopened.loadAssetRecordsChecked(checksum: saved.checksum).contains { $0.id == saved.id })
         } else {
-            let saved = try await f.store.save(fileAt: source, mimeType: "application/json",
-                                              kind: .transcript, modelID: "offline/recovery-boundary", prompt: nil)
+            let saved = try await f.store.save(
+                fileAt: source, mimeType: "application/json",
+                kind: .transcript, modelID: "offline/recovery-boundary", prompt: nil)
             let reopenedDB = DatabaseManager(path: f.databaseURL.path)
             try #require(reopenedDB.launchFailure == nil)
-            let reopenedAssets = jobRecoveryProtectedAssets(baseDirectory: f.assets.baseDirectory,
+            let reopenedAssets = jobRecoveryProtectedAssets(
+                baseDirectory: f.assets.baseDirectory,
                 database: reopenedDB, recoveryDirectory: f.recovery)
             let reopened = try SavedCreationsStore(assetStore: reopenedAssets, indexURL: f.index)
             #expect(reopened.creations.contains { $0.id == saved.id })
             #expect(try await reopened.data(for: saved) == original)
         }
-        try #require(FileManager.default.fileExists(atPath: entry.path),
-                     "Successful save consumed the only crash-durable pending job envelope")
+        try #require(
+            FileManager.default.fileExists(atPath: entry.path),
+            "Successful save consumed the only crash-durable pending job envelope")
         #expect(try Data(contentsOf: entry) == original)
         #expect(FileManager.default.fileExists(atPath: source.path))
         try f.expectPendingEnvelope(pending)
@@ -172,8 +183,9 @@ struct JobRecoveryPathProtectionTests {
         try f.expectPendingEnvelope(pending)
     }
 
-    @Test("Recovery-like sibling names remain valid external destinations and consumable inputs",
-          arguments: ["asset", "library"], [false, true])
+    @Test(
+        "Recovery-like sibling names remain valid external destinations and consumable inputs",
+        arguments: ["asset", "library"], [false, true])
     func ordinarySiblingStillExportsAndConsumes(writer: String, dedupe: Bool) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         let creation = try await f.saveOrdinaryCreation()
@@ -193,7 +205,8 @@ struct JobRecoveryPathProtectionTests {
             let saved = try await f.assets.store(fileAt: input, mimeType: "application/json")
             #expect(try await f.assets.data(for: saved) == bytes)
         } else {
-            let saved = try await f.store.save(fileAt: input, mimeType: "application/json", kind: .transcript,
+            let saved = try await f.store.save(
+                fileAt: input, mimeType: "application/json", kind: .transcript,
                 modelID: "offline/recovery-boundary", prompt: nil)
             #expect(try await f.store.data(for: saved) == bytes)
         }
@@ -212,8 +225,9 @@ struct JobRecoveryPathProtectionTests {
         #expect(DatabaseManager(path: ":memory:").storageDirectoryURLs.isEmpty)
     }
 
-    @Test("Absent managed roots are reserved through aliases with volume-aware case rules",
-          arguments: [false, true])
+    @Test(
+        "Absent managed roots are reserved through aliases with volume-aware case rules",
+        arguments: [false, true])
     func absentRootsAndCaseAliases(caseVariant: Bool) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         let creation = try await f.saveOrdinaryCreation()
@@ -234,8 +248,9 @@ struct JobRecoveryPathProtectionTests {
         }
     }
 
-    @Test("Database recovery containers reject single and bulk exports before staging",
-          arguments: ["root", "nested", "alias"])
+    @Test(
+        "Database recovery containers reject single and bulk exports before staging",
+        arguments: ["root", "nested", "alias"])
     func databaseRecoveryTreeRejectsExports(kind: String) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         let creation = try await f.saveOrdinaryCreation()
@@ -250,7 +265,8 @@ struct JobRecoveryPathProtectionTests {
             expectManagedDestination { try f.store.export(creation, to: target) }
             expectManagedDestination { try f.store.export(data: Data("overwrite".utf8), to: target) }
             var publicationCalls = 0
-            let result = LibraryExport.copy(LibraryExport.plan([creation]), to: folder, store: f.store,
+            let result = LibraryExport.copy(
+                LibraryExport.plan([creation]), to: folder, store: f.store,
                 beforePublication: { _ in publicationCalls += 1 })
             #expect(result.written == 0)
             #expect(result.failed.count == 1)
@@ -260,8 +276,9 @@ struct JobRecoveryPathProtectionTests {
         }
     }
 
-    @Test("All managed source files survive both fresh and deduplicated commits",
-          arguments: ["asset", "library"], [false, true])
+    @Test(
+        "All managed source files survive both fresh and deduplicated commits",
+        arguments: ["asset", "library"], [false, true])
     func arbitraryManagedSourcesSurvive(writer: String, dedupe: Bool) async throws {
         let f = try JobRecoveryPathFixture(); defer { f.cleanUp() }
         for directory in [f.recovery] + f.db.storageDirectoryURLs {
@@ -282,7 +299,8 @@ struct JobRecoveryPathProtectionTests {
                     let saved = try await f.assets.store(fileAt: alias, mimeType: "application/json")
                     #expect(try await f.assets.data(for: saved) == bytes)
                 } else {
-                    let saved = try await f.store.save(fileAt: alias, mimeType: "application/json", kind: .transcript,
+                    let saved = try await f.store.save(
+                        fileAt: alias, mimeType: "application/json", kind: .transcript,
                         modelID: "offline/recovery-boundary", prompt: nil)
                     #expect(try await f.store.data(for: saved) == bytes)
                 }
@@ -321,8 +339,10 @@ struct JobRecoveryPathProtectionTests {
     }
 }
 
-private func jobRecoveryProtectedAssets(baseDirectory: URL, database: DatabaseManager,
-                                        recoveryDirectory: URL) -> AssetStore {
+private func jobRecoveryProtectedAssets(
+    baseDirectory: URL, database: DatabaseManager,
+    recoveryDirectory: URL
+) -> AssetStore {
     AssetStore(baseDirectory: baseDirectory, database: database, recoveryDirectory: recoveryDirectory)
 }
 
@@ -349,8 +369,9 @@ private final class JobRecoveryPathFixture {
         index = root.appendingPathComponent("creations.json")
         db = DatabaseManager(path: databaseURL.path)
         try #require(db.launchFailure == nil)
-        assets = jobRecoveryProtectedAssets(baseDirectory: root.appendingPathComponent("Assets"),
-                                           database: db, recoveryDirectory: recovery)
+        assets = jobRecoveryProtectedAssets(
+            baseDirectory: root.appendingPathComponent("Assets"),
+            database: db, recoveryDirectory: recovery)
         store = try SavedCreationsStore(assetStore: assets, indexURL: index)
     }
 
@@ -366,14 +387,17 @@ private final class JobRecoveryPathFixture {
         return alias
     }
     func seedPending() throws -> JobRecord {
-        try db.execChecked("""
+        try db.execChecked(
+            """
             CREATE TRIGGER reject_path_fixture_job BEFORE INSERT ON jobs
             BEGIN SELECT RAISE(ABORT, 'offline path-protection fixture'); END;
             """)
         let jobs = JobController(database: db, recoveryDirectory: recovery)
-        let record = try #require(jobs.recordVideoSubmission(remoteID: "fixture-\(UUID().uuidString)",
-            modelID: "offline/recovery-boundary", remoteStatus: "completed", cost: 1,
-            prompt: "synthetic pending output"))
+        let record = try #require(
+            jobs.recordVideoSubmission(
+                remoteID: "fixture-\(UUID().uuidString)",
+                modelID: "offline/recovery-boundary", remoteStatus: "completed", cost: 1,
+                prompt: "synthetic pending output"))
         try #require(jobs.unsavedRecordCount == 1)
         try #require(try db.loadJobRecordsChecked().isEmpty)
         try expectPendingEnvelope(record)
@@ -386,7 +410,8 @@ private final class JobRecoveryPathFixture {
         #expect(try JobRecoveryEnvelope.same(envelope.candidate, record))
     }
     func saveOrdinaryCreation() async throws -> SavedCreation {
-        try await store.save(Data("ordinary creation".utf8), mimeType: "text/plain", kind: .transcript,
-                             modelID: "offline/recovery-boundary", prompt: nil)
+        try await store.save(
+            Data("ordinary creation".utf8), mimeType: "text/plain", kind: .transcript,
+            modelID: "offline/recovery-boundary", prompt: nil)
     }
 }

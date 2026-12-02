@@ -1,7 +1,8 @@
-import Foundation
-import Testing
-import SwiftUI
 import AppKit
+import Foundation
+import SwiftUI
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -52,7 +53,9 @@ private enum CountingStoreError: LocalizedError {
     case remove(String)
 
     var errorDescription: String? {
-        switch self { case .remove(let reason): return reason }
+        switch self {
+        case .remove(let reason): return reason
+        }
     }
 }
 
@@ -155,11 +158,14 @@ struct IncrementalPersistenceTests {
     @Test("streaming checkpoints upsert only the assistant row, never rewrite the conversation")
     func checkpointsAreIncremental() async throws {
         let store = CountingConversationStore()
-        let client = WaveScriptedClient([.init(events: [
-            .contentDelta(choiceIndex: 0, text: "one "),
-            .contentDelta(choiceIndex: 0, text: "two "),
-            .contentDelta(choiceIndex: 0, text: "three"), .done
-        ], delay: .milliseconds(20))])
+        let client = WaveScriptedClient([
+            .init(
+                events: [
+                    .contentDelta(choiceIndex: 0, text: "one "),
+                    .contentDelta(choiceIndex: 0, text: "two "),
+                    .contentDelta(choiceIndex: 0, text: "three"), .done,
+                ], delay: .milliseconds(20))
+        ])
         let service = ChatService(client: client, store: store, apiKeyProvider: { "fixture" })
         service.sendMessage("hello", modelId: "test/model")
         let assistantID = try #require(service.activeConversation?.messages.last?.id)
@@ -184,9 +190,9 @@ struct IncrementalPersistenceTests {
         let client = WaveScriptedClient([
             .init(events: [
                 .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "c1", type: "function", name: "unknown_tool", arguments: "{}"),
-                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
             ]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "done"), .done], delay: .milliseconds(5))
+            .init(events: [.contentDelta(choiceIndex: 0, text: "done"), .done], delay: .milliseconds(5)),
         ])
         let service = ChatService(client: client, store: store, apiKeyProvider: { "fixture" })
         await service.sendAgentMessage("go", modelId: "test/model", workspace: workspace, fullComputerAccess: false)
@@ -262,8 +268,11 @@ struct ModelSwitchTests {
         let client = WaveScriptedClient([])
         let service = ChatService(client: client, store: store, apiKeyProvider: { "fixture" })
         func send(_ text: String, _ model: String) async throws {
-            if mode == .chat { service.sendMessage(text, modelId: model) }
-            else { await service.sendAgentMessage(text, modelId: model, workspace: workspace, fullComputerAccess: false) }
+            if mode == .chat {
+                service.sendMessage(text, modelId: model)
+            } else {
+                await service.sendAgentMessage(text, modelId: model, workspace: workspace, fullComputerAccess: false)
+            }
             try await waitUntilIdle(service)
         }
         try await send("one", "test/a")
@@ -283,7 +292,9 @@ struct ModelSwitchTests {
     @Test("switchModel persists without touching messages and is refused while running")
     func explicitSwitch() async throws {
         let store = CountingConversationStore()
-        let service = ChatService(client: WaveScriptedClient([.init(events: [.contentDelta(choiceIndex: 0, text: "x"), .done], delay: .milliseconds(30))]), store: store, apiKeyProvider: { "fixture" })
+        let service = ChatService(
+            client: WaveScriptedClient([.init(events: [.contentDelta(choiceIndex: 0, text: "x"), .done], delay: .milliseconds(30))]), store: store,
+            apiKeyProvider: { "fixture" })
         let conversation = service.newConversation(modelId: "test/a", mode: .chat)
         service.switchModel("test/b", for: conversation.id)
         #expect(service.activeConversation?.modelId == "test/b")
@@ -303,9 +314,11 @@ struct WireHistoryTests {
     @Test("failed and empty assistant rows are not replayed to the API")
     func failedTurnsFiltered() async throws {
         let client = WaveScriptedClient([
-            .init(events: [.done]),                                        // empty → failed placeholder
-            .init(events: [.contentDelta(choiceIndex: 0, text: "partial"),
-                           .apiError(OpenRouterAPIError(code: 500, message: "died", errorType: nil, providerName: nil))]),
+            .init(events: [.done]), // empty → failed placeholder
+            .init(events: [
+                .contentDelta(choiceIndex: 0, text: "partial"),
+                .apiError(OpenRouterAPIError(code: 500, message: "died", errorType: nil, providerName: nil)),
+            ]),
             .init(events: [.contentDelta(choiceIndex: 0, text: "good"), .done]),
             .init(events: [.contentDelta(choiceIndex: 0, text: "final"), .done]),
         ])
@@ -362,7 +375,7 @@ struct ApprovalArgumentsTests {
         let client = WaveScriptedClient([
             .init(events: [
                 .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "c", type: "function", name: "run_command", arguments: arguments),
-                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
             ]),
             .init(events: [.contentDelta(choiceIndex: 0, text: "ok"), .done]),
         ])
@@ -500,10 +513,11 @@ struct MessageMetadataTests {
         conversation.title = "T"
         conversation.messages = [
             ChatMessage(role: "user", content: "q"),
-            ChatMessage(role: "assistant", content: "a",
-                        toolCalls: [ToolCallDisplay(id: "1", name: "read_file", argumentsSummary: "{}", arguments: "{\"path\":\"x\"}", result: "data")],
-                        reasoning: "think", reasoningDuration: 1.5,
-                        usage: MessageUsage(totalTokens: 30, cost: 0.002)),
+            ChatMessage(
+                role: "assistant", content: "a",
+                toolCalls: [ToolCallDisplay(id: "1", name: "read_file", argumentsSummary: "{}", arguments: "{\"path\":\"x\"}", result: "data")],
+                reasoning: "think", reasoningDuration: 1.5,
+                usage: MessageUsage(totalTokens: 30, cost: 0.002)),
         ]
         let md = ConversationExporter.markdown(conversation)
         #expect(md.contains("Reasoning (1.5s)"))
@@ -647,14 +661,17 @@ struct EditResendTests {
 struct ConversationCommandsTests {
     @Test("shortcuts do not collide with shell or Model-menu shortcuts")
     func noCollisions() {
-        let taken: [KeyboardShortcut] = [
-            .init("n", modifiers: .command), .init("n", modifiers: [.command, .shift]),
-            .init("f", modifiers: .command), .init("k", modifiers: .command), .init("r", modifiers: .command),
-            .init("/", modifiers: .command), .init("d", modifiers: .command), .init("c", modifiers: [.command, .shift]),
-            .init(.return, modifiers: .command), .init("z", modifiers: .command),
-        ] + (1...9).map { .init(KeyEquivalent(Character("\($0)")), modifiers: .command) }
-        let ours = [ConversationShortcuts.stop, ConversationShortcuts.regenerate, ConversationShortcuts.copyLastReply,
-                    ConversationShortcuts.export, ConversationShortcuts.searchSessions]
+        let taken: [KeyboardShortcut] =
+            [
+                .init("n", modifiers: .command), .init("n", modifiers: [.command, .shift]),
+                .init("f", modifiers: .command), .init("k", modifiers: .command), .init("r", modifiers: .command),
+                .init("/", modifiers: .command), .init("d", modifiers: .command), .init("c", modifiers: [.command, .shift]),
+                .init(.return, modifiers: .command), .init("z", modifiers: .command),
+            ] + (1...9).map { .init(KeyEquivalent(Character("\($0)")), modifiers: .command) }
+        let ours = [
+            ConversationShortcuts.stop, ConversationShortcuts.regenerate, ConversationShortcuts.copyLastReply,
+            ConversationShortcuts.export, ConversationShortcuts.searchSessions,
+        ]
         func key(_ s: KeyboardShortcut) -> String { "\(s.key.character)-\(s.modifiers.rawValue)" }
         #expect(Set(ours.map(key)).count == ours.count)
         #expect(Set(ours.map(key)).isDisjoint(with: taken.map(key)))
@@ -867,8 +884,10 @@ struct ORBControlTests {
 @Suite("Wave1: policy tools reach the real executor")
 struct PolicyExecutorTests {
     private func toolTurn(_ id: String, _ name: String, _ args: String) -> WaveScriptedClient.Script {
-        .init(events: [.toolCallFragment(choiceIndex: 0, toolIndex: 0, id: id, type: "function", name: name, arguments: args),
-                       .finishReason(choiceIndex: 0, reason: "tool_calls"), .done])
+        .init(events: [
+            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: id, type: "function", name: name, arguments: args),
+            .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
+        ])
     }
 
     @Test("projectBuild writes files with fullComputerAccess false (Test Suite regression)")

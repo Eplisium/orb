@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -172,10 +173,11 @@ struct NativeAgentToolsTests {
         let file = directory.appendingPathComponent("sample.txt")
         try "native agent ready".write(to: file, atomically: true, encoding: .utf8)
 
-        let arguments = try #require(String(
-            data: JSONSerialization.data(withJSONObject: ["path": file.path]),
-            encoding: .utf8
-        ))
+        let arguments = try #require(
+            String(
+                data: JSONSerialization.data(withJSONObject: ["path": file.path]),
+                encoding: .utf8
+            ))
         let result = try await NativeAgentTools.execute(
             name: "read_file",
             argumentsJSON: arguments,
@@ -195,10 +197,11 @@ struct NativeAgentToolsTests {
         let content = (1...100).map { "line \($0)" }.joined(separator: "\n")
         try content.write(to: file, atomically: true, encoding: .utf8)
 
-        let args = try #require(String(
-            data: JSONSerialization.data(withJSONObject: ["path": file.path, "offset": 10, "limit": 5] as [String: Any]),
-            encoding: .utf8
-        ))
+        let args = try #require(
+            String(
+                data: JSONSerialization.data(withJSONObject: ["path": file.path, "offset": 10, "limit": 5] as [String: Any]),
+                encoding: .utf8
+            ))
         let result = try await NativeAgentTools.execute(name: "read_file", argumentsJSON: args, workspace: directory.path, fullComputerAccess: true)
 
         #expect(!result.isError)
@@ -213,10 +216,11 @@ struct NativeAgentToolsTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let nestedPath = directory.appendingPathComponent("a/b/c/file.txt").path
 
-        let args = try #require(String(
-            data: JSONSerialization.data(withJSONObject: ["path": nestedPath, "content": "hello nested"]),
-            encoding: .utf8
-        ))
+        let args = try #require(
+            String(
+                data: JSONSerialization.data(withJSONObject: ["path": nestedPath, "content": "hello nested"]),
+                encoding: .utf8
+            ))
         let result = try await NativeAgentTools.execute(name: "write_file", argumentsJSON: args, workspace: directory.path, fullComputerAccess: true)
 
         #expect(!result.isError)
@@ -232,10 +236,11 @@ struct NativeAgentToolsTests {
         try FileManager.default.createDirectory(at: directory.appendingPathComponent("subfolder"), withIntermediateDirectories: true)
         try "content".write(to: directory.appendingPathComponent("file.txt"), atomically: true, encoding: .utf8)
 
-        let args = try #require(String(
-            data: JSONSerialization.data(withJSONObject: ["path": directory.path]),
-            encoding: .utf8
-        ))
+        let args = try #require(
+            String(
+                data: JSONSerialization.data(withJSONObject: ["path": directory.path]),
+                encoding: .utf8
+            ))
         let result = try await NativeAgentTools.execute(name: "list_directory", argumentsJSON: args, workspace: directory.path, fullComputerAccess: true)
 
         #expect(!result.isError)
@@ -249,10 +254,11 @@ struct NativeAgentToolsTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         try "Hello World\nfoo bar\nHELLO again".write(to: directory.appendingPathComponent("test.txt"), atomically: true, encoding: .utf8)
 
-        let args = try #require(String(
-            data: JSONSerialization.data(withJSONObject: ["path": directory.path, "query": "hello"]),
-            encoding: .utf8
-        ))
+        let args = try #require(
+            String(
+                data: JSONSerialization.data(withJSONObject: ["path": directory.path, "query": "hello"]),
+                encoding: .utf8
+            ))
         let result = try await NativeAgentTools.execute(name: "search_files", argumentsJSON: args, workspace: directory.path, fullComputerAccess: true)
 
         #expect(!result.isError)
@@ -858,10 +864,10 @@ struct ModelInfoTests {
         let m2 = model(id: "b/m", contextLength: 128000)
         #expect(m2.contextLengthFormatted == "128K")
 
-        let m3 = model(id: "c/m", contextLength: 1000000)
+        let m3 = model(id: "c/m", contextLength: 1_000_000)
         #expect(m3.contextLengthFormatted == "1.0M")
 
-        let m4 = model(id: "d/m", contextLength: 2000000)
+        let m4 = model(id: "d/m", contextLength: 2_000_000)
         #expect(m4.contextLengthFormatted == "2.0M")
     }
 

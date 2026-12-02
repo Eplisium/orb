@@ -40,7 +40,8 @@ struct FavoriteSummary: Equatable {
         let noun = unavailable == 1 ? "favorite isn't" : "favorites aren't"
         let list = unavailableIDs.prefix(8).joined(separator: ", ")
         let more = unavailable > 8 ? " and \(unavailable - 8) more" : ""
-        return "\(unavailable) \(noun) in the current OpenRouter catalog (retired or renamed): \(list)\(more). They are kept, not deleted, and reappear if the model returns."
+        return
+            "\(unavailable) \(noun) in the current OpenRouter catalog (retired or renamed): \(list)\(more). They are kept, not deleted, and reappear if the model returns."
     }
 }
 

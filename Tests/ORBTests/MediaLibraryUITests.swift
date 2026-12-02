@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -17,8 +18,9 @@ struct MediaLibraryUITests {
     @Test("Local export extension reflects stored MIME type")
     func exportNames() {
         func creation(_ mime: String) -> SavedCreation {
-            SavedCreation(id: UUID(), kind: .audio, modelID: "test", prompt: nil,
-                          mimeType: mime, createdAt: Date(), assetPath: "", checksum: "")
+            SavedCreation(
+                id: UUID(), kind: .audio, modelID: "test", prompt: nil,
+                mimeType: mime, createdAt: Date(), assetPath: "", checksum: "")
         }
         #expect(creationExtension(creation("audio/mpeg; charset=binary")) == "mp3")
         #expect(creationExtension(creation("audio/wav")) == "wav")

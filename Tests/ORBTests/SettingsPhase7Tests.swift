@@ -1,6 +1,7 @@
-import Testing
-import SwiftUI
 import Foundation
+import SwiftUI
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 @testable import ORBDesign
@@ -255,7 +256,6 @@ struct SettingsRenderTests {
         }
     }
 }
-
 
 @Suite("Wave 1 settings: account panels gate on the right key")
 struct AccountPanelGatingTests {

@@ -4,6 +4,7 @@ import ImageIO
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
+
 @testable import ORB
 @testable import ORBCore
 
@@ -19,8 +20,9 @@ private enum W1Fixture {
     /// A solid-colour test image; `alpha` makes it half transparent.
     static func cgImage(width: Int, height: Int, alpha: Bool) -> CGImage {
         let info: CGImageAlphaInfo = alpha ? .premultipliedLast : .noneSkipLast
-        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info.rawValue)!
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info.rawValue)!
         context.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.8, alpha: alpha ? 0.5 : 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()!
@@ -35,16 +37,18 @@ private enum W1Fixture {
 
     static func size(of data: Data) -> (type: String, width: Int, height: Int)? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let type = CGImageSourceGetType(source) as String?,
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int
+            let type = CGImageSourceGetType(source) as String?,
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int
         else { return nil }
         return (type, w, h)
     }
 
     static func model(input: [String]) throws -> ModelInfo {
-        let object: [String: Any] = ["id": "test/\(input.joined(separator: "-"))", "name": "Test",
-                                     "architecture": ["input_modalities": input, "output_modalities": ["text"]]]
+        let object: [String: Any] = [
+            "id": "test/\(input.joined(separator: "-"))", "name": "Test",
+            "architecture": ["input_modalities": input, "output_modalities": ["text"]],
+        ]
         return try JSONDecoder().decode(ModelInfo.self, from: JSONSerialization.data(withJSONObject: object))
     }
 }
@@ -55,8 +59,9 @@ private enum W1Fixture {
 struct W1ChatUIImageTranscodeTests {
     @Test("HEIC is re-encoded to JPEG")
     func heicToJPEG() throws {
-        let heic = try #require(W1Fixture.encode(W1Fixture.cgImage(width: 64, height: 48, alpha: false), as: .heic),
-                                "this Mac cannot encode HEIC fixtures")
+        let heic = try #require(
+            W1Fixture.encode(W1Fixture.cgImage(width: 64, height: 48, alpha: false), as: .heic),
+            "this Mac cannot encode HEIC fixtures")
         let out = try ChatImageTranscoder.prepare(data: heic, mimeType: "image/heic")
         #expect(out.mimeType == "image/jpeg")
         let info = try #require(W1Fixture.size(of: out.data))
@@ -137,9 +142,12 @@ struct W1ChatUITextAttachmentTests {
         let result = ChatAttachmentBuilder.classify(urls: urls)
         #expect(result.warnings.isEmpty)
         let kinds = result.drafts.map(\.kind)
-        #expect(kinds == [.text(language: "swift"), .text(language: "python"), .text(language: "tsx"),
-                          .text(language: "json"), .text(language: "markdown"), .text(language: "csv"),
-                          .text(language: "dockerfile"), .text(language: "bash"), .text(language: nil)])
+        #expect(
+            kinds == [
+                .text(language: "swift"), .text(language: "python"), .text(language: "tsx"),
+                .text(language: "json"), .text(language: "markdown"), .text(language: "csv"),
+                .text(language: "dockerfile"), .text(language: "bash"), .text(language: nil),
+            ])
         #expect(result.drafts[0].iconName == "doc.text")
         #expect(result.drafts[0].typeLabel == "swift")
     }
@@ -198,8 +206,11 @@ struct W1ChatUITextAttachmentTests {
         try Data([0x41, 0x00, 0x42]).write(to: binary)
         let result = ChatAttachmentBuilder.classify(urls: [latin1, binary])
         #expect(result.drafts.isEmpty)
-        #expect(result.warnings == [ChatTextAttachment.notTextMessage("legacy.txt"),
-                                    ChatTextAttachment.notTextMessage("blob.log")])
+        #expect(
+            result.warnings == [
+                ChatTextAttachment.notTextMessage("legacy.txt"),
+                ChatTextAttachment.notTextMessage("blob.log"),
+            ])
         #expect(result.warnings[0].contains("isn't UTF-8 text"))
     }
 
@@ -339,8 +350,10 @@ struct W1ChatUIContextGaugeTests {
             ChatMessage(role: "assistant", content: "ok", usage: MessageUsage(promptTokens: 1_000, completionTokens: 200)),
             ChatMessage(role: "user", content: String(repeating: "b", count: 400)),
         ]
-        let gauge = try #require(ContextGauge.make(system: String(repeating: "s", count: 4_000), history: messages,
-                                                   draft: "abcd", contextLength: 100_000))
+        let gauge = try #require(
+            ContextGauge.make(
+                system: String(repeating: "s", count: 4_000), history: messages,
+                draft: "abcd", contextLength: 100_000))
         // 1,200 measured + 100 newer + 1 draft; the system prompt and early
         // turns are already inside promptTokens.
         #expect(gauge.usedTokens == 1_301)
@@ -352,8 +365,10 @@ struct W1ChatUIContextGaugeTests {
             ChatMessage(role: "user", content: "abcd", parts: [.textPart("abcd"), .imageDataPart(Data([1]), mimeType: "image/png")]),
             ChatMessage(role: "assistant", content: "abcdefgh"),
         ]
-        let gauge = try #require(ContextGauge.make(system: "abcd", history: messages, draft: "", draftAllowance: 3_000,
-                                                   contextLength: 100_000))
+        let gauge = try #require(
+            ContextGauge.make(
+                system: "abcd", history: messages, draft: "", draftAllowance: 3_000,
+                contextLength: 100_000))
         #expect(gauge.usedTokens == 1 + 1 + 1 + ContextGauge.imageAllowance + 2 + 3_000)
         #expect(ContextGauge.make(system: "", history: [], draft: "x", contextLength: nil) == nil)
     }
@@ -387,8 +402,10 @@ struct W1ChatUIKeyboardTests {
     @Test("Picker ↑/↓ clamp at the ends and Return picks the highlight")
     func pickerNavigation() throws {
         let a = try model("x/a"), b = try model("x/b"), c = try model("x/c")
-        let sections = [AgentModelSection(title: "Favorites", models: [a]),
-                        AgentModelSection(title: "All", models: [a, b, c])]
+        let sections = [
+            AgentModelSection(title: "Favorites", models: [a]),
+            AgentModelSection(title: "All", models: [a, b, c]),
+        ]
         let rows = ModelPickerKeyboard.flattened(sections)
         #expect(rows.count == 4)
         #expect(Set(rows.map(\.rowID)).count == 4, "a favorite also listed under All needs its own row id")
@@ -412,10 +429,13 @@ struct W1ChatUIKeyboardTests {
 
     @Test("↑ edits the last message only from an empty, idle composer")
     func arrowPolicy() {
-        func edits(text: String = "", modifiers: EventModifiers = [], composing: Bool = false, drafts: Bool = false,
-                   editing: Bool = false, running: Bool = false) -> Bool {
-            ChatComposerArrowPolicy.editsLastMessage(text: text, modifiers: modifiers, composing: composing,
-                                                     hasDrafts: drafts, isEditing: editing, isRunning: running)
+        func edits(
+            text: String = "", modifiers: EventModifiers = [], composing: Bool = false, drafts: Bool = false,
+            editing: Bool = false, running: Bool = false
+        ) -> Bool {
+            ChatComposerArrowPolicy.editsLastMessage(
+                text: text, modifiers: modifiers, composing: composing,
+                hasDrafts: drafts, isEditing: editing, isRunning: running)
         }
         #expect(edits())
         #expect(!edits(text: "draft"))
@@ -426,8 +446,10 @@ struct W1ChatUIKeyboardTests {
         #expect(!edits(drafts: true))
         #expect(!edits(editing: true))
         #expect(!edits(running: true))
-        let messages = [ChatMessage(role: "user", content: "one"), ChatMessage(role: "assistant", content: "a"),
-                        ChatMessage(role: "user", content: "two"), ChatMessage(role: "assistant", content: "b")]
+        let messages = [
+            ChatMessage(role: "user", content: "one"), ChatMessage(role: "assistant", content: "a"),
+            ChatMessage(role: "user", content: "two"), ChatMessage(role: "assistant", content: "b"),
+        ]
         #expect(ChatComposerArrowPolicy.lastUserMessageID(in: messages) == messages[2].id)
         #expect(ChatComposerArrowPolicy.lastUserMessageID(in: []) == nil)
     }
@@ -448,10 +470,12 @@ struct W1ChatUIKeyboardTests {
 
     @Test("Find in conversation matches case- and accent-insensitively and wraps")
     func find() {
-        let messages = [ChatMessage(role: "user", content: "Tell me about Café culture"),
-                        ChatMessage(role: "assistant", content: "cafe life is…"),
-                        ChatMessage(role: "system", content: "cafe system"),
-                        ChatMessage(role: "assistant", content: "nothing here")]
+        let messages = [
+            ChatMessage(role: "user", content: "Tell me about Café culture"),
+            ChatMessage(role: "assistant", content: "cafe life is…"),
+            ChatMessage(role: "system", content: "cafe system"),
+            ChatMessage(role: "assistant", content: "nothing here"),
+        ]
         let matches = ChatFindModel.matches(in: messages, query: "  CAFE ")
         #expect(matches == [messages[0].id, messages[1].id])
         #expect(ChatFindModel.matches(in: messages, query: " ").isEmpty)

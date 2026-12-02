@@ -1,5 +1,5 @@
-import Foundation
 import CryptoKit
+import Foundation
 
 // MARK: - Durable asset storage (W06)
 //
@@ -78,7 +78,8 @@ package final class AssetStore: @unchecked Sendable {
     static func defaultBaseDirectory() -> URL {
         let appSupport = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return appSupport
+        return
+            appSupport
             .appendingPathComponent("ORB", isDirectory: true)
             .appendingPathComponent("Assets", isDirectory: true)
     }
@@ -102,7 +103,8 @@ package final class AssetStore: @unchecked Sendable {
             let index = URL(fileURLWithPath: row[0])
             return [index, index.deletingLastPathComponent().appendingPathComponent(".\(index.lastPathComponent).orb-assets")]
         }
-        return try ManagedStoragePaths.contains(url, directories: managedDirectoryURLs,
+        return try ManagedStoragePaths.contains(
+            url, directories: managedDirectoryURLs,
             files: metadataFileURLs + registered + additionalFiles)
     }
     let database: DatabaseManager
@@ -119,9 +121,11 @@ package final class AssetStore: @unchecked Sendable {
     ///     default is the shared one.
     ///   - recoveryDirectory: Reserved job journal tree. Nil selects the same
     ///     production location as JobController.shared; fixtures inject a root.
-    init(baseDirectory: URL? = nil, database: DatabaseManager = .shared,
-         recoveryDirectory: URL? = nil,
-         unlink: @escaping (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }) {
+    init(
+        baseDirectory: URL? = nil, database: DatabaseManager = .shared,
+        recoveryDirectory: URL? = nil,
+        unlink: @escaping (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
+    ) {
         self.baseDirectory = (baseDirectory ?? Self.defaultBaseDirectory()).standardizedFileURL
         self.recoveryDirectory = (recoveryDirectory ?? ManagedStoragePaths.jobRecoveryDirectory).standardizedFileURL
         self.database = database
@@ -141,9 +145,11 @@ package final class AssetStore: @unchecked Sendable {
         jobID: UUID? = nil,
         messageID: UUID? = nil
     ) async throws -> AssetRecord {
-        try storePayload(checksum: Self.sha256Hex(data), size: data.count,
-                         mimeType: mimeType, remoteReference: remoteReference,
-                         jobID: jobID, messageID: messageID) { temporaryURL in
+        try storePayload(
+            checksum: Self.sha256Hex(data), size: data.count,
+            mimeType: mimeType, remoteReference: remoteReference,
+            jobID: jobID, messageID: messageID
+        ) { temporaryURL in
             try data.write(to: temporaryURL, options: .withoutOverwriting)
         }
     }
@@ -162,8 +168,10 @@ package final class AssetStore: @unchecked Sendable {
         do {
             let checksum = try Self.sha256Hex(fileAt: source)
             let size = (try FileManager.default.attributesOfItem(atPath: source.path)[.size] as? NSNumber)?.intValue ?? 0
-            let record = try storePayload(checksum: checksum, size: size, mimeType: mimeType,
-                                         remoteReference: remoteReference, jobID: jobID, messageID: messageID) { temporaryURL in
+            let record = try storePayload(
+                checksum: checksum, size: size, mimeType: mimeType,
+                remoteReference: remoteReference, jobID: jobID, messageID: messageID
+            ) { temporaryURL in
                 try FileManager.default.copyItem(at: source, to: temporaryURL)
                 guard try Self.sha256Hex(fileAt: temporaryURL) == checksum else {
                     throw AssetStoreError.storageFailure("Source changed while copying")
@@ -171,8 +179,7 @@ package final class AssetStore: @unchecked Sendable {
             }
             if consumeSource { consumeSourceFile(source, afterStoring: record) }
             return record
-        } catch let error as AssetStoreError { throw error }
-        catch { throw AssetStoreError.storageFailure(error.localizedDescription) }
+        } catch let error as AssetStoreError { throw error } catch { throw AssetStoreError.storageFailure(error.localizedDescription) }
     }
 
     func storePayload(
@@ -187,7 +194,12 @@ package final class AssetStore: @unchecked Sendable {
                 try bindCatalog()
                 if let token = libraryImport {
                     try database.requireLibraryRevision(token.manifestID, token.revision)
-                    guard try !database.libraryRows("SELECT 1 FROM library_imports WHERE operation_id=? AND manifest_id=? AND lease_until>?;", [token.id.uuidString, token.manifestID.uuidString, String(now().timeIntervalSince1970)]).isEmpty else {
+                    guard
+                        try !database.libraryRows(
+                            "SELECT 1 FROM library_imports WHERE operation_id=? AND manifest_id=? AND lease_until>?;",
+                            [token.id.uuidString, token.manifestID.uuidString, String(now().timeIntervalSince1970)]
+                        ).isEmpty
+                    else {
                         throw database.libraryConflict("Import lease expired; retry saving")
                     }
                 }
@@ -200,7 +212,8 @@ package final class AssetStore: @unchecked Sendable {
                     .sorted { $0.createdAt < $1.createdAt }
                 // Quarantine reserves both the content and path, even if its old
                 // file is missing or contains bytes which do not match the hash.
-                try database.requireAssetPathNotQuarantined(checksum: checksum,
+                try database.requireAssetPathNotQuarantined(
+                    checksum: checksum,
                     path: Self.relativePath(forChecksum: checksum, mimeType: mimeType))
                 for record in records {
                     try database.requireAssetPathNotQuarantined(checksum: checksum, path: record.relativePath)
@@ -222,10 +235,13 @@ package final class AssetStore: @unchecked Sendable {
                     }
                     if let owned = records.first(where: {
                         !$0.libraryManaged && $0.jobID == jobID && $0.messageID == messageID && $0.remoteReference == remoteReference
-                    }) { return owned }
+                    }) {
+                        return owned
+                    }
                     // Dedupe shares bytes, not ownership: never replace another
                     // job/message's attachment with the incoming owner's fields.
-                    return try recordStoredAsset(sizeBytes: existing.sizeBytes, checksum: checksum,
+                    return try recordStoredAsset(
+                        sizeBytes: existing.sizeBytes, checksum: checksum,
                         relativePath: existing.relativePath, mimeType: existing.mimeType,
                         remoteReference: remoteReference, jobID: jobID, messageID: messageID)
                 }
@@ -256,14 +272,14 @@ package final class AssetStore: @unchecked Sendable {
                 }
                 // A failed commit may leave an unindexed, verified file. Retain
                 // it (and the caller's source), so a retry can safely adopt it.
-                let record = try recordStoredAsset(sizeBytes: size, checksum: checksum, relativePath: relativePath,
+                let record = try recordStoredAsset(
+                    sizeBytes: size, checksum: checksum, relativePath: relativePath,
                     mimeType: mimeType, remoteReference: remoteReference, jobID: jobID, messageID: messageID,
                     libraryManaged: libraryImport != nil)
                 try commit?(record)
                 return record
             }
-        } catch let error as AssetStoreError { throw error }
-        catch { throw AssetStoreError.storageFailure(error.localizedDescription) }
+        } catch let error as AssetStoreError { throw error } catch { throw AssetStoreError.storageFailure(error.localizedDescription) }
     }
 
     /// Best-effort cleanup after all owning transactions commit. A caller may
@@ -273,8 +289,9 @@ package final class AssetStore: @unchecked Sendable {
         // locks, database backups and metadata even after a successful dedupe.
         guard let managed = try? isManagedStoragePath(source), !managed else { return }
         guard let stored = try? fileURL(forRelativePath: record.relativePath),
-              source.resolvingSymlinksInPath().standardizedFileURL
-                != stored.resolvingSymlinksInPath().standardizedFileURL else { return }
+            source.resolvingSymlinksInPath().standardizedFileURL
+                != stored.resolvingSymlinksInPath().standardizedFileURL
+        else { return }
         try? FileManager.default.removeItem(at: source)
     }
 
@@ -291,8 +308,7 @@ package final class AssetStore: @unchecked Sendable {
     private func verifyStoredFile(_ record: AssetRecord) throws {
         let url = try fileURL(forRelativePath: record.relativePath)
         let actual: String
-        do { actual = try Self.sha256Hex(fileAt: url) }
-        catch { throw AssetStoreError.storageFailure(error.localizedDescription) }
+        do { actual = try Self.sha256Hex(fileAt: url) } catch { throw AssetStoreError.storageFailure(error.localizedDescription) }
         guard actual == record.checksum else {
             throw AssetStoreError.corrupt(relativePath: record.relativePath)
         }
@@ -422,7 +438,8 @@ package final class AssetStore: @unchecked Sendable {
             let urls = try entries.map { entry -> URL in
                 let url = try deletionURL(entry)
                 guard try !database.hasAssetRecord(checksum: entry.checksum, relativePath: entry.relativePath),
-                      try !database.hasAttachedAssetRecord(checksum: entry.checksum) else {
+                    try !database.hasAttachedAssetRecord(checksum: entry.checksum)
+                else {
                     throw AssetStoreError.storageFailure("Cleanup conflicts with live asset metadata")
                 }
                 return url
@@ -456,14 +473,16 @@ package final class AssetStore: @unchecked Sendable {
 
     static func validContentPath(_ path: String, checksum: String) -> Bool {
         guard checksum.utf8.count == 64,
-              checksum.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return false }
+            checksum.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) })
+        else { return false }
         let prefix = String(checksum.prefix(2)) + "/" + checksum
         if path == prefix { return true }
         guard path.hasPrefix(prefix + ".") else { return false }
         let suffix = path.dropFirst(prefix.count + 1)
-        return !suffix.isEmpty && suffix.utf8.count <= 8 && suffix.utf8.allSatisfy {
-            (48...57).contains($0) || (97...122).contains($0)
-        }
+        return !suffix.isEmpty && suffix.utf8.count <= 8
+            && suffix.utf8.allSatisfy {
+                (48...57).contains($0) || (97...122).contains($0)
+            }
     }
 
     /// Pair one SQLite catalog with one asset root. The exclusive marker rejects
@@ -471,13 +490,15 @@ package final class AssetStore: @unchecked Sendable {
     /// Moving/copying a catalog/root requires explicit reconciliation, not adoption.
     private func bindCatalog() throws {
         _ = try resolvedURL(forRelativePath: ".catalog-validation")
-        try database.classifyAssetRoot(canonicalBaseDirectory,
+        try database.classifyAssetRoot(
+            canonicalBaseDirectory,
             markerExists: FileManager.default.fileExists(atPath: catalogMarkerURL.path))
         let identity = try database.bindAssetRoot(canonicalBaseDirectory)
         let expected = Data(identity.utf8)
         let marker = catalogMarkerURL
         if let attributes = try? FileManager.default.attributesOfItem(atPath: marker.path),
-           attributes[.type] as? FileAttributeType != .typeRegular {
+            attributes[.type] as? FileAttributeType != .typeRegular
+        {
             throw AssetStoreError.invalidPath(marker.lastPathComponent)
         }
         try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -539,9 +560,9 @@ package final class AssetStore: @unchecked Sendable {
     /// its MIME type had a known extension (kept valid so adding an
     /// extension never strands assets that are already on disk).
     private static func isContentAddressed(_ record: AssetRecord, checksum: String) -> Bool {
-        validContentPath(record.relativePath, checksum: checksum) &&
-            (record.relativePath == relativePath(forChecksum: checksum, mimeType: record.mimeType)
-            || record.relativePath == relativePath(forChecksum: checksum, mimeType: nil))
+        validContentPath(record.relativePath, checksum: checksum)
+            && (record.relativePath == relativePath(forChecksum: checksum, mimeType: record.mimeType)
+                || record.relativePath == relativePath(forChecksum: checksum, mimeType: nil))
     }
 
     /// Check both lexical and filesystem containment. Foundation's lexical
@@ -549,8 +570,8 @@ package final class AssetStore: @unchecked Sendable {
     private func resolvedURL(forRelativePath relativePath: String) throws -> URL {
         let components = relativePath.split(separator: "/", omittingEmptySubsequences: false)
         guard !relativePath.hasPrefix("/"),
-              !components.isEmpty,
-              components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
+            !components.isEmpty,
+            components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." })
         else {
             throw AssetStoreError.invalidPath(relativePath)
         }
@@ -567,8 +588,9 @@ package final class AssetStore: @unchecked Sendable {
         for component in [nil] + components.map({ Optional(String($0)) }) {
             if let component { componentURL.appendPathComponent(component) }
             if let attributes = try? FileManager.default.attributesOfItem(atPath: componentURL.path),
-               let type = attributes[.type] as? FileAttributeType,
-               type == .typeSymbolicLink {
+                let type = attributes[.type] as? FileAttributeType,
+                type == .typeSymbolicLink
+            {
                 throw AssetStoreError.invalidPath(relativePath)
             }
         }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -41,7 +42,7 @@ struct AgentToolBudgetTests {
                 choiceIndex: 0, toolIndex: 0, id: "call-\(index)", type: "function",
                 name: "run_command", arguments: "{\"command\":\"echo \(index)\"}"
             ),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
+            .finishReason(choiceIndex: 0, reason: "tool_calls"),
         ]
     }
 
@@ -52,7 +53,7 @@ struct AgentToolBudgetTests {
             (0..<budget).map(loopingTurn),
             fallback: [
                 .contentDelta(choiceIndex: 0, text: "Here is what I completed."),
-                .finishReason(choiceIndex: 0, reason: "stop")
+                .finishReason(choiceIndex: 0, reason: "stop"),
             ]
         )
         let executor = CountingExecutor()
@@ -79,7 +80,7 @@ struct AgentToolBudgetTests {
             (0..<budget).map(loopingTurn),
             fallback: [
                 .contentDelta(choiceIndex: 0, text: "Done."),
-                .finishReason(choiceIndex: 0, reason: "stop")
+                .finishReason(choiceIndex: 0, reason: "stop"),
             ]
         )
         _ = try await NativeAgentRunner.run(
@@ -105,7 +106,7 @@ struct AgentToolBudgetTests {
             (0..<budget).map(loopingTurn),
             fallback: [
                 .contentDelta(choiceIndex: 0, text: "Summary."),
-                .finishReason(choiceIndex: 0, reason: "stop")
+                .finishReason(choiceIndex: 0, reason: "stop"),
             ]
         )
         actor EventLog {
@@ -127,10 +128,12 @@ struct AgentToolBudgetTests {
 
     @Test("a normal run that finishes early does not flag the budget")
     func normalRunUnflagged() async throws {
-        let client = BudgetFixtureClient([[
-            .contentDelta(choiceIndex: 0, text: "Immediate answer."),
-            .finishReason(choiceIndex: 0, reason: "stop")
-        ]])
+        let client = BudgetFixtureClient([
+            [
+                .contentDelta(choiceIndex: 0, text: "Immediate answer."),
+                .finishReason(choiceIndex: 0, reason: "stop"),
+            ]
+        ])
         let result = try await NativeAgentRunner.run(
             prompt: "quick", modelId: "m", apiKey: "k", workspace: "/tmp",
             fullComputerAccess: true, history: [], client: client,
@@ -149,7 +152,7 @@ struct AgentToolBudgetTests {
             (0..<budget).map(loopingTurn),
             fallback: [
                 .contentDelta(choiceIndex: 0, text: "Wrap up."),
-                .finishReason(choiceIndex: 0, reason: "stop")
+                .finishReason(choiceIndex: 0, reason: "stop"),
             ]
         )
         let result = try await NativeAgentRunner.run(

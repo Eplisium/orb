@@ -1,9 +1,9 @@
-import AppKit
 import AVFoundation
+import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // MARK: - Files manager
 //
@@ -68,10 +68,12 @@ struct FilesView: View {
 
     private var headerBar: some View {
         HStack(spacing: 12) {
-            StudioHeader(title: showingCreations ? "Library" : "Files",
-                         subtitle: showingCreations ? "Everything you created · stored on this Mac"
-                                                    : "Remote uploads for chat · drop files here to upload",
-                         icon: showingCreations ? "square.stack.fill" : "folder.fill", accent: accent)
+            StudioHeader(
+                title: showingCreations ? "Library" : "Files",
+                subtitle: showingCreations
+                    ? "Everything you created · stored on this Mac"
+                    : "Remote uploads for chat · drop files here to upload",
+                icon: showingCreations ? "square.stack.fill" : "folder.fill", accent: accent)
             Picker("Library", selection: $showingCreations) {
                 Text("Library").tag(true)
                 Text("Uploaded files").tag(false)
@@ -82,7 +84,9 @@ struct FilesView: View {
             if !showingCreations && listing.isFetchingPage {
                 ProgressView().controlSize(.small)
             } else if !showingCreations {
-                Button { Task { await listing.refresh() } } label: {
+                Button {
+                    Task { await listing.refresh() }
+                } label: {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.plain)
@@ -94,9 +98,10 @@ struct FilesView: View {
                 }
                 .buttonStyle(StudioChipButtonStyle())
                 .disabled(isUploading || !KeychainManager.hasAPIKey)
-                .help(KeychainManager.hasAPIKey
-                      ? "Upload files to reference in chat"
-                      : "Uploading needs an OpenRouter API key (Settings → Accounts & Keys). The Library works without one.")
+                .help(
+                    KeychainManager.hasAPIKey
+                        ? "Upload files to reference in chat"
+                        : "Uploading needs an OpenRouter API key (Settings → Accounts & Keys). The Library works without one.")
             }
         }
         .padding(.horizontal, 18)
@@ -106,9 +111,11 @@ struct FilesView: View {
 
     private var emptyState: some View {
         VStack(spacing: 14) {
-            StudioEmptyState(icon: "tray", title: "No remote uploads yet",
-                             message: "Upload files (max 100 MiB) to reference them in chat. Uploaded files cannot be downloaded through the OpenRouter Files API; keep your original. Generated media is in Saved creations.",
-                             accent: accent)
+            StudioEmptyState(
+                icon: "tray", title: "No remote uploads yet",
+                message:
+                    "Upload files (max 100 MiB) to reference them in chat. Uploaded files cannot be downloaded through the OpenRouter Files API; keep your original. Generated media is in Saved creations.",
+                accent: accent)
             if let errorMessage {
                 PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
                     .frame(maxWidth: 520)
@@ -127,11 +134,15 @@ struct FilesView: View {
     private var fileList: some View {
         ScrollView {
             LazyVStack(spacing: 8) {
-                Text("Showing loaded remote files. Uploads are chat references, not backups: uploaded content cannot be downloaded through the Files API. Keep your originals.")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(
+                    "Showing loaded remote files. Uploads are chat references, not backups: uploaded content cannot be downloaded through the Files API. Keep your originals."
+                )
+                .font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if let error = listing.pageError ?? service.lastError {
-                    PlaygroundErrorBanner(message: error) { listing.pageError = nil; service.lastError = nil }
+                    PlaygroundErrorBanner(message: error) {
+                        listing.pageError = nil; service.lastError = nil
+                    }
                 }
                 if let errorMessage {
                     PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
@@ -174,7 +185,9 @@ struct FilesView: View {
             }
             .buttonStyle(.plain)
             .help("Copy file ID")
-            Button(role: .destructive) { pendingDelete = file } label: {
+            Button(role: .destructive) {
+                pendingDelete = file
+            } label: {
                 Image(systemName: "trash").font(.caption)
             }
             .buttonStyle(.plain)
@@ -217,7 +230,8 @@ struct FilesView: View {
                     try LocalFilePreflight.check(url, limit: FileService.maxUploadBytes, purpose: "upload")
                     // Read off the main actor (STUDIO-10).
                     let data = try await LocalFileRead.data(at: url)
-                    let mime = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType?.preferredMIMEType)
+                    let mime =
+                        (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType?.preferredMIMEType)
                         ?? "application/octet-stream"
                     // Empty/oversized uploads are validated (and rejected
                     // with a clear message) by FileService before any

@@ -1,12 +1,15 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 @Suite("Media studio controls")
 struct MediaViewsContractUITests {
-    private func endpoint(_ slug: String, _ parameters: [String: ImageEndpointCapability],
-                          tag: String? = nil) throws -> ImageModelEndpoint {
+    private func endpoint(
+        _ slug: String, _ parameters: [String: ImageEndpointCapability],
+        tag: String? = nil
+    ) throws -> ImageModelEndpoint {
         let descriptors: [String: [String: Any]] = parameters.mapValues { capability in
             switch capability {
             case .enumValues(let values): return ["type": "enum", "values": values]
@@ -18,7 +21,7 @@ struct MediaViewsContractUITests {
         let json = try JSONSerialization.data(withJSONObject: [
             "provider_name": slug, "provider_slug": slug, "provider_tag": tag as Any? ?? NSNull(),
             "supported_parameters": descriptors, "allowed_passthrough_parameters": [],
-            "supports_streaming": false, "pricing": []
+            "supports_streaming": false, "pricing": [],
         ])
         return try JSONDecoder().decode(ImageModelEndpoint.self, from: json)
     }

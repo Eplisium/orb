@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -105,8 +106,8 @@ struct VideoPollRetryTests {
                 .urlError(.notConnectedToInternet), .http(502), .http(429),
                 .json(#"{"id":"job-r","status":"in_progress"}"#),
                 .urlError(.timedOut),
-                .json(#"{"id":"job-r","status":"completed"}"#)
-            ]
+                .json(#"{"id":"job-r","status":"completed"}"#),
+            ],
         ])
         let service = VideoGenService(transport: transport, jobController: controller, retryPolicy: fastRetry)
         let finished = try await service.submitAndPoll(VideoGenRequest(model: "m", prompt: "p"), pollInterval: .milliseconds(1))
@@ -120,7 +121,7 @@ struct VideoPollRetryTests {
         let controller = JobController(database: DatabaseManager())
         let transport = ScriptedVideoTransport(scripts: [
             "/api/v1/videos": [.json(#"{"id":"job-x","status":"queued"}"#)],
-            "/api/v1/videos/job-x": Array(repeating: .http(503), count: 6) + [.json(#"{"id":"job-x","status":"completed"}"#)]
+            "/api/v1/videos/job-x": Array(repeating: .http(503), count: 6) + [.json(#"{"id":"job-x","status":"completed"}"#)],
         ])
         let service = VideoGenService(transport: transport, jobController: controller, retryPolicy: fastRetry)
         do {
@@ -144,7 +145,7 @@ struct VideoPollRetryTests {
         let controller = JobController(database: DatabaseManager())
         let transport = ScriptedVideoTransport(scripts: [
             "/api/v1/videos": [.json(#"{"id":"job-401","status":"queued"}"#)],
-            "/api/v1/videos/job-401": [.http(401), .json(#"{"id":"job-401","status":"completed"}"#)]
+            "/api/v1/videos/job-401": [.http(401), .json(#"{"id":"job-401","status":"completed"}"#)],
         ])
         let service = VideoGenService(transport: transport, jobController: controller, retryPolicy: fastRetry)
         _ = try? await service.submitAndPoll(VideoGenRequest(model: "m", prompt: nil), pollInterval: .milliseconds(1))
@@ -166,7 +167,7 @@ struct ConcurrentVideoPollTests {
         let controller = JobController(database: DatabaseManager())
         let transport = ScriptedVideoTransport(scripts: [
             "/api/v1/videos/job-a": [.json(#"{"id":"job-a","status":"in_progress"}"#), .hang],
-            "/api/v1/videos/job-b": [.hang]
+            "/api/v1/videos/job-b": [.hang],
         ])
         let service = VideoGenService(transport: transport, jobController: controller, retryPolicy: fastRetry)
         let a = try seed(controller, "job-a")
@@ -199,7 +200,7 @@ struct ConcurrentVideoPollTests {
         let controller = JobController(database: DatabaseManager())
         let transport = ScriptedVideoTransport(scripts: [
             "/api/v1/videos/job-a": [.hang],
-            "/api/v1/videos": [.json(#"{"id":"job-new","status":"completed"}"#)]
+            "/api/v1/videos": [.json(#"{"id":"job-new","status":"completed"}"#)],
         ])
         let service = VideoGenService(transport: transport, jobController: controller, retryPolicy: fastRetry)
         let a = try seed(controller, "job-a")
@@ -224,10 +225,11 @@ struct VideoDownloadRecoveryTests {
 
     @Test("a completed job without a saved creation offers Download (not a dead Open)")
     func trayOffersDownload() {
-        var record = JobRecord(id: UUID(), remoteID: "job-1", kind: "video", submissionState: .submitted,
-                               pollingState: .completed, lastRemoteStatus: "completed", conversationID: nil,
-                               messageID: nil, modelID: "m", usageCost: nil, recoverableError: nil,
-                               createdAt: Date(), updatedAt: Date())
+        var record = JobRecord(
+            id: UUID(), remoteID: "job-1", kind: "video", submissionState: .submitted,
+            pollingState: .completed, lastRemoteStatus: "completed", conversationID: nil,
+            messageID: nil, modelID: "m", usageCost: nil, recoverableError: nil,
+            createdAt: Date(), updatedAt: Date())
         #expect(record.needsDownload)
         #expect(JobPresentation.make(record).actions == [.download])
         record.savedCreationID = UUID()
@@ -382,8 +384,10 @@ struct SavedCreationFileURLTests {
         let (root, _, store) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
         let real = try await store.save(Data("x".utf8), mimeType: "image/png", kind: .image, modelID: "m", prompt: nil)
-        for path in ["../../etc/passwd", "/etc/passwd", "\(real.checksum.prefix(2))/../\(real.checksum).png",
-                     "\(real.checksum.prefix(2))/\(real.checksum).png/../../x"] {
+        for path in [
+            "../../etc/passwd", "/etc/passwd", "\(real.checksum.prefix(2))/../\(real.checksum).png",
+            "\(real.checksum.prefix(2))/\(real.checksum).png/../../x",
+        ] {
             var forged = real
             forged.assetPath = path
             #expect(throws: (any Error).self) { _ = try store.fileURL(for: forged) }

@@ -17,8 +17,10 @@ package enum AgentTurnRecovery {
     static let maxTransientRetries = 6
     private static let delays: [Duration] = [.seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(25), .seconds(35)]
 
-    package static func action(for error: Error, transientAttempts: Int, strippedAlready: Bool, canStrip: Bool,
-                       hasVisibleOutput: Bool) -> Action {
+    package static func action(
+        for error: Error, transientAttempts: Int, strippedAlready: Bool, canStrip: Bool,
+        hasVisibleOutput: Bool
+    ) -> Action {
         if error is CancellationError { return .fail }
         // Text already streamed to the user would duplicate on a re-send.
         guard !hasVisibleOutput else { return .fail }
@@ -45,9 +47,11 @@ package enum AgentTurnRecovery {
         case .http(let status, _, _): return [408, 429, 500, 502, 503, 504, 520, 522, 524, 529].contains(status)
         case .transport(let message):
             let text = message.lowercased()
-            return ["tls", "secure connection", "connection was lost", "network connection",
-                    "timed out", "could not connect", "offline", "not connected", "dns",
-                    "cannot find host", "connection reset", "broken pipe", "ssl"].contains { text.contains($0) }
+            return [
+                "tls", "secure connection", "connection was lost", "network connection",
+                "timed out", "could not connect", "offline", "not connected", "dns",
+                "cannot find host", "connection reset", "broken pipe", "ssl",
+            ].contains { text.contains($0) }
         default: return false
         }
     }
@@ -55,7 +59,7 @@ package enum AgentTurnRecovery {
     private static let transientURLCodes: Set<URLError.Code> = [
         .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .networkConnectionLost,
         .notConnectedToInternet, .secureConnectionFailed, .serverCertificateHasBadDate,
-        .cannotLoadFromNetwork, .resourceUnavailable, .internationalRoamingOff
+        .cannotLoadFromNetwork, .resourceUnavailable, .internationalRoamingOff,
     ]
 
     package static func label(attempt: Int) -> String {
@@ -64,9 +68,11 @@ package enum AgentTurnRecovery {
 
     package static func strippingReasoning(_ messages: [AgentAPIMessage]) -> [AgentAPIMessage] {
         messages.map {
-            $0.reasoningDetails == nil ? $0 : AgentAPIMessage(
-                role: $0.role, content: $0.content, parts: $0.parts, toolCalls: $0.toolCalls,
-                toolCallId: $0.toolCallId, name: $0.name, images: $0.images, reasoningDetails: nil)
+            $0.reasoningDetails == nil
+                ? $0
+                : AgentAPIMessage(
+                    role: $0.role, content: $0.content, parts: $0.parts, toolCalls: $0.toolCalls,
+                    toolCallId: $0.toolCallId, name: $0.name, images: $0.images, reasoningDetails: nil)
         }
     }
 }

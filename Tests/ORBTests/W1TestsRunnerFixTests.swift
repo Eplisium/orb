@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -45,12 +46,16 @@ private actor TestsW1LoopingToolClient: OpenRouterClientProtocol {
         return AsyncThrowingStream { continuation in
             if hang {
                 // Hold the turn open until the consumer is cancelled.
-                let task = Task { try? await Task.sleep(for: .seconds(30)); continuation.finish() }
+                let task = Task {
+                    try? await Task.sleep(for: .seconds(30)); continuation.finish()
+                }
                 continuation.onTermination = { _ in task.cancel() }
                 return
             }
-            continuation.yield(.toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-\(turn)", type: "function",
-                                                 name: "list_directory", arguments: #"{"path":"."}"#))
+            continuation.yield(
+                .toolCallFragment(
+                    choiceIndex: 0, toolIndex: 0, id: "call-\(turn)", type: "function",
+                    name: "list_directory", arguments: #"{"path":"."}"#))
             continuation.yield(.finishReason(choiceIndex: 0, reason: "tool_calls"))
             continuation.yield(.usage(ChatUsage(promptTokens: 10, completionTokens: 5, totalTokens: 15, cost: cost)))
             continuation.finish()
@@ -101,8 +106,10 @@ private actor TestsW1ApprovalClient: OpenRouterClientProtocol {
         let first = turn == 1
         return AsyncThrowingStream { continuation in
             if first {
-                continuation.yield(.toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "c", type: "function",
-                                                     name: "run_command", arguments: #"{"command":"echo"}"#))
+                continuation.yield(
+                    .toolCallFragment(
+                        choiceIndex: 0, toolIndex: 0, id: "c", type: "function",
+                        name: "run_command", arguments: #"{"command":"echo"}"#))
                 continuation.yield(.finishReason(choiceIndex: 0, reason: "tool_calls"))
             } else {
                 continuation.yield(.contentDelta(choiceIndex: 0, text: "Done."))
@@ -124,12 +131,15 @@ private final class TestsW1LedgerBox {
 @Suite("W1 tests: TestRunner spend and timing", .serialized)
 @MainActor
 struct W1TestsRunnerFixTests {
-    private func makeRunner(_ client: any OpenRouterClientProtocol, ledger: UsageLedger,
-                            records: @escaping (ExperimentRunRecord) -> Void = { _ in },
-                            directory: URL) -> TestRunner {
-        TestRunner(client: client, agentToolExecutor: { _ in .init(content: "[]", isError: false) },
-                   credential: { "offline-placeholder" }, saveResult: { _ in }, saveExperiment: records,
-                   outputRoot: directory, usageLedger: ledger)
+    private func makeRunner(
+        _ client: any OpenRouterClientProtocol, ledger: UsageLedger,
+        records: @escaping (ExperimentRunRecord) -> Void = { _ in },
+        directory: URL
+    ) -> TestRunner {
+        TestRunner(
+            client: client, agentToolExecutor: { _ in .init(content: "[]", isError: false) },
+            credential: { "offline-placeholder" }, saveResult: { _ in }, saveExperiment: records,
+            outputRoot: directory, usageLedger: ledger)
     }
 
     private func waitUntilIdle(_ runner: TestRunner) async throws {
@@ -198,8 +208,9 @@ struct W1TestsRunnerFixTests {
     @Test("Pre-stream HTTP error does not stop the batch")
     func preStreamErrorContinues() async throws {
         let box = TestsW1LedgerBox()
-        let runner = makeRunner(TestsW1PerModelClient(), ledger: box.ledger,
-                                directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let runner = makeRunner(
+            TestsW1PerModelClient(), ledger: box.ledger,
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         let a = try testsW1Model("vendor/a", tools: false)
         let b = try testsW1Model("vendor/b", tools: false)
         runner.start(scenario: testsW1TextScenario, modelIDs: [a.id, b.id], models: [a, b], ceilingUSD: 1)
@@ -211,8 +222,9 @@ struct W1TestsRunnerFixTests {
 
     @Test("Text stream records TTFT and throughput")
     func textTiming() async throws {
-        let runner = makeRunner(TestsW1DelayedTextClient(delay: .milliseconds(60)), ledger: TestsW1LedgerBox().ledger,
-                                directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let runner = makeRunner(
+            TestsW1DelayedTextClient(delay: .milliseconds(60)), ledger: TestsW1LedgerBox().ledger,
+            directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         let model = try testsW1Model("vendor/text", tools: false)
         await runner.run(scenario: testsW1TextScenario, modelId: model.id, models: [model])
         let result = try #require(runner.results.first)

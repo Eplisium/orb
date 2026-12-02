@@ -1,9 +1,9 @@
-import AppKit
 import AVKit
+import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // MARK: - Shared creation actions
 //
@@ -38,9 +38,11 @@ enum CreationActions {
     /// Removes staged files older than `maxAge` (best-effort).
     static func pruneStaging(olderThan maxAge: TimeInterval = 86_400, now: Date = Date()) {
         let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(
-            at: stagingDirectory, includingPropertiesForKeys: [.contentModificationDateKey]
-        ) else { return }
+        guard
+            let entries = try? fm.contentsOfDirectory(
+                at: stagingDirectory, includingPropertiesForKeys: [.contentModificationDateKey]
+            )
+        else { return }
         for entry in entries {
             let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
             if now.timeIntervalSince(modified) > maxAge { try? fm.removeItem(at: entry) }
@@ -77,8 +79,10 @@ enum CreationActions {
     }
 
     /// Runs `item`; a failure reaches `onError` as one user-facing sentence.
-    static func perform(_ item: Item, _ creation: SavedCreation, in store: SavedCreationsStore,
-                        onError: (String) -> Void) {
+    static func perform(
+        _ item: Item, _ creation: SavedCreation, in store: SavedCreationsStore,
+        onError: (String) -> Void
+    ) {
         do {
             switch item {
             case .open: try open(creation, in: store)
@@ -137,7 +141,8 @@ enum CreationActions {
     /// File-URL item provider for drag-out to Finder and other apps.
     static func itemProvider(for creation: SavedCreation, in store: SavedCreationsStore) -> NSItemProvider {
         guard let url = try? stagedFileURL(for: creation, in: store),
-              let provider = NSItemProvider(contentsOf: url) else { return NSItemProvider() }
+            let provider = NSItemProvider(contentsOf: url)
+        else { return NSItemProvider() }
         provider.suggestedName = url.lastPathComponent
         return provider
     }
@@ -247,7 +252,9 @@ struct SavedVideoPlayerCard: View {
                 Text(failure).font(ORBFont.caption).foregroundStyle(ORBTheme.warning)
             }
         }
-        .onDisappear { player?.pause(); player = nil }
+        .onDisappear {
+            player?.pause(); player = nil
+        }
     }
 
     private func start() {

@@ -1,11 +1,13 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 @Suite("OpenRouter SSE decoder")
 struct OpenRouterStreamTests {
-    private let contentEvent = Data("data: {\"id\":\"gen-1\",\"model\":\"test/model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"héllo 🌍\"}}]}\n\n".utf8)
+    private let contentEvent = Data(
+        "data: {\"id\":\"gen-1\",\"model\":\"test/model\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"héllo 🌍\"}}]}\n\n".utf8)
 
     @Test("one event survives every possible byte boundary")
     func everyByteBoundary() throws {
@@ -30,10 +32,11 @@ struct OpenRouterStreamTests {
     func mixedReasoningContentOrder() throws {
         var decoder = ServerSentEventDecoder()
         let frame = Data("data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"thinking\",\"content\":\"answer\"}}]}\n\n".utf8)
-        #expect(try decoder.consume(frame) == [
-            .reasoningDelta(choiceIndex: 0, text: "thinking"),
-            .contentDelta(choiceIndex: 0, text: "answer")
-        ])
+        #expect(
+            try decoder.consume(frame) == [
+                .reasoningDelta(choiceIndex: 0, text: "thinking"),
+                .contentDelta(choiceIndex: 0, text: "answer"),
+            ])
     }
 
     @Test("bare CR delimiters work even across fragment boundaries")
@@ -145,7 +148,8 @@ struct OpenRouterStreamTests {
     @Test("mid-stream OpenRouter errors are typed")
     func apiError() throws {
         var decoder = ServerSentEventDecoder()
-        let json = "data: {\"error\":{\"code\":429,\"message\":\"rate limited\",\"metadata\":{\"error_type\":\"rate_limit\",\"provider_name\":\"fixture\"}}}\n\n"
+        let json =
+            "data: {\"error\":{\"code\":429,\"message\":\"rate limited\",\"metadata\":{\"error_type\":\"rate_limit\",\"provider_name\":\"fixture\"}}}\n\n"
         let events = try decoder.consume(Data(json.utf8))
         #expect(events == [.apiError(.init(code: 429, message: "rate limited", errorType: "rate_limit", providerName: "fixture"))])
     }
@@ -169,13 +173,16 @@ struct OpenRouterStreamTests {
     @Test("fragmented tool name and arguments remain ordered fragments")
     func toolFragments() throws {
         var decoder = ServerSentEventDecoder()
-        let first = "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-1\",\"type\":\"function\",\"function\":{\"name\":\"read_\",\"arguments\":\"{\\\"pa\"}}]}}]}\n\n"
-        let second = "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"file\",\"arguments\":\"th\\\":\\\"a\\\"}\"}}]}}]}\n\n"
+        let first =
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-1\",\"type\":\"function\",\"function\":{\"name\":\"read_\",\"arguments\":\"{\\\"pa\"}}]}}]}\n\n"
+        let second =
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"file\",\"arguments\":\"th\\\":\\\"a\\\"}\"}}]}}]}\n\n"
         let events = try decoder.consume(Data(first.utf8)) + decoder.consume(Data(second.utf8))
-        #expect(events == [
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "read_", arguments: "{\"pa"),
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: nil, type: nil, name: "file", arguments: "th\":\"a\"}")
-        ])
+        #expect(
+            events == [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "read_", arguments: "{\"pa"),
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: nil, type: nil, name: "file", arguments: "th\":\"a\"}"),
+            ])
     }
 
     @Test("unterminated data at EOF is rejected")

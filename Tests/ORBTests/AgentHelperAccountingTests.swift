@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -34,7 +35,8 @@ struct AgentHelperAccountingTests {
     func searchMissingUsage(outcome: String) async {
         let sink = HelperAccountingSink()
         do {
-            _ = try await NativeAgentTools.agentWebSearch(["query": "fixture"],
+            _ = try await NativeAgentTools.agentWebSearch(
+                ["query": "fixture"],
                 client: HelperAccountingClient(usage: nil, outcome: outcome), credential: { "fixture" },
                 recordUsage: { await sink.append($0) })
             #expect(outcome == "success")
@@ -56,10 +58,12 @@ struct AgentHelperAccountingTests {
         let task = Task {
             do {
                 if vision {
-                    _ = try await NativeAgentTools.describeImage(["path": image.path], workspace: directory.path,
+                    _ = try await NativeAgentTools.describeImage(
+                        ["path": image.path], workspace: directory.path,
                         client: client, credential: { "fixture" }, recordUsage: { await sink.append($0) })
                 } else {
-                    _ = try await NativeAgentTools.agentWebSearch(["query": "fixture"],
+                    _ = try await NativeAgentTools.agentWebSearch(
+                        ["query": "fixture"],
                         client: client, credential: { "fixture" }, recordUsage: { await sink.append($0) })
                 }
                 return false
@@ -83,10 +87,13 @@ struct AgentHelperAccountingTests {
         var events: [String: UsageEvent] = [:]
         let ledger = UsageLedger(recordEvent: { event in events[event.id] = event })
         let helper = ChatUsage(promptTokens: 1, completionTokens: 2, totalTokens: 3, cost: known ? 0.5 : nil)
-        let result = try await NativeAgentRunner.run(prompt: "fixture", modelId: "mock", apiKey: "fixture",
+        let result = try await NativeAgentRunner.run(
+            prompt: "fixture", modelId: "mock", apiKey: "fixture",
             workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false, history: [],
-            client: HelperAccountingModelClient(), toolExecutor: { _ in
-                try await NativeAgentTools.agentWebSearch(["query": "fixture"],
+            client: HelperAccountingModelClient(),
+            toolExecutor: { _ in
+                try await NativeAgentTools.agentWebSearch(
+                    ["query": "fixture"],
                     client: HelperAccountingClient(usage: helper, outcome: "success"), credential: { "fixture" },
                     recordUsage: { usage in
                         await ledger.record(.agentWebSearch, model: "helper", usage: usage, eventID: "helper")
@@ -106,7 +113,8 @@ struct AgentHelperAccountingTests {
 
     @Test("Partial model usage survives the full runner and final summary", arguments: [false, true])
     func partialModelRun(forcedSummary: Bool) async throws {
-        let result = try await NativeAgentRunner.run(prompt: "fixture", modelId: "mock", apiKey: "fixture",
+        let result = try await NativeAgentRunner.run(
+            prompt: "fixture", modelId: "mock", apiKey: "fixture",
             workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false, history: [],
             client: HelperAccountingModelClient(firstUnpriced: true), maximumTurns: forcedSummary ? 1 : 2,
             toolExecutor: { _ in .init(content: "fixture", isError: false) },
@@ -124,7 +132,8 @@ struct AgentHelperAccountingTests {
     func failedModelUsage() async {
         let sink = HelperAccountingSink()
         do {
-            _ = try await NativeAgentRunner.run(prompt: "fixture", modelId: "mock", apiKey: "fixture",
+            _ = try await NativeAgentRunner.run(
+                prompt: "fixture", modelId: "mock", apiKey: "fixture",
                 workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false, history: [],
                 client: HelperAccountingClient(usage: .init(promptTokens: 1, completionTokens: 2, totalTokens: 3, cost: 0.125), outcome: "fatal"),
                 onEvent: { event in if case .usage(_, let usage) = event { await sink.append(usage) } })
@@ -164,9 +173,11 @@ struct AgentHelperAccountingTests {
         var events: [UsageEvent] = []
         let ledger = UsageLedger(recordEvent: { events.append($0) })
         let store = HelperAccountingConversationStore()
-        let service = ChatService(client: HelperAccountingModelClient(firstUnpriced: true, toolName: "read_file"),
+        let service = ChatService(
+            client: HelperAccountingModelClient(firstUnpriced: true, toolName: "read_file"),
             store: store, apiKeyProvider: { "fixture" }, usageLedger: ledger)
-        await service.sendAgentMessage("fixture", modelId: "mock", workspace: FileManager.default.temporaryDirectory.path,
+        await service.sendAgentMessage(
+            "fixture", modelId: "mock", workspace: FileManager.default.temporaryDirectory.path,
             fullComputerAccess: false)
         let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         while service.isStreaming, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
@@ -186,9 +197,11 @@ struct AgentHelperAccountingTests {
         var events: [UsageEvent] = []
         let ledger = UsageLedger(recordEvent: { events.append($0) })
         let usage = ChatUsage(promptTokens: 1, completionTokens: 2, totalTokens: 3, cost: 0.125)
-        let service = ChatService(client: HelperAccountingHangingClient(usage: usage),
+        let service = ChatService(
+            client: HelperAccountingHangingClient(usage: usage),
             store: HelperAccountingConversationStore(), apiKeyProvider: { "fixture" }, usageLedger: ledger)
-        await service.sendAgentMessage("fixture", modelId: "mock", workspace: FileManager.default.temporaryDirectory.path,
+        await service.sendAgentMessage(
+            "fixture", modelId: "mock", workspace: FileManager.default.temporaryDirectory.path,
             fullComputerAccess: false)
         let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         while service.streamingContent.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
@@ -227,7 +240,8 @@ struct AgentHelperAccountingTests {
 
     @Test("Default result construction remains compatible and has no helpers")
     func legacyResult() {
-        let result = NativeAgentRunResult(response: "fixture", history: [],
+        let result = NativeAgentRunResult(
+            response: "fixture", history: [],
             usage: ChatUsage(promptTokens: nil, completionTokens: nil, totalTokens: nil, cost: 0),
             toolNames: [], toolCallDisplays: [], toolMessages: [])
         #expect(result.reportedTotalCost == 0)

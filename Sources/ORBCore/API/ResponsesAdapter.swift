@@ -222,7 +222,8 @@ struct ResponsesOutputItem: Decodable, Equatable, Sendable {
         if let parts = try? container.decodeIfPresent([JSONValue].self, forKey: .content) {
             content = parts.map { part in
                 if let object = part.objectValue,
-                   object["type"]?.stringValue == "output_text" {
+                    object["type"]?.stringValue == "output_text"
+                {
                     return .outputText(
                         text: object["text"]?.stringValue ?? "",
                         annotations: object["annotations"]?.arrayValue

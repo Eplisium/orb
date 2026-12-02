@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - First-run onboarding (Phase 3)
 //
@@ -97,10 +97,12 @@ struct OnboardingFlow: Equatable {
 
 enum OnboardingCopy {
     static let welcomeTitle = "Welcome to ORB"
-    static let welcomeBody = "Browse and compare every OpenRouter model, chat with them, run agents, generate images, video and speech, and test models side by side."
+    static let welcomeBody =
+        "Browse and compare every OpenRouter model, chat with them, run agents, generate images, video and speech, and test models side by side."
     static let browsingNote = "You can browse models without any key. A key is only needed to chat, run agents or generate."
     static let inferenceExplanation = "An inference key lets ORB send requests on your behalf: chat, agents and generation. It is what you need to get started."
-    static let managementExplanation = "A management key is optional. It only unlocks account credits and usage in ORB, and ORB never uses it for chat or generation. Skip this if you do not need a balance display."
+    static let managementExplanation =
+        "A management key is optional. It only unlocks account credits and usage in ORB, and ORB never uses it for chat or generation. Skip this if you do not need a balance display."
     static let storageNote = "Keys are stored in the macOS Keychain on this Mac and never shown again."
 }
 

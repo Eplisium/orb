@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -10,13 +11,15 @@ struct JobReadFailureTests {
     private func denyRead(_ column: String, database: DatabaseManager, action: () -> Void) {
         var requestedColumn = column
         withUnsafeMutablePointer(to: &requestedColumn) { context in
-            sqlite3_set_authorizer(database.db, { context, operation, table, column, _, _ in
-                guard operation == SQLITE_READ, let context, let table, let column,
-                      String(cString: table) == "jobs",
-                      String(cString: column) == context.assumingMemoryBound(to: String.self).pointee
-                else { return SQLITE_OK }
-                return SQLITE_DENY
-            }, context)
+            sqlite3_set_authorizer(
+                database.db,
+                { context, operation, table, column, _, _ in
+                    guard operation == SQLITE_READ, let context, let table, let column,
+                        String(cString: table) == "jobs",
+                        String(cString: column) == context.assumingMemoryBound(to: String.self).pointee
+                    else { return SQLITE_OK }
+                    return SQLITE_DENY
+                }, context)
             defer { sqlite3_set_authorizer(database.db, nil, nil) }
             action()
         }
@@ -26,9 +29,10 @@ struct JobReadFailureTests {
     func readFailurePreservesRecord(column: String) throws {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
-        let original = try #require(controller.recordVideoSubmission(
-            remoteID: "job-read-failure", modelID: "test/model", remoteStatus: "queued", prompt: "original prompt"
-        ))
+        let original = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "job-read-failure", modelID: "test/model", remoteStatus: "queued", prompt: "original prompt"
+            ))
         let creationID = UUID()
         controller.recordSavedCreation(remoteID: "job-read-failure", creationID: creationID)
         denyRead(column, database: database) {
@@ -50,9 +54,10 @@ struct JobReadFailureTests {
         let controller = JobController(database: database)
         for prompt: String? in [nil, "", "before\u{0}e\u{301} 🧪 after"] {
             let remoteID = UUID().uuidString
-            let original = try #require(controller.recordVideoSubmission(
-                remoteID: remoteID, modelID: "test/model", remoteStatus: "queued", prompt: prompt
-            ))
+            let original = try #require(
+                controller.recordVideoSubmission(
+                    remoteID: remoteID, modelID: "test/model", remoteStatus: "queued", prompt: prompt
+                ))
             let loaded = try #require(try database.findJobRecordChecked(id: original.id))
             #expect(loaded.prompt?.utf8.map { $0 } == prompt?.utf8.map { $0 })
             #expect(loaded.savedCreationID == nil)
@@ -70,8 +75,11 @@ struct JobReadFailureTests {
         let savedID = UUID()
         if clearExisting { controller.recordSavedCreation(remoteID: "job-link", creationID: savedID) }
         denyRead("saved_creation_id", database: database) {
-            if clearExisting { controller.clearSavedCreation(remoteID: "job-link") }
-            else { controller.recordSavedCreation(remoteID: "job-link", creationID: savedID) }
+            if clearExisting {
+                controller.clearSavedCreation(remoteID: "job-link")
+            } else {
+                controller.recordSavedCreation(remoteID: "job-link", creationID: savedID)
+            }
             #expect(controller.lastPersistenceError != nil)
         }
         let loaded = try #require(controller.record(remoteID: "job-link"))
@@ -133,7 +141,8 @@ struct JobReadFailureTests {
         _ = controller.recordVideoSubmission(remoteID: "job-fault", modelID: "test/model", remoteStatus: "queued", prompt: "fault")
         try database.execChecked("UPDATE jobs SET created_at = CASE WHEN remote_id = 'job-first' THEN 2 ELSE 1 END;")
         try database.execChecked("ALTER TABLE jobs RENAME TO stored_jobs;")
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE VIEW jobs AS SELECT id, remote_id, kind, submission_state, polling_state, remote_status,
             conversation_id, message_id, model_id, usage_cost, recoverable_error, created_at, updated_at,
             CASE WHEN prompt = 'fault' THEN abs(-9223372036854775808) ELSE prompt END AS prompt,
@@ -158,9 +167,10 @@ struct JobReadFailureTests {
     func failedLookupCannotDuplicateSubmission(column: String) throws {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
-        let original = try #require(controller.recordVideoSubmission(
-            remoteID: "job-repeat", modelID: "test/model", remoteStatus: "queued", prompt: "keep prompt"
-        ))
+        let original = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "job-repeat", modelID: "test/model", remoteStatus: "queued", prompt: "keep prompt"
+            ))
         denyRead(column, database: database) {
             let result = controller.recordVideoSubmission(
                 remoteID: "job-repeat", modelID: "test/model", remoteStatus: "completed", prompt: "replacement"

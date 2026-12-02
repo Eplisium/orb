@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Conversation modes
 //
@@ -131,8 +131,10 @@ protocol ConversationScreenMode: DynamicProperty {
     /// Sends the composer content (slash commands and the key/canSend guard
     /// already handled). `edit` is the edit being sent, if any.
     func send(_ screen: ConversationScreenContext, replacing edit: ChatService.ConversationEdit?)
-    func regenerateAction(for message: ChatMessage, in conversation: ChatConversation, running: Bool,
-                          _ screen: ConversationScreenContext) -> (() -> Void)?
+    func regenerateAction(
+        for message: ChatMessage, in conversation: ChatConversation, running: Bool,
+        _ screen: ConversationScreenContext
+    ) -> (() -> Void)?
     func didBeginEdit(_ edit: ChatService.ConversationEdit)
     func didEndEdit()
     func clearAttachments()
@@ -157,14 +159,16 @@ struct ConversationSystemPromptSection: View {
             Text("SYSTEM PROMPT (OPTIONAL)")
                 .orbFont(size: 11, weight: .bold)
                 .foregroundStyle(.secondary)
-            TextEditor(text: Binding(
-                get: { chatService.activeConversation?.systemPrompt ?? "" },
-                set: { value in
-                    if let conversation = chatService.activeConversation {
-                        chatService.updateSystemPrompt(value, for: conversation)
+            TextEditor(
+                text: Binding(
+                    get: { chatService.activeConversation?.systemPrompt ?? "" },
+                    set: { value in
+                        if let conversation = chatService.activeConversation {
+                            chatService.updateSystemPrompt(value, for: conversation)
+                        }
                     }
-                }
-            ))
+                )
+            )
             .orbFont(size: 11)
             .frame(height: 80)
             .disabled(disabledWithoutConversation && chatService.activeConversation == nil)

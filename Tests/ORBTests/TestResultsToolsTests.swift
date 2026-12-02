@@ -1,16 +1,20 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 @MainActor
-private func result(_ scenario: String, _ model: String, success: Bool, unverified: Bool = false,
-                    cost: Double = 0, at seconds: TimeInterval, error: String? = nil) -> TestRunResult {
-    TestRunResult(scenarioId: scenario, scenarioTitle: "Title \(scenario)", category: .webDevelopment,
-                  modelId: model, response: "", promptTokens: 1, completionTokens: 2, totalTokens: 3,
-                  cost: cost, latencyMs: 10, success: success,
-                  errorMessage: unverified ? TestRunner.unverifiedMessage : error, outputPath: nil,
-                  timestamp: Date(timeIntervalSince1970: seconds))
+private func result(
+    _ scenario: String, _ model: String, success: Bool, unverified: Bool = false,
+    cost: Double = 0, at seconds: TimeInterval, error: String? = nil
+) -> TestRunResult {
+    TestRunResult(
+        scenarioId: scenario, scenarioTitle: "Title \(scenario)", category: .webDevelopment,
+        modelId: model, response: "", promptTokens: 1, completionTokens: 2, totalTokens: 3,
+        cost: cost, latencyMs: 10, success: success,
+        errorMessage: unverified ? TestRunner.unverifiedMessage : error, outputPath: nil,
+        timestamp: Date(timeIntervalSince1970: seconds))
 }
 
 @Suite("Test results CSV")
@@ -30,7 +34,7 @@ struct TestResultsCSVTests {
         let csv = TestResultsCSV.encode([
             result("s1", "m/a", success: true, cost: 0.0123, at: 0),
             result("s2", "m/b", success: false, at: 1, error: "Boom, \"bad\""),
-            result("s3", "m/c", success: false, unverified: true, at: 2)
+            result("s3", "m/c", success: false, unverified: true, at: 2),
         ])
         let lines = csv.components(separatedBy: "\r\n")
         #expect(lines.count == 5 && lines.last == "")
@@ -64,16 +68,17 @@ struct TestRerunPlannerTests {
             result("s1", "a", success: false, at: 10),
             result("s1", "b", success: false, unverified: true, at: 9),
             result("s1", "c", success: true, at: 8),
-            result("s2", "a", success: true, at: 20),   // newest s2/a passed …
-            result("s2", "a", success: false, at: 5),   // … so this old failure is ignored
+            result("s2", "a", success: true, at: 20), // newest s2/a passed …
+            result("s2", "a", success: false, at: 5), // … so this old failure is ignored
             result("s2", "b", success: false, at: 4),
-            result("s1", "a", success: false, at: 1)    // duplicate pair, older
+            result("s1", "a", success: false, at: 1), // duplicate pair, older
         ]
         let batches = TestRerunPlanner.batches(from: rows.shuffled())
-        #expect(batches == [
-            TestRerunBatch(scenarioID: "s1", modelIDs: ["a", "b"]),
-            TestRerunBatch(scenarioID: "s2", modelIDs: ["b"])
-        ])
+        #expect(
+            batches == [
+                TestRerunBatch(scenarioID: "s1", modelIDs: ["a", "b"]),
+                TestRerunBatch(scenarioID: "s2", modelIDs: ["b"]),
+            ])
         #expect(TestRerunPlanner.modelCount(batches) == 3)
     }
 
@@ -123,7 +128,7 @@ struct TestResultsPagingTests {
             ExperimentRunSummary(modelID: "a", verdict: "passed", latencySeconds: 1, knownCost: 0.2),
             ExperimentRunSummary(modelID: "a", verdict: "passed", latencySeconds: 3, knownCost: 0.3),
             ExperimentRunSummary(modelID: "a", verdict: "unverified", latencySeconds: 9, knownCost: 0.1),
-            ExperimentRunSummary(modelID: "c", verdict: "unverified", latencySeconds: 1, knownCost: nil)
+            ExperimentRunSummary(modelID: "c", verdict: "unverified", latencySeconds: 1, knownCost: nil),
         ]
         let rows = ModelLeaderboard.rows(runs)
         #expect(rows.map(\.modelID) == ["a", "b", "c"])

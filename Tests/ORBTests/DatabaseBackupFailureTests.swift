@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -9,26 +10,31 @@ import Testing
 struct DatabaseBackupFailureTests {
     private let suffixes = ["", "-wal", "-shm", "-journal"]
 
-    @Test("every copy-stage failure preserves originals and reports incomplete on reopen",
-          arguments: ["", "-wal", "-shm", "-journal"])
+    @Test(
+        "every copy-stage failure preserves originals and reports incomplete on reopen",
+        arguments: ["", "-wal", "-shm", "-journal"])
     func copyFailure(suffix: String) throws {
         try exerciseLaunchFailure(suffix: suffix, phase: .beforeCopy, changeCopy: false)
     }
 
-    @Test("every verification-stage failure is incomplete and preserves originals",
-          arguments: ["", "-wal", "-shm", "-journal"])
+    @Test(
+        "every verification-stage failure is incomplete and preserves originals",
+        arguments: ["", "-wal", "-shm", "-journal"])
     func verificationFailure(suffix: String) throws {
         try exerciseLaunchFailure(suffix: suffix, phase: .beforeVerification, changeCopy: false)
     }
 
-    @Test("changed copy bytes are rejected for every member, same-length when nonempty",
-          arguments: ["", "-wal", "-shm", "-journal"])
+    @Test(
+        "changed copy bytes are rejected for every member, same-length when nonempty",
+        arguments: ["", "-wal", "-shm", "-journal"])
     func changedCopyBytes(suffix: String) throws {
         try exerciseLaunchFailure(suffix: suffix, phase: .beforeVerification, changeCopy: true)
     }
 
-    private func exerciseLaunchFailure(suffix: String, phase: DatabaseRecoveryBackup.Phase,
-                                       changeCopy: Bool) throws {
+    private func exerciseLaunchFailure(
+        suffix: String, phase: DatabaseRecoveryBackup.Phase,
+        changeCopy: Bool
+    ) throws {
         let root = try fixtureRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let database = root.appendingPathComponent("catalog.sqlite3")
@@ -64,8 +70,7 @@ struct DatabaseBackupFailureTests {
         // First exercise the throwing helper directly, independent of SQLite's
         // own file-opening behavior. Incomplete copies must never return a URL.
         var rejected = false
-        do { _ = try recovery.preserve(at: database) }
-        catch let failure as DatabaseRecoveryBackup.IncompletePreservation {
+        do { _ = try recovery.preserve(at: database) } catch let failure as DatabaseRecoveryBackup.IncompletePreservation {
             rejected = true
             #expect(failure.directory != nil)
         }
@@ -94,11 +99,13 @@ struct DatabaseBackupFailureTests {
         // With the injected fault removed, the original corruption still forces
         // memory fallback. Successful copying never enables a new disk database.
         var reopenSnapshot: [(suffix: String, bytes: Data)]?
-        let reopened = DatabaseManager(path: database.path, recoveryBackup: DatabaseRecoveryBackup(faultHook: { phase, _, _ in
-            if phase == .beforeCopy && reopenSnapshot == nil {
-                reopenSnapshot = try snapshotMembers(database)
-            }
-        }))
+        let reopened = DatabaseManager(
+            path: database.path,
+            recoveryBackup: DatabaseRecoveryBackup(faultHook: { phase, _, _ in
+                if phase == .beforeCopy && reopenSnapshot == nil {
+                    reopenSnapshot = try snapshotMembers(database)
+                }
+            }))
         let snapshot = try #require(reopenSnapshot)
         let failure = try #require(reopened.launchFailure)
         let backup = try #require(failure.backupPath)
@@ -234,7 +241,8 @@ struct DatabaseBackupFailureTests {
 
     private func fixtureRoot() throws -> URL {
         let fm = FileManager.default
-        let scratch = ProcessInfo.processInfo.environment["TMPDIR"]
+        let scratch =
+            ProcessInfo.processInfo.environment["TMPDIR"]
             .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? fm.temporaryDirectory
         let root = scratch.appendingPathComponent("ORB-backup-failure-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -270,15 +278,17 @@ struct DatabaseBackupFailureTests {
 
     private func expectOriginals(_ database: URL, expected: [(suffix: String, bytes: Data)]) {
         for member in expected {
-            #expect((try? Data(contentsOf: URL(fileURLWithPath: database.path + member.suffix))) == member.bytes,
-                    "Original \(member.suffix) bytes must remain at their original path")
+            #expect(
+                (try? Data(contentsOf: URL(fileURLWithPath: database.path + member.suffix))) == member.bytes,
+                "Original \(member.suffix) bytes must remain at their original path")
         }
     }
 
     private func expectCopies(_ path: String, expected: [(suffix: String, bytes: Data)]) {
         for member in expected {
-            #expect((try? Data(contentsOf: URL(fileURLWithPath: path + member.suffix))) == member.bytes,
-                    "A complete backup claim requires all \(member.suffix) bytes")
+            #expect(
+                (try? Data(contentsOf: URL(fileURLWithPath: path + member.suffix))) == member.bytes,
+                "A complete backup claim requires all \(member.suffix) bytes")
         }
     }
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -19,8 +20,7 @@ private actor RecordedClient: OpenRouterClientProtocol {
         let error = self.error
         return AsyncThrowingStream { continuation in
             for event in events { continuation.yield(event) }
-            if let error { continuation.finish(throwing: error) }
-            else { continuation.finish() }
+            if let error { continuation.finish(throwing: error) } else { continuation.finish() }
         }
     }
 
@@ -50,21 +50,24 @@ struct TestRunnerExecutionTests {
         let object: [String: Any] = [
             "id": id, "name": id,
             "architecture": ["input_modalities": input, "output_modalities": output],
-            "supported_parameters": tools ? ["tools"] : []
+            "supported_parameters": tools ? ["tools"] : [],
         ]
         return try JSONDecoder().decode(ModelInfo.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
     private var scenario: TestScenario { TestCatalog.allScenarios[0] }
 
-    private func runner(_ client: RecordedClient, capture: ExperimentCapture? = nil,
-                        agent: @escaping TestRunner.AgentRun = { _, _, _, _, _, _ in
-        Issue.record("Agent should not run for a text model")
-        throw CancellationError()
-    }) -> TestRunner {
-        TestRunner(client: client, agentRun: agent, credential: { "offline-placeholder" },
-                   saveResult: { _ in }, saveExperiment: { capture?.records.append($0) },
-                   outputRoot: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    private func runner(
+        _ client: RecordedClient, capture: ExperimentCapture? = nil,
+        agent: @escaping TestRunner.AgentRun = { _, _, _, _, _, _ in
+            Issue.record("Agent should not run for a text model")
+            throw CancellationError()
+        }
+    ) -> TestRunner {
+        TestRunner(
+            client: client, agentRun: agent, credential: { "offline-placeholder" },
+            saveResult: { _ in }, saveExperiment: { capture?.records.append($0) },
+            outputRoot: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
     }
 
     @Test("Text edge-case probe uses no tools even on a tool-capable model")
@@ -93,7 +96,7 @@ struct TestRunnerExecutionTests {
         let client = RecordedClient([
             .contentDelta(choiceIndex: 0, text: "Answer"),
             .usage(ChatUsage(promptTokens: 3, completionTokens: 2, totalTokens: 5, cost: 0.004)),
-            .done
+            .done,
         ])
         let capture = ExperimentCapture()
         let subject = runner(client, capture: capture)
@@ -120,7 +123,7 @@ struct TestRunnerExecutionTests {
         for (events, reason) in [
             ([OpenRouterStreamEvent.contentDelta(choiceIndex: 0, text: "I cannot complete this")], "refusal"),
             ([OpenRouterStreamEvent.contentDelta(choiceIndex: 0, text: "  \n")], "empty"),
-            ([OpenRouterStreamEvent.apiError(.init(code: 503, message: "provider down", errorType: nil, providerName: nil))], "provider")
+            ([OpenRouterStreamEvent.apiError(.init(code: 503, message: "provider down", errorType: nil, providerName: nil))], "provider"),
         ] {
             let subject = runner(RecordedClient(events))
             await subject.run(scenario: scenario, modelId: text.id, models: [text])
@@ -133,10 +136,11 @@ struct TestRunnerExecutionTests {
         #expect(transport.results.first?.success == false)
         #expect(transport.results.first?.errorMessage?.contains("terminal event") == true)
 
-        let truncated = runner(RecordedClient([
-            .contentDelta(choiceIndex: 0, text: "partial"),
-            .finishReason(choiceIndex: 0, reason: "length")
-        ]))
+        let truncated = runner(
+            RecordedClient([
+                .contentDelta(choiceIndex: 0, text: "partial"),
+                .finishReason(choiceIndex: 0, reason: "length"),
+            ]))
         await truncated.run(scenario: scenario, modelId: text.id, models: [text])
         #expect(truncated.results.first?.success == false)
         #expect(truncated.results.first?.errorMessage?.contains("truncated") == true)
@@ -149,8 +153,9 @@ struct TestRunnerExecutionTests {
         let subject = runner(client) { _, modelID, _, directory, _, _ in
             #expect(modelID == tool.id)
             #expect(FileManager.default.fileExists(atPath: directory.path))
-            return NativeAgentRunResult(response: "I built it", history: [], usage: nil,
-                                        toolNames: [], toolCallDisplays: [], toolMessages: [])
+            return NativeAgentRunResult(
+                response: "I built it", history: [], usage: nil,
+                toolNames: [], toolCallDisplays: [], toolMessages: [])
         }
         await subject.run(scenario: scenario, modelId: tool.id, models: [tool])
         let result = try #require(subject.results.first)
@@ -163,13 +168,15 @@ struct TestRunnerExecutionTests {
     @Test("Project artifact creates a passing verdict; tool budget cannot pass")
     func projectSuccessAndBudget() async throws {
         let tool = try model("vendor/tool", tools: true)
-        let fixture = TestScenario(id: "offline-project", category: .apiDesign, title: "Offline project",
+        let fixture = TestScenario(
+            id: "offline-project", category: .apiDesign, title: "Offline project",
             subtitle: "", icon: "doc", difficulty: .foundational, estimatedSeconds: 1,
             systemPrompt: "Build", userPrompt: "Create", evaluationCriteria: [])
         let capture = ExperimentCapture()
         let subject = runner(RecordedClient(), capture: capture) { _, _, _, directory, _, _ in
             try Data("actual artifact".utf8).write(to: directory.appendingPathComponent("file.txt"))
-            return NativeAgentRunResult(response: "Created file.txt", history: [], usage: nil,
+            return NativeAgentRunResult(
+                response: "Created file.txt", history: [], usage: nil,
                 toolNames: ["write_file"], toolCallDisplays: [], toolMessages: [])
         }
         await subject.run(scenario: fixture, modelId: tool.id, models: [tool])
@@ -179,7 +186,8 @@ struct TestRunnerExecutionTests {
 
         let exhausted = runner(RecordedClient()) { _, _, _, directory, _, _ in
             try Data("actual artifact".utf8).write(to: directory.appendingPathComponent("file.txt"))
-            return NativeAgentRunResult(response: "Created file.txt", history: [], usage: nil,
+            return NativeAgentRunResult(
+                response: "Created file.txt", history: [], usage: nil,
                 toolNames: ["write_file"], toolCallDisplays: [], toolMessages: [], hitToolBudget: true)
         }
         await exhausted.run(scenario: fixture, modelId: tool.id, models: [tool])
@@ -206,7 +214,7 @@ struct TestRunnerExecutionTests {
         let c = try model("c/text")
         let client = RecordedClient([
             .contentDelta(choiceIndex: 0, text: "answer"),
-            .usage(ChatUsage(promptTokens: 1, completionTokens: 1, totalTokens: 2, cost: 0.60))
+            .usage(ChatUsage(promptTokens: 1, completionTokens: 1, totalTokens: 2, cost: 0.60)),
         ])
         let subject = runner(client)
         subject.start(scenario: scenario, modelIDs: [a.id, b.id, c.id], models: [a, b, c], ceilingUSD: 1.0)
@@ -250,8 +258,9 @@ struct TestRunnerExecutionTests {
         let gate = RunGate()
         let subject = runner(RecordedClient()) { _, _, _, _, _, _ in
             try await gate.wait()
-            return NativeAgentRunResult(response: "done", history: [], usage: nil,
-                                        toolNames: [], toolCallDisplays: [], toolMessages: [])
+            return NativeAgentRunResult(
+                response: "done", history: [], usage: nil,
+                toolNames: [], toolCallDisplays: [], toolMessages: [])
         }
         subject.start(scenario: scenario, modelIDs: [a.id, b.id], models: [a, b])
         subject.start(scenario: scenario, modelIDs: [b.id], models: [a, b])

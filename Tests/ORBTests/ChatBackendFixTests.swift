@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -9,41 +10,49 @@ import Testing
 struct ChatBackendFixTests {
     // These overflow cases must run separately when probing the unfixed tree:
     // the old Int(Double(Int.max)) conversion traps rather than throwing.
-    @Test("B21: Responses safely rejects invalid numeric indices",
-          arguments: [Double(Int.max), 1e100, -1, 1.5])
+    @Test(
+        "B21: Responses safely rejects invalid numeric indices",
+        arguments: [Double(Int.max), 1e100, -1, 1.5])
     func responsesIndexBoundaryDoesNotTrap(index: Double) throws {
-        let payload = try JSONEncoder().encode(JSONValue.object([
-            "type": .string("response.output_text.delta"),
-            "output_index": .number(index), "content_index": .number(index),
-            "delta": .string("fixture")
-        ]))
+        let payload = try JSONEncoder().encode(
+            JSONValue.object([
+                "type": .string("response.output_text.delta"),
+                "output_index": .number(index), "content_index": .number(index),
+                "delta": .string("fixture"),
+            ]))
         let events = try ResponsesStreamDecoder.decode(payload)
         #expect(events == [.textDelta(outputIndex: nil, contentIndex: nil, itemID: nil, text: "fixture")])
     }
 
-    @Test("B21: Messages safely rejects invalid numeric indices",
-          arguments: [Double(Int.max), 1e100, -1, 1.5])
+    @Test(
+        "B21: Messages safely rejects invalid numeric indices",
+        arguments: [Double(Int.max), 1e100, -1, 1.5])
     func messagesIndexBoundaryDoesNotTrap(index: Double) throws {
-        let payload = try JSONEncoder().encode(JSONValue.object([
-            "type": .string("content_block_stop"), "index": .number(index)
-        ]))
+        let payload = try JSONEncoder().encode(
+            JSONValue.object([
+                "type": .string("content_block_stop"), "index": .number(index),
+            ]))
         let events = try MessagesStreamDecoder.decode(payload)
         #expect(events == [.contentBlockStop(index: 0)])
     }
 
-    @Test("B21: both decoders retain representable nonnegative indices",
-          arguments: [0.0, 1.0, Double(Int.max).nextDown])
+    @Test(
+        "B21: both decoders retain representable nonnegative indices",
+        arguments: [0.0, 1.0, Double(Int.max).nextDown])
     func validIndexBoundaries(index: Double) throws {
         let expected = try #require(Int(exactly: index))
-        let responsesPayload = try JSONEncoder().encode(JSONValue.object([
-            "type": .string("response.output_text.delta"),
-            "output_index": .number(index), "content_index": .number(index),
-            "delta": .string("fixture")
-        ]))
-        #expect(try ResponsesStreamDecoder.decode(responsesPayload) == [.textDelta(outputIndex: expected, contentIndex: expected, itemID: nil, text: "fixture")])
-        let messagesPayload = try JSONEncoder().encode(JSONValue.object([
-            "type": .string("content_block_stop"), "index": .number(index)
-        ]))
+        let responsesPayload = try JSONEncoder().encode(
+            JSONValue.object([
+                "type": .string("response.output_text.delta"),
+                "output_index": .number(index), "content_index": .number(index),
+                "delta": .string("fixture"),
+            ]))
+        #expect(
+            try ResponsesStreamDecoder.decode(responsesPayload) == [.textDelta(outputIndex: expected, contentIndex: expected, itemID: nil, text: "fixture")])
+        let messagesPayload = try JSONEncoder().encode(
+            JSONValue.object([
+                "type": .string("content_block_stop"), "index": .number(index),
+            ]))
         #expect(try MessagesStreamDecoder.decode(messagesPayload) == [.contentBlockStop(index: expected)])
     }
 
@@ -90,7 +99,9 @@ struct ChatBackendFixTests {
         let stream = try await AdapterStreamPump.run(
             response: adapterResponse(), body: body,
             map: { try MessagesStreamDecoder.decode($0) },
-            isTerminal: { if case .messageStop = $0 { return true }; return false }
+            isTerminal: {
+                if case .messageStop = $0 { return true }; return false
+            }
         )
         do {
             for try await _ in stream {}
@@ -115,8 +126,9 @@ struct ChatBackendFixTests {
         }
     }
 
-    @Test("B08: invalid or oversized retry hints have nontrapping descriptions",
-          arguments: [1e100, Double(Int.max), .infinity, -.infinity, .nan, -1])
+    @Test(
+        "B08: invalid or oversized retry hints have nontrapping descriptions",
+        arguments: [1e100, Double(Int.max), .infinity, -.infinity, .nan, -1])
     func retryDescriptionIsSafe(hint: Double) {
         let error = OpenRouterClientError.http(status: 429, message: "fixture", retryAfter: hint)
         #expect(error.errorDescription == "OpenRouter rate limit reached. Try again shortly. fixture")
@@ -128,11 +140,13 @@ struct ChatBackendFixTests {
         #expect(error.errorDescription == "OpenRouter rate limit reached. Try again in about 2 seconds. fixture")
     }
 
-    @Test("B11: streamed transcript preserves split graphemes in Chat and Agent",
-          arguments: [["e", "\u{301}"], ["👍", "🏽"], ["👩", "\u{200D}💻"], ["line\r", "\nnext"]], [false, true])
+    @Test(
+        "B11: streamed transcript preserves split graphemes in Chat and Agent",
+        arguments: [["e", "\u{301}"], ["👍", "🏽"], ["👩", "\u{200D}💻"], ["line\r", "\nnext"]], [false, true])
     @MainActor
     func splitGraphemes(chunks: [String], agent: Bool) async throws {
-        let events: [OpenRouterStreamEvent] = chunks.map { .reasoningDelta(choiceIndex: 0, text: $0) }
+        let events: [OpenRouterStreamEvent] =
+            chunks.map { .reasoningDelta(choiceIndex: 0, text: $0) }
             + chunks.map { .contentDelta(choiceIndex: 0, text: $0) } + [.done]
         let store = CountingConversationStore()
         let service = ChatService(client: WaveScriptedClient([.init(events: events)]), store: store, apiKeyProvider: { "fixture" }, mcpServerProvider: { [] })
@@ -161,11 +175,12 @@ struct ChatBackendFixTests {
         let client = WaveScriptedClient([
             .init(events: [
                 .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "fixture-call", type: "function", name: "unknown_tool", arguments: "{}"),
-                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
             ]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "Summary\r"), .done])
+            .init(events: [.contentDelta(choiceIndex: 0, text: "Summary\r"), .done]),
         ])
-        let service = ChatService(client: client, store: CountingConversationStore(), apiKeyProvider: { "fixture" }, agentMaximumTurns: 1, mcpServerProvider: { [] })
+        let service = ChatService(
+            client: client, store: CountingConversationStore(), apiKeyProvider: { "fixture" }, agentMaximumTurns: 1, mcpServerProvider: { [] })
         await service.sendAgentMessage("fixture", modelId: "fixture/model", workspace: "/unused-fixture", fullComputerAccess: false)
         try await waitUntilIdle(service)
         let message = try #require(service.activeConversation?.messages.last)
@@ -182,14 +197,16 @@ struct ChatBackendFixTests {
         var conversation = ChatConversation(modelId: "fixture/model", mode: .agent)
         conversation.messages = [
             ChatMessage(role: "user", content: "question"),
-            ChatMessage(role: "assistant", content: "answer")
+            ChatMessage(role: "assistant", content: "answer"),
         ]
         let history = [AgentAPIMessage(role: "user", content: "question")]
         try store.saveRecord(.init(conversation: conversation, agentHistory: history))
         let service = ChatService(client: WaveScriptedClient([]), store: store, apiKeyProvider: { nil })
         service.selectConversation(conversation)
         let blockedID = conversation.messages[1].id.uuidString
-        try database.execChecked("CREATE TRIGGER deny_second_delete BEFORE DELETE ON messages WHEN OLD.id = '\(blockedID)' BEGIN SELECT RAISE(ABORT, 'injected second-delete failure'); END;")
+        try database.execChecked(
+            "CREATE TRIGGER deny_second_delete BEFORE DELETE ON messages WHEN OLD.id = '\(blockedID)' BEGIN SELECT RAISE(ABORT, 'injected second-delete failure'); END;"
+        )
 
         #expect(service.truncateConversation(from: conversation.messages[0].id, in: conversation.id) == nil)
         #expect(service.activeConversation?.messages == conversation.messages)
@@ -219,7 +236,7 @@ struct ChatBackendFixTests {
             ChatMessage(role: "user", content: "q1"),
             ChatMessage(role: "assistant", content: "a1"),
             ChatMessage(role: "user", content: "q2"),
-            ChatMessage(role: "assistant", content: "a2")
+            ChatMessage(role: "assistant", content: "a2"),
         ]
         try store.saveRecord(.init(conversation: conversation, agentHistory: []))
         let service = ChatService(client: WaveScriptedClient([]), store: store, apiKeyProvider: { nil })

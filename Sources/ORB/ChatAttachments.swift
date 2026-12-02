@@ -1,19 +1,20 @@
-import Foundation
-import UniformTypeIdentifiers
 import AppKit
+import Foundation
 import ImageIO
 import ORBCore
+import UniformTypeIdentifiers
 
 /// NSOpenPanel content types for chat attachments. Kept out of the view so
 /// the literal list doesn't burden the view's type checker.
 enum ChatAttachmentPanelTypes {
-    static let allowed: [UTType] = [
-        .png, .jpeg, .gif, UTType(filenameExtension: "webp") ?? .image,
-        .heic, .heif, .tiff, .bmp,
-        .audio, .mp3, UTType(filenameExtension: "wav") ?? .audio,
-        .movie, .video,
-        .pdf, .plainText, .commaSeparatedText, .json, .sourceCode, .xml, .yaml, .html, .script,
-    ] + ChatTextAttachment.extensionLanguages.keys.sorted().compactMap { UTType(filenameExtension: $0) }
+    static let allowed: [UTType] =
+        [
+            .png, .jpeg, .gif, UTType(filenameExtension: "webp") ?? .image,
+            .heic, .heif, .tiff, .bmp,
+            .audio, .mp3, UTType(filenameExtension: "wav") ?? .audio,
+            .movie, .video,
+            .pdf, .plainText, .commaSeparatedText, .json, .sourceCode, .xml, .yaml, .html, .script,
+        ] + ChatTextAttachment.extensionLanguages.keys.sorted().compactMap { UTType(filenameExtension: $0) }
 }
 
 // MARK: - Chat attachment drafts
@@ -269,7 +270,8 @@ enum ChatImageTranscoder {
     nonisolated static func prepare(data: Data, mimeType: String, filename: String = "image") throws -> Output {
         let mime = mimeType.lowercased()
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              CGImageSourceGetCount(source) > 0 else {
+            CGImageSourceGetCount(source) > 0
+        else {
             // Unknown-but-supported bytes are the provider's call; anything
             // else would be rejected upstream, so say so now.
             if supportedMIMETypes.contains(mime) { return Output(data: data, mimeType: mime) }
@@ -307,8 +309,9 @@ enum ChatImageTranscoder {
 
     private static func pixelLongEdge(_ source: CGImageSource) -> Int? {
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? Int,
-              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+            let width = properties[kCGImagePropertyPixelWidth] as? Int,
+            let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
         return max(width, height)
     }
 
@@ -317,7 +320,8 @@ enum ChatImageTranscoder {
     /// when something is actually transparent.
     private static func hasAlpha(_ source: CGImageSource, _ image: CGImage) -> Bool {
         if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let flag = properties[kCGImagePropertyHasAlpha] as? Bool {
+            let flag = properties[kCGImagePropertyHasAlpha] as? Bool
+        {
             return flag
         }
         switch image.alphaInfo {
@@ -329,10 +333,12 @@ enum ChatImageTranscoder {
     private static func hasTransparentPixel(_ image: CGImage) -> Bool {
         let width = image.width, height = image.height
         guard width > 0, height > 0,
-              let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let pixels = context.data else { return true }
+            let context = CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+            let pixels = context.data
+        else { return true }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let bytes = pixels.bindMemory(to: UInt8.self, capacity: width * height * 4)
         var index = 3
@@ -386,8 +392,10 @@ enum ChatTextAttachment {
         let ext = url.pathExtension.lowercased()
         if let language = extensionLanguages[ext] { return language }
         if let language = filenameLanguages[url.lastPathComponent.lowercased()] { return language }
-        guard let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
-                ?? UTType(filenameExtension: ext) else { return nil }
+        guard
+            let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
+                ?? UTType(filenameExtension: ext)
+        else { return nil }
         // Rich text conforms to public.text but is not plain text.
         if type.conforms(to: .rtf) || type.conforms(to: .rtfd) || type.conforms(to: .pdf) { return nil }
         let textual: [UTType] = [.plainText, .sourceCode, .json, .xml, .yaml, .script, .html, .propertyList]
@@ -423,7 +431,8 @@ enum ChatTextAttachment {
         out += fence
         if truncated {
             let sent = text.utf8.count
-            out += "\n[Truncated: only the first \(byteString(sent)) of \(byteString(data.count)) was attached; "
+            out +=
+                "\n[Truncated: only the first \(byteString(sent)) of \(byteString(data.count)) was attached; "
                 + "\((data.count - sent).formatted()) bytes were left out.]"
         }
         return out
@@ -472,20 +481,29 @@ enum AttachmentCapability {
     static func warnings(model: ModelInfo?, drafts: [ChatAttachmentDraft], settings: GenerationSettings = .default) -> [String] {
         guard let model, !drafts.isEmpty else { return [] }
         var out: [String] = []
-        let hasImage = drafts.contains { if case .image = $0.kind { return true }; return false }
-        let hasAudio = drafts.contains { if case .audio = $0.kind { return true }; return false }
-        let hasVideo = drafts.contains { if case .video = $0.kind { return true }; return false }
+        let hasImage = drafts.contains {
+            if case .image = $0.kind { return true }; return false
+        }
+        let hasAudio = drafts.contains {
+            if case .audio = $0.kind { return true }; return false
+        }
+        let hasVideo = drafts.contains {
+            if case .video = $0.kind { return true }; return false
+        }
         let hasPDF = drafts.contains(where: \.isPDF)
-        let otherDocuments = drafts.filter { if case .file = $0.kind { return !$0.isPDF }; return false }
+        let otherDocuments = drafts.filter {
+            if case .file = $0.kind { return !$0.isPDF }; return false
+        }
         if hasImage, !model.supportsImages { out.append("This model cannot see images — they will be ignored upstream.") }
         if hasAudio, !model.supportsAudioInput { out.append("This model cannot hear audio — it will be ignored upstream.") }
         if hasVideo, !model.supportsVideoInput { out.append("This model cannot watch video — it will be ignored upstream.") }
         if hasPDF, !model.supportsFileInput { out.append(PDFParsingCopy.warning(engine: settings.pdfEngine)) }
         if !otherDocuments.isEmpty {
             let names = otherDocuments.map(\.filename).joined(separator: ", ")
-            out.append(model.supportsFileInput
-                ? "Support for \(names) varies by provider; if the reply ignores it, export it as PDF or plain text."
-                : "This model takes no file input, and OpenRouter parses only PDFs — \(names) may not reach it. Export it as PDF or plain text.")
+            out.append(
+                model.supportsFileInput
+                    ? "Support for \(names) varies by provider; if the reply ignores it, export it as PDF or plain text."
+                    : "This model takes no file input, and OpenRouter parses only PDFs — \(names) may not reach it. Export it as PDF or plain text.")
         }
         return out
     }
@@ -495,8 +513,10 @@ enum AttachmentCapability {
 /// types) plus capability notes recomputed from the model selected now, so
 /// switching models adds or clears them in both directions.
 enum ComposerWarnings {
-    static func make(classify: [String], model: ModelInfo?, drafts: [ChatAttachmentDraft],
-                     settings: GenerationSettings = .default) -> [String] {
+    static func make(
+        classify: [String], model: ModelInfo?, drafts: [ChatAttachmentDraft],
+        settings: GenerationSettings = .default
+    ) -> [String] {
         classify + AttachmentCapability.warnings(model: model, drafts: drafts, settings: settings)
     }
 }
@@ -541,7 +561,8 @@ enum PasteboardAttachments {
 
     static func urls(from pasteboard: NSPasteboard, directory: URL = defaultDirectory) throws -> [URL] {
         if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
-           !files.isEmpty {
+            !files.isEmpty
+        {
             return files
         }
         guard let png = pngData(from: pasteboard) else { return [] }
@@ -573,9 +594,11 @@ final class ComposerPasteMonitor {
     /// Returns nil when the paste was consumed as attachments, otherwise the
     /// original event so normal text paste continues.
     @MainActor
-    private static func handlePaste(_ event: NSEvent, isActive: @MainActor () -> Bool,
-                                    onAttach: @MainActor ([URL]) -> Void,
-                                    onError: @MainActor (String) -> Void) -> NSEvent? {
+    private static func handlePaste(
+        _ event: NSEvent, isActive: @MainActor () -> Bool,
+        onAttach: @MainActor ([URL]) -> Void,
+        onError: @MainActor (String) -> Void
+    ) -> NSEvent? {
         let pasteboard = NSPasteboard.general
         guard isActive(), PasteboardAttachments.hasAttachments(pasteboard) else { return event }
         do {
@@ -589,12 +612,15 @@ final class ComposerPasteMonitor {
         return nil
     }
 
-    func install(isActive: @escaping @MainActor () -> Bool, onAttach: @escaping @MainActor ([URL]) -> Void,
-                 onError: @escaping @MainActor (String) -> Void) {
+    func install(
+        isActive: @escaping @MainActor () -> Bool, onAttach: @escaping @MainActor ([URL]) -> Void,
+        onError: @escaping @MainActor (String) -> Void
+    ) {
         remove()
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-                  event.charactersIgnoringModifiers?.lowercased() == "v" else { return event }
+                event.charactersIgnoringModifiers?.lowercased() == "v"
+            else { return event }
             // Local monitors run on the main thread, and this closure inherits
             // `install`'s main-actor isolation, so it calls straight through.
             return Self.handlePaste(event, isActive: isActive, onAttach: onAttach, onError: onError)

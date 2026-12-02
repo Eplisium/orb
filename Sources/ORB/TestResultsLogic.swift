@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Test Suite results (Phase 6)
 
@@ -38,7 +38,9 @@ enum TestVerdictKind: String, CaseIterable, Sendable {
 
     var explanation: String {
         switch self {
-        case .passed: return "Every automatic check for this run succeeded. For project builds that means the expected files exist; their contents and builds are not verified. Text probes pass only when exact checks cover the whole rubric."
+        case .passed:
+            return
+                "Every automatic check for this run succeeded. For project builds that means the expected files exist; their contents and builds are not verified. Text probes pass only when exact checks cover the whole rubric."
         case .unverified: return "The model answered, but the scenario's rubric was not graded. Read the response yourself."
         case .failed: return "A check failed, the run errored, or it was cancelled or truncated."
         }
@@ -76,15 +78,18 @@ enum ScenarioCardBadge {
 /// Side-by-side output comparison for one scenario (TESTS-11).
 enum ScenarioComparison {
     /// The newest result per model for `scenarioID`, newest first, capped.
-    static func latestPerModel(_ results: [TestRunResult], scenarioID: String,
-                               limit: Int = TestBatchSelection.maximumModels) -> [TestRunResult] {
+    static func latestPerModel(
+        _ results: [TestRunResult], scenarioID: String,
+        limit: Int = TestBatchSelection.maximumModels
+    ) -> [TestRunResult] {
         var seen = Set<String>()
-        return Array(results.filter { $0.scenarioId == scenarioID }
-            .enumerated()
-            .sorted { $0.element.timestamp != $1.element.timestamp ? $0.element.timestamp > $1.element.timestamp : $0.offset < $1.offset }
-            .map(\.element)
-            .filter { seen.insert($0.modelId).inserted }
-            .prefix(limit))
+        return Array(
+            results.filter { $0.scenarioId == scenarioID }
+                .enumerated()
+                .sorted { $0.element.timestamp != $1.element.timestamp ? $0.element.timestamp > $1.element.timestamp : $0.offset < $1.offset }
+                .map(\.element)
+                .filter { seen.insert($0.modelId).inserted }
+                .prefix(limit))
     }
 }
 
@@ -152,8 +157,10 @@ enum TestResultsTable {
         return "\(seconds / 3_600)h \((seconds % 3_600) / 60)m"
     }
 
-    static func whenText(_ date: Date, now: Date = Date(), calendar: Calendar = .current,
-                         locale: Locale = .current) -> String {
+    static func whenText(
+        _ date: Date, now: Date = Date(), calendar: Calendar = .current,
+        locale: Locale = .current
+    ) -> String {
         let f = DateFormatter()
         f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = locale
         if calendar.isDate(date, inSameDayAs: now) {
@@ -320,7 +327,9 @@ struct TestResultsTableView: View {
     }
 
     private func row(_ r: TestRunResult) -> some View {
-        Button { onOpen(r) } label: {
+        Button {
+            onOpen(r)
+        } label: {
             HStack(spacing: 8) {
                 Text(r.scenarioTitle).lineLimit(1).resultsColumn(.scenario)
                 Text(shortModelName(r.modelId)).lineLimit(1).resultsColumn(.model)
@@ -334,10 +343,14 @@ struct TestResultsTableView: View {
                 Text(TestResultsTable.whenText(r.timestamp)).lineLimit(1).resultsColumn(.when)
                     .help(r.timestamp.formatted(date: .complete, time: .shortened))
                 if let onRerun {
-                    Button { onRerun(r) } label: { Image(systemName: "arrow.clockwise") }
-                        .buttonStyle(.borderless)
-                        .help("Rerun this scenario with this model")
-                        .accessibilityLabel("Rerun \(r.scenarioTitle) with \(shortModelName(r.modelId))")
+                    Button {
+                        onRerun(r)
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Rerun this scenario with this model")
+                    .accessibilityLabel("Rerun \(r.scenarioTitle) with \(shortModelName(r.modelId))")
                 }
             }
             .font(ORBFont.footnote)
@@ -437,10 +450,9 @@ struct CostCeilingBar: View {
     }
 }
 
-
-private extension View {
+extension View {
     /// Lays a results cell out at its column's fixed width, or flexible for scenario/model.
-    @ViewBuilder func resultsColumn(_ field: TestResultsTable.Field) -> some View {
+    @ViewBuilder fileprivate func resultsColumn(_ field: TestResultsTable.Field) -> some View {
         if let width = field.fixedWidth {
             frame(width: width, alignment: .leading)
         } else {

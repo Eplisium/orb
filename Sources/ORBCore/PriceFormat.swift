@@ -6,7 +6,8 @@ enum PriceFormat {
     static func perMillion(_ value: Double) -> String {
         var text = String(format: "%.4f", value)
         while text.hasSuffix("0"), let dot = text.firstIndex(of: "."),
-              text.distance(from: dot, to: text.endIndex) > 3 {
+            text.distance(from: dot, to: text.endIndex) > 3
+        {
             text.removeLast()
         }
         return "$" + text

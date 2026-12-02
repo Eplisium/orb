@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -58,15 +59,18 @@ struct RegisteredLibraryProtocolTests {
         #expect(!FileManager.default.fileExists(atPath: assets.baseDirectory.appendingPathComponent(item.assetPath).path))
     }
 
-    @Test("Export failure is committed success and retry exports latest SQLite revision", arguments: [LibraryOwnershipPhase.exportWrite, .exportAcknowledgement])
+    @Test(
+        "Export failure is committed success and retry exports latest SQLite revision", arguments: [LibraryOwnershipPhase.exportWrite, .exportAcknowledgement])
     func exportFailure(phase: LibraryOwnershipPhase) async throws {
         let root = try root(); defer { try? FileManager.default.removeItem(at: root) }
         let (db, assets) = try assets(root)
         var failing = false
         let index = root.appendingPathComponent("a.json")
-        let store = try SavedCreationsStore(assetStore: assets, indexURL: index, failpoint: {
-            if failing && $0 == phase { throw CocoaError(.fileWriteNoPermission) }
-        })
+        let store = try SavedCreationsStore(
+            assetStore: assets, indexURL: index,
+            failpoint: {
+                if failing && $0 == phase { throw CocoaError(.fileWriteNoPermission) }
+            })
         failing = true
         let item = try await save(store)
         #expect(store.creations == [item])
@@ -88,9 +92,11 @@ struct RegisteredLibraryProtocolTests {
         let (db, assets) = try assets(root)
         let fault = RegisteredLibraryCommitFault()
         fault.install(db); defer { fault.uninstall(db) }
-        let store = try SavedCreationsStore(assetStore: assets, indexURL: root.appendingPathComponent("a.json"), failpoint: {
-            if $0 == .creationCommit { fault.rejectNext = true }
-        })
+        let store = try SavedCreationsStore(
+            assetStore: assets, indexURL: root.appendingPathComponent("a.json"),
+            failpoint: {
+                if $0 == .creationCommit { fault.rejectNext = true }
+            })
         let bytes = Data("file input must survive".utf8)
         let source = root.appendingPathComponent("download.txt")
         try bytes.write(to: source)
@@ -103,19 +109,26 @@ struct RegisteredLibraryProtocolTests {
         #expect(try db.libraryRows("SELECT creation_id FROM library_creations;").isEmpty)
         #expect(try db.libraryRows("SELECT operation_id FROM library_imports;").isEmpty)
         #expect(try db.loadAssetRecordsChecked(checksum: AssetStore.sha256Hex(bytes)).isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: assets.baseDirectory.appendingPathComponent(AssetStore.relativePath(forChecksum: AssetStore.sha256Hex(bytes), mimeType: "text/plain")).path))
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: assets.baseDirectory.appendingPathComponent(AssetStore.relativePath(forChecksum: AssetStore.sha256Hex(bytes), mimeType: "text/plain"))
+                    .path))
     }
 
-    @Test("Actual rejected remove, restore and finalization COMMIT preserves owner", arguments: [LibraryOwnershipPhase.removalCommit, .restoreCommit, .finalizationCommit])
+    @Test(
+        "Actual rejected remove, restore and finalization COMMIT preserves owner",
+        arguments: [LibraryOwnershipPhase.removalCommit, .restoreCommit, .finalizationCommit])
     func ownershipCommitRejected(phase: LibraryOwnershipPhase) async throws {
         let root = try root(); defer { try? FileManager.default.removeItem(at: root) }
         let (db, assets) = try assets(root)
         let fault = RegisteredLibraryCommitFault()
         fault.install(db); defer { fault.uninstall(db) }
         var armed = false
-        let store = try SavedCreationsStore(assetStore: assets, indexURL: root.appendingPathComponent("a.json"), failpoint: {
-            if armed && $0 == phase { fault.rejectNext = true }
-        })
+        let store = try SavedCreationsStore(
+            assetStore: assets, indexURL: root.appendingPathComponent("a.json"),
+            failpoint: {
+                if armed && $0 == phase { fault.rejectNext = true }
+            })
         let item = try await save(store)
         if phase == .removalCommit {
             armed = true
@@ -144,9 +157,11 @@ struct RegisteredLibraryProtocolTests {
         let (db, assets) = try assets(root)
         let clock = RegisteredLibraryClock()
         let index = root.appendingPathComponent("a.json")
-        let store = try SavedCreationsStore(assetStore: assets, indexURL: index, now: { clock.date }, failpoint: {
-            if $0 == .importIntentCommitted { throw CocoaError(.fileWriteUnknown) }
-        })
+        let store = try SavedCreationsStore(
+            assetStore: assets, indexURL: index, now: { clock.date },
+            failpoint: {
+                if $0 == .importIntentCommitted { throw CocoaError(.fileWriteUnknown) }
+            })
         await #expect(throws: Error.self) { try await save(store, "crashed") }
         let intent = try #require(db.libraryRows("SELECT checksum,relative_path,lease_until FROM library_imports;").first)
         // Models process death after canonical rename, before metadata COMMIT.
@@ -169,9 +184,11 @@ struct RegisteredLibraryProtocolTests {
         let index = root.appendingPathComponent("a.json")
         let owner = try SavedCreationsStore(assetStore: assets, indexURL: index, now: { clock.date })
         let item = try await save(owner, "shared")
-        let interrupted = try SavedCreationsStore(assetStore: assets, indexURL: index, now: { clock.date }, failpoint: {
-            if $0 == .importIntentCommitted { throw CocoaError(.fileWriteUnknown) }
-        })
+        let interrupted = try SavedCreationsStore(
+            assetStore: assets, indexURL: index, now: { clock.date },
+            failpoint: {
+                if $0 == .importIntentCommitted { throw CocoaError(.fileWriteUnknown) }
+            })
         await #expect(throws: Error.self) { try await save(interrupted, "shared") }
         let intent = try #require(db.libraryRows("SELECT staging_path,lease_until FROM library_imports;").first)
         let partial = assets.baseDirectory.appendingPathComponent(intent[0])
@@ -190,12 +207,14 @@ struct RegisteredLibraryProtocolTests {
         let (db, assets) = try assets(root)
         let (_, otherAssets) = try self.assets(root)
         let clock = RegisteredLibraryClock()
-        let store = try SavedCreationsStore(assetStore: assets, indexURL: root.appendingPathComponent("a.json"), now: { clock.date }, failpoint: {
-            if $0 == .importIntentCommitted {
-                clock.date = clock.date.addingTimeInterval(300)
-                try otherAssets.recoverLibraryOwnership(now: clock.date)
-            }
-        })
+        let store = try SavedCreationsStore(
+            assetStore: assets, indexURL: root.appendingPathComponent("a.json"), now: { clock.date },
+            failpoint: {
+                if $0 == .importIntentCommitted {
+                    clock.date = clock.date.addingTimeInterval(300)
+                    try otherAssets.recoverLibraryOwnership(now: clock.date)
+                }
+            })
         await #expect(throws: Error.self) { try await save(store, "expired") }
         #expect(store.creations.isEmpty)
         #expect(try db.libraryRows("SELECT operation_id FROM library_imports;").isEmpty)
@@ -210,12 +229,13 @@ struct RegisteredLibraryProtocolTests {
         sqlite3_busy_timeout(otherDB.db, 0)
         var attempted = false
         var refused = false
-        let deleting = AssetStore(baseDirectory: otherAssets.baseDirectory, database: db, unlink: { url in
-            attempted = true
-            do { try otherDB.withAssetReservation { } }
-            catch { refused = true }
-            try FileManager.default.removeItem(at: url)
-        })
+        let deleting = AssetStore(
+            baseDirectory: otherAssets.baseDirectory, database: db,
+            unlink: { url in
+                attempted = true
+                do { try otherDB.withAssetReservation {} } catch { refused = true }
+                try FileManager.default.removeItem(at: url)
+            })
         let store = try SavedCreationsStore(assetStore: deleting, indexURL: root.appendingPathComponent("a.json"))
         let item = try await save(store)
         let removal = try await store.removeWithUndo(ids: [item.id])
@@ -255,7 +275,8 @@ struct RegisteredLibraryProtocolTests {
         let file = assets.baseDirectory.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try bytes.write(to: file)
-        let item = SavedCreation(id: UUID(), kind: .transcript, modelID: "legacy/model", prompt: "keep metadata",
+        let item = SavedCreation(
+            id: UUID(), kind: .transcript, modelID: "legacy/model", prompt: "keep metadata",
             mimeType: "text/plain", createdAt: Date(timeIntervalSince1970: 10), assetPath: path,
             checksum: checksum, videoRemoteID: "remote-identity")
         let index = root.appendingPathComponent("a.json")
@@ -299,9 +320,11 @@ struct RegisteredLibraryProtocolTests {
         let fault = RegisteredLibraryCommitFault()
         fault.install(db); defer { fault.uninstall(db) }
         var armed = false
-        let store = try SavedCreationsStore(assetStore: assets, indexURL: root.appendingPathComponent("a.json"), now: { clock.date }, failpoint: {
-            if armed && $0 == .recoveryCommit { fault.rejectNext = true }
-        })
+        let store = try SavedCreationsStore(
+            assetStore: assets, indexURL: root.appendingPathComponent("a.json"), now: { clock.date },
+            failpoint: {
+                if armed && $0 == .recoveryCommit { fault.rejectNext = true }
+            })
         let item = try await save(store)
         let removal = try await store.removeWithUndo(ids: [item.id])
         clock.date = removal.expiresAt; armed = true
@@ -328,13 +351,15 @@ private final class RegisteredLibraryCommitFault {
     var rejectNext = false
     var rejected = false
     func install(_ db: DatabaseManager) {
-        sqlite3_commit_hook(db.db, { context in
-            guard let context else { return 0 }
-            let fault = Unmanaged<RegisteredLibraryCommitFault>.fromOpaque(context).takeUnretainedValue()
-            guard fault.rejectNext else { return 0 }
-            fault.rejectNext = false; fault.rejected = true
-            return 1
-        }, Unmanaged.passUnretained(self).toOpaque())
+        sqlite3_commit_hook(
+            db.db,
+            { context in
+                guard let context else { return 0 }
+                let fault = Unmanaged<RegisteredLibraryCommitFault>.fromOpaque(context).takeUnretainedValue()
+                guard fault.rejectNext else { return 0 }
+                fault.rejectNext = false; fault.rejected = true
+                return 1
+            }, Unmanaged.passUnretained(self).toOpaque())
     }
     func uninstall(_ db: DatabaseManager) { sqlite3_commit_hook(db.db, nil, nil) }
 }

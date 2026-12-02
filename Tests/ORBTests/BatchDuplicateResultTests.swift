@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -10,28 +11,28 @@ struct BatchDuplicateResultTests {
         // Synthetic adapter-only input, not an assertion about live provider output.
         // Success comes first: first-wins indexing would silently hide the failure.
         let fixture = """
-        {
-          "id": "batch_duplicate_fixture",
-          "status": "completed",
-          "results": [
             {
-              "custom_id": "duplicate",
-              "response": {"status_code": 200, "body": {"answer": "retained success"}},
-              "error": null
-            },
-            {
-              "custom_id": "duplicate",
-              "response": null,
-              "error": {"code": "invalid_request", "message": "retained failure"}
-            },
-            {
-              "custom_id": "unique",
-              "response": {"status_code": 200, "body": ["opaque", 1]},
-              "error": null
+              "id": "batch_duplicate_fixture",
+              "status": "completed",
+              "results": [
+                {
+                  "custom_id": "duplicate",
+                  "response": {"status_code": 200, "body": {"answer": "retained success"}},
+                  "error": null
+                },
+                {
+                  "custom_id": "duplicate",
+                  "response": null,
+                  "error": {"code": "invalid_request", "message": "retained failure"}
+                },
+                {
+                  "custom_id": "unique",
+                  "response": {"status_code": 200, "body": ["opaque", 1]},
+                  "error": null
+                }
+              ]
             }
-          ]
-        }
-        """
+            """
         let record = try JSONDecoder().decode(BatchRecord.self, from: Data(fixture.utf8))
         let raw = try #require(record.results)
         try #require(raw.count == 3)
@@ -39,10 +40,12 @@ struct BatchDuplicateResultTests {
         #expect(raw[0].succeeded)
         #expect(raw[0].response?.body == .object(["answer": .string("retained success")]))
         #expect(!raw[1].succeeded)
-        #expect(raw[1].error == .object([
-            "code": .string("invalid_request"),
-            "message": .string("retained failure")
-        ]))
+        #expect(
+            raw[1].error
+                == .object([
+                    "code": .string("invalid_request"),
+                    "message": .string("retained failure"),
+                ]))
 
         // Existing nonthrowing accessors must not choose either conflicting row.
         // Both expectations expose the current first-wins defect without a new API.
@@ -53,13 +56,15 @@ struct BatchDuplicateResultTests {
         #expect(record.results == raw)
     }
 
-    @Test("reversed, identical, and triple duplicates never select or restore a result", arguments: [
-        [0, 1], [1, 0], [0, 0], [1, 1], [0, 1, 0], [1, 0, 1], [0, 0, 0]
-    ])
+    @Test(
+        "reversed, identical, and triple duplicates never select or restore a result",
+        arguments: [
+            [0, 1], [1, 0], [0, 0], [1, 1], [0, 1, 0], [1, 0, 1], [0, 0, 0],
+        ])
     func repeatedIdentitiesStayExcluded(outcomes: [Int]) throws {
         let variants = [
             #"{"custom_id":"duplicate","response":{"status_code":200,"body":{"answer":"retained"}}}"#,
-            #"{"custom_id":"duplicate","error":{"code":"fixture_failure"}}"#
+            #"{"custom_id":"duplicate","error":{"code":"fixture_failure"}}"#,
         ]
         var rows = outcomes.map { variants[$0] }
         // Nonadjacent repetitions must also be excluded.
@@ -104,9 +109,11 @@ struct BatchDuplicateResultTests {
         #expect(record.results == raw)
     }
 
-    @Test("absent, null, and empty results have empty lookups", arguments: [
-        "{}", #"{"results":null}"#, #"{"results":[]}"#
-    ])
+    @Test(
+        "absent, null, and empty results have empty lookups",
+        arguments: [
+            "{}", #"{"results":null}"#, #"{"results":[]}"#,
+        ])
     func absentResults(fixture: String) throws {
         let record = try JSONDecoder().decode(BatchRecord.self, from: Data(fixture.utf8))
         #expect(record.resultsByCustomID.isEmpty)
@@ -119,10 +126,12 @@ struct BatchDuplicateResultTests {
         }
     }
 
-    @Test("missing, null, and non-string custom_id values remain decoding errors", arguments: [
-        "{}", #"{"custom_id":null}"#, #"{"custom_id":42}"#,
-        #"{"custom_id":true}"#, #"{"custom_id":[]}"#, #"{"custom_id":{}}"#
-    ])
+    @Test(
+        "missing, null, and non-string custom_id values remain decoding errors",
+        arguments: [
+            "{}", #"{"custom_id":null}"#, #"{"custom_id":42}"#,
+            #"{"custom_id":true}"#, #"{"custom_id":[]}"#, #"{"custom_id":{}}"#,
+        ])
     func malformedTypedIdentities(row: String) {
         // Do not coerce malformed IDs or silently discard malformed rows at decode time.
         let fixture = "{\"results\":[{\"custom_id\":\"unique\"},\(row)]}"

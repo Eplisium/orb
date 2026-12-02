@@ -69,7 +69,8 @@ package final class APIService {
 
     /// Local cache path for the models list — enables instant startup on subsequent launches.
     private static let defaultCacheURL: URL = {
-        let appSupport = FileManager.default
+        let appSupport =
+            FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         let appDir = appSupport.appendingPathComponent("ORB", isDirectory: true)
@@ -131,8 +132,9 @@ package final class APIService {
 
     private var cacheDate: Date? {
         guard FileManager.default.fileExists(atPath: cacheURL.path),
-              let attrs = try? FileManager.default.attributesOfItem(atPath: cacheURL.path),
-              let modDate = attrs[.modificationDate] as? Date else {
+            let attrs = try? FileManager.default.attributesOfItem(atPath: cacheURL.path),
+            let modDate = attrs[.modificationDate] as? Date
+        else {
             return nil
         }
         return modDate
@@ -146,7 +148,8 @@ package final class APIService {
         let date = cacheDate
         if let date, date == loadedCacheDate, !catalog.isEmpty { return }
         guard let data = try? Data(contentsOf: cacheURL),
-              let decoded = try? JSONDecoder().decode(OpenRouterResponse.self, from: data) else {
+            let decoded = try? JSONDecoder().decode(OpenRouterResponse.self, from: data)
+        else {
             return
         }
         catalog = Self.catalogOrder(decoded.data)

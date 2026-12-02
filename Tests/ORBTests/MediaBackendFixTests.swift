@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -18,9 +19,11 @@ struct MediaBackendFixTests {
     }
 
     private func videoService(_ transport: MediaTransport, _ controller: JobController) -> VideoGenService {
-        VideoGenService(transport: transport, jobController: controller,
-                        retryPolicy: PollRetryPolicy(maxConsecutiveFailures: 0,
-                                                     baseDelay: .milliseconds(1), maxDelay: .milliseconds(1)))
+        VideoGenService(
+            transport: transport, jobController: controller,
+            retryPolicy: PollRetryPolicy(
+                maxConsecutiveFailures: 0,
+                baseDelay: .milliseconds(1), maxDelay: .milliseconds(1)))
     }
 
     private func usage(for model: String) -> UsageBucket? {
@@ -58,11 +61,13 @@ struct MediaBackendFixTests {
         if deduplicated { _ = try await assets.store(bytes, mimeType: "video/mp4") }
         try bytes.write(to: source)
         // A failed authoritative creation transaction must not consume paid input.
-        try db.execChecked("CREATE TRIGGER deny_library_creation BEFORE INSERT ON library_creations BEGIN SELECT RAISE(ABORT, 'injected creation failure'); END;")
+        try db.execChecked(
+            "CREATE TRIGGER deny_library_creation BEFORE INSERT ON library_creations BEGIN SELECT RAISE(ABORT, 'injected creation failure'); END;")
 
         await #expect(throws: (any Error).self) {
-            _ = try await store.save(fileAt: source, mimeType: "video/mp4", kind: .video,
-                                     modelID: "fixture/model", prompt: nil)
+            _ = try await store.save(
+                fileAt: source, mimeType: "video/mp4", kind: .video,
+                modelID: "fixture/model", prompt: nil)
         }
         #expect(store.creations.isEmpty)
         #expect(FileManager.default.fileExists(atPath: source.path))
@@ -85,7 +90,8 @@ struct MediaBackendFixTests {
         let assets = AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: db)
         let index = root.appendingPathComponent("creations.json")
         let store = try SavedCreationsStore(assetStore: assets, indexURL: index)
-        try db.execChecked("CREATE TRIGGER deny_library_creation BEFORE INSERT ON library_creations BEGIN SELECT RAISE(ABORT, 'injected creation failure'); END;")
+        try db.execChecked(
+            "CREATE TRIGGER deny_library_creation BEFORE INSERT ON library_creations BEGIN SELECT RAISE(ABORT, 'injected creation failure'); END;")
 
         await #expect(throws: (any Error).self) {
             _ = try await service.downloadAndSave(remoteID: remoteID, store: store)
@@ -143,31 +149,38 @@ struct MediaBackendFixTests {
     func b06LibrarySourceIsNotDeleted() async throws {
         let root = try fixtureRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let assets = AssetStore(baseDirectory: root.appendingPathComponent("Assets"),
-                                database: DatabaseManager(path: ":memory:"))
+        let assets = AssetStore(
+            baseDirectory: root.appendingPathComponent("Assets"),
+            database: DatabaseManager(path: ":memory:"))
         let bytes = Data("already saved bytes".utf8)
         let asset = try await assets.store(bytes, mimeType: "video/mp4")
         let source = try assets.fileURL(forRelativePath: asset.relativePath)
         _ = try await assets.store(fileAt: source, mimeType: "video/mp4")
         #expect((try? Data(contentsOf: source)) == bytes)
         let store = try SavedCreationsStore(assetStore: assets, indexURL: root.appendingPathComponent("creations.json"))
-        let saved = try await store.save(fileAt: source, mimeType: "video/mp4", kind: .video,
-                                         modelID: "fixture/model", prompt: nil)
+        let saved = try await store.save(
+            fileAt: source, mimeType: "video/mp4", kind: .video,
+            modelID: "fixture/model", prompt: nil)
         #expect(try await store.data(for: saved) == bytes)
     }
 
-    @Test("B14: unconfirmed or wrong-target deletion preserves the local file", arguments: [
-        #"{"id":"file-A","deleted":false}"#,
-        #"{"id":"file-A"}"#,
-        #"{"id":"file-B","deleted":true}"#,
-        #"{"id":"file-A","type":"file_deleted","deleted":false}"#,
-        #"{"id":"file-B","type":"file_deleted"}"#
-    ])
+    @Test(
+        "B14: unconfirmed or wrong-target deletion preserves the local file",
+        arguments: [
+            #"{"id":"file-A","deleted":false}"#,
+            #"{"id":"file-A"}"#,
+            #"{"id":"file-B","deleted":true}"#,
+            #"{"id":"file-A","type":"file_deleted","deleted":false}"#,
+            #"{"id":"file-B","type":"file_deleted"}"#,
+        ])
     func b14RejectsNegativeDelete(body: String) async throws {
         let transport = MockMediaTransport(responses: [.json(body)])
         let service = FileService(transport: transport)
-        service.files = [WorkspaceFile(id: "file-A", filename: "a.txt", mimeType: "text/plain",
-                                       sizeBytes: 1, createdAt: nil, downloadable: false)]
+        service.files = [
+            WorkspaceFile(
+                id: "file-A", filename: "a.txt", mimeType: "text/plain",
+                sizeBytes: 1, createdAt: nil, downloadable: false)
+        ]
         await #expect(throws: (any Error).self) {
             _ = try await service.delete(id: "file-A", confirming: true)
         }
@@ -181,8 +194,7 @@ struct MediaBackendFixTests {
         let images = ImageGenService(transport: transport)
         let videos = videoService(transport, JobController(database: DatabaseManager(path: ":memory:")))
         let fetch: @MainActor () async -> Void = {
-            if kind == "image" { await images.fetchModels() }
-            else { await videos.fetchModels() }
+            if kind == "image" { await images.fetchModels() } else { await videos.fetchModels() }
         }
         let first = Task { await fetch() }
         let deadline = ContinuousClock.now + .seconds(2)
@@ -225,7 +237,7 @@ struct MediaBackendFixTests {
         let recordA = try #require(controller.record(remoteID: a))
         let transport = MockMediaTransport(responses: [
             .json("{\"id\":\"\(b)\",\"status\":\"\(wrongStatus)\",\"polling_url\":\"/api/v1/videos/\(b)\",\"usage\":{\"cost\":0.75}}"),
-            .json("{\"id\":\"\(b)\",\"status\":\"completed\",\"usage\":{\"cost\":0.75}}")
+            .json("{\"id\":\"\(b)\",\"status\":\"completed\",\"usage\":{\"cost\":0.75}}"),
         ])
         let service = videoService(transport, controller)
         let updates = JobUpdateCollector()
@@ -251,12 +263,13 @@ struct MediaBackendFixTests {
         let transport = MockMediaTransport(responses: [
             .json("{\"id\":\"\(id)\",\"status\":\"queued\",\"usage\":{\"cost\":0.125}}"),
             .json("{\"id\":\"\(id)\",\"status\":\"running\",\"usage\":{\"cost\":0.25}}"),
-            .json("{\"id\":\"\(id)\",\"status\":\"\(status)\"}")
+            .json("{\"id\":\"\(id)\",\"status\":\"\(status)\"}"),
         ])
         let service = videoService(transport, controller)
         let updates = JobUpdateCollector()
         do {
-            let result = try await service.submitAndPoll(.init(model: model, prompt: "fixture"),
+            let result = try await service.submitAndPoll(
+                .init(model: model, prompt: "fixture"),
                 pollInterval: .milliseconds(1), onUpdate: { updates.append($0) })
             #expect(status == "completed")
             #expect(result.cost == 0.25)
@@ -275,8 +288,9 @@ struct MediaBackendFixTests {
         #expect(transport.submissions().count == 1)
     }
 
-    @Test("B20: resumed sparse completion/failure inherits durable cost, including zero",
-          arguments: ["completed", "failed"], [0.25, 0.0])
+    @Test(
+        "B20: resumed sparse completion/failure inherits durable cost, including zero",
+        arguments: ["completed", "failed"], [0.25, 0.0])
     func b20ResumeRetainsDurableCost(status: String, retainedCost: Double) async throws {
         let db = DatabaseManager(path: ":memory:")
         let original = JobController(database: db)

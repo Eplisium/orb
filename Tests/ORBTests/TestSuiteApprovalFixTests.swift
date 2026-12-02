@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -11,14 +12,21 @@ struct TestSuiteApprovalFixTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("orb-approval-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let calls = ProjectApprovalCounter()
-        let runner = TestRunner(client: ProjectApprovalClient(), agentToolExecutor: { _ in
-            await calls.increment()
-            return .init(content: "Mock command result; nothing executed", isError: false)
-        }, credential: { "fixture" }, saveResult: { _ in }, saveExperiment: { _ in }, outputRoot: directory)
+        let runner = TestRunner(
+            client: ProjectApprovalClient(),
+            agentToolExecutor: { _ in
+                await calls.increment()
+                return .init(content: "Mock command result; nothing executed", isError: false)
+            }, credential: { "fixture" }, saveResult: { _ in }, saveExperiment: { _ in }, outputRoot: directory)
         let hostID = UUID()
         if action != "hidden" { runner.registerApprovalHost(hostID) }
-        let model = try JSONDecoder().decode(ModelInfo.self, from: Data(#"{"id":"fixture/tool","name":"Fixture","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"]}"#.utf8))
-        let scenario = TestScenario(id: "approval", category: .apiDesign, title: "Fixture",
+        let model = try JSONDecoder().decode(
+            ModelInfo.self,
+            from: Data(
+                #"{"id":"fixture/tool","name":"Fixture","architecture":{"input_modalities":["text"],"output_modalities":["text"]},"supported_parameters":["tools"]}"#
+                    .utf8))
+        let scenario = TestScenario(
+            id: "approval", category: .apiDesign, title: "Fixture",
             subtitle: "", icon: "doc", difficulty: .foundational, estimatedSeconds: 1,
             systemPrompt: "Build", userPrompt: "Create", evaluationCriteria: [])
         runner.start(scenario: scenario, modelIDs: [model.id], models: [model])
@@ -62,7 +70,9 @@ private actor ProjectApprovalClient: OpenRouterClientProtocol {
         let first = turn == 1
         return AsyncThrowingStream { continuation in
             if first {
-                continuation.yield(.toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "fixture", type: "function", name: "run_command", arguments: #"{"command":"never-executed"}"#))
+                continuation.yield(
+                    .toolCallFragment(
+                        choiceIndex: 0, toolIndex: 0, id: "fixture", type: "function", name: "run_command", arguments: #"{"command":"never-executed"}"#))
                 continuation.yield(.finishReason(choiceIndex: 0, reason: "tool_calls"))
             } else {
                 continuation.yield(.contentDelta(choiceIndex: 0, text: "Done."))

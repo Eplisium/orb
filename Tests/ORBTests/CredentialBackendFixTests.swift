@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -54,9 +55,10 @@ struct CredentialBackendFixTests {
         body(defaults)
     }
 
-    @Test("unavailable current reads preserve both replacements and tombstones",
-          arguments: [Data("current-fixture".utf8), Data()],
-          [errSecInteractionNotAllowed, errSecAuthFailed, errSecNotAvailable])
+    @Test(
+        "unavailable current reads preserve both replacements and tombstones",
+        arguments: [Data("current-fixture".utf8), Data()],
+        [errSecInteractionNotAllowed, errSecAuthFailed, errSecNotAvailable])
     func unavailableRead(original: Data, status: OSStatus) {
         withDefaults { defaults in
             let backend = CredentialFixBackend()
@@ -136,8 +138,9 @@ struct CredentialBackendFixTests {
         }
     }
 
-    @Test("migration cannot overwrite an item created after the absence check",
-          arguments: [Data("replacement-fixture".utf8), Data()])
+    @Test(
+        "migration cannot overwrite an item created after the absence check",
+        arguments: [Data("replacement-fixture".utf8), Data()])
     func migrationRace(original: Data) {
         withDefaults { defaults in
             let backend = CredentialFixBackend()

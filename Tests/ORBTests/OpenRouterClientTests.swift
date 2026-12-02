@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -18,22 +19,24 @@ private actor FixtureHTTPTransport: HTTPStreamingTransport {
     func bytes(for request: URLRequest) async throws -> HTTPStreamResponse {
         requestCount += 1
         let reply = replies.removeFirst()
-        return HTTPStreamResponse(response: reply.response, body: AsyncThrowingStream { continuation in
-            let task = Task {
-                for chunk in reply.chunks {
-                    try await Task.sleep(for: reply.chunkDelay)
-                    switch chunk {
-                    case .success(let data): continuation.yield(data)
-                    case .failure(let error): continuation.finish(throwing: error); return
+        return HTTPStreamResponse(
+            response: reply.response,
+            body: AsyncThrowingStream { continuation in
+                let task = Task {
+                    for chunk in reply.chunks {
+                        try await Task.sleep(for: reply.chunkDelay)
+                        switch chunk {
+                        case .success(let data): continuation.yield(data)
+                        case .failure(let error): continuation.finish(throwing: error); return
+                        }
                     }
+                    continuation.finish()
                 }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in
-                task.cancel()
-                Task { await self.noteCancellation() }
-            }
-        })
+                continuation.onTermination = { _ in
+                    task.cancel()
+                    Task { await self.noteCancellation() }
+                }
+            })
     }
 
     private func noteCancellation() { cancellationObserved = true }
@@ -70,7 +73,9 @@ struct OpenRouterClientTests {
 
     @Test("non HTTP responses are rejected")
     func nonHTTP() async throws {
-        let transport = FixtureHTTPTransport([.init(response: URLResponse(url: URL(string: "file:///tmp/x")!, mimeType: nil, expectedContentLength: 0, textEncodingName: nil), chunks: [])])
+        let transport = FixtureHTTPTransport([
+            .init(response: URLResponse(url: URL(string: "file:///tmp/x")!, mimeType: nil, expectedContentLength: 0, textEncodingName: nil), chunks: [])
+        ])
         let client = OpenRouterClient(transport: transport)
         await #expect(throws: OpenRouterClientError.self) { _ = try await client.stream(self.request()) }
     }
@@ -101,8 +106,7 @@ struct OpenRouterClientTests {
     func cappedErrorBody() async throws {
         let transport = FixtureHTTPTransport([.init(response: response(status: 500), chunks: [.success(Data(repeating: 65, count: 10_000))])])
         let client = OpenRouterClient(transport: transport, maxErrorBodyBytes: 64)
-        do { _ = try await client.stream(request()) }
-        catch let error as OpenRouterClientError {
+        do { _ = try await client.stream(request()) } catch let error as OpenRouterClientError {
             guard case .http(_, let message, _) = error else {
                 Issue.record("Wrong error")
                 return
@@ -113,12 +117,17 @@ struct OpenRouterClientTests {
 
     @Test("content followed by an SSE error preserves event order")
     func midStreamError() async throws {
-        let body = Data("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\ndata: {\"error\":{\"code\":500,\"message\":\"provider died\"}}\n\n".utf8)
+        let body = Data(
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\ndata: {\"error\":{\"code\":500,\"message\":\"provider died\"}}\n\n".utf8
+        )
         let client = OpenRouterClient(transport: FixtureHTTPTransport([.init(response: response(status: 200), chunks: [.success(body)])]))
         let stream = try await client.stream(request())
         var events: [OpenRouterStreamEvent] = []
         for try await event in stream { events.append(event) }
-        #expect(events == [.contentDelta(choiceIndex: 0, text: "partial"), .apiError(.init(code: 500, message: "provider died", errorType: nil, providerName: nil))])
+        #expect(
+            events == [
+                .contentDelta(choiceIndex: 0, text: "partial"), .apiError(.init(code: 500, message: "provider died", errorType: nil, providerName: nil)),
+            ])
     }
 
     @Test("EOF without DONE or finish reason is abrupt")
@@ -134,8 +143,8 @@ struct OpenRouterClientTests {
     @Test("a non-primary choice finish reason does not complete choice zero")
     func nonPrimaryFinishIsNotTerminal() async throws {
         let payload =
-            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\n" +
-            "data: {\"choices\":[{\"index\":1,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+            "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"}}]}\n\n"
+            + "data: {\"choices\":[{\"index\":1,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
         let body = Data(payload.utf8)
         let client = OpenRouterClient(
             transport: FixtureHTTPTransport([.init(response: response(status: 200), chunks: [.success(body)])])
@@ -166,7 +175,7 @@ struct OpenRouterClientTests {
         let success = Data("data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n".utf8)
         let transport = FixtureHTTPTransport([
             .init(response: response(status: 429, headers: ["Retry-After": "2"]), chunks: [.success(error)]),
-            .init(response: response(status: 200), chunks: [.success(success)])
+            .init(response: response(status: 200), chunks: [.success(success)]),
         ])
         let delays = DelayRecorder()
         let client = OpenRouterClient(
@@ -210,7 +219,7 @@ struct OpenRouterClientTests {
         let transport = FixtureHTTPTransport([
             .init(response: response(status: 429, headers: ["Retry-After": "inf"]), chunks: [.success(error)]),
             .init(response: response(status: 429, headers: ["Retry-After": "inf"]), chunks: [.success(error)]),
-            .init(response: response(status: 429, headers: ["Retry-After": "inf"]), chunks: [.success(error)])
+            .init(response: response(status: 429, headers: ["Retry-After": "inf"]), chunks: [.success(error)]),
         ])
         let delays = DelayRecorder()
         let client = OpenRouterClient(
@@ -232,9 +241,10 @@ struct OpenRouterClientTests {
     @Test("B08: exhausted retries safely format an oversized final Retry-After")
     func oversizedFinalRetryDescription() async throws {
         let body = Data("{\"error\":{\"message\":\"busy\"}}".utf8)
-        let transport = FixtureHTTPTransport(["0", "0", "1e100"].map {
-            .init(response: response(status: 429, headers: ["Retry-After": $0]), chunks: [.success(body)])
-        })
+        let transport = FixtureHTTPTransport(
+            ["0", "0", "1e100"].map {
+                .init(response: response(status: 429, headers: ["Retry-After": $0]), chunks: [.success(body)])
+            })
         let client = OpenRouterClient(transport: transport, retryPolicy: .init(maxRetries: 2), sleeper: { _ in })
         do {
             _ = try await client.stream(request())

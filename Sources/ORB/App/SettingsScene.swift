@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// Content of the native Settings scene (⌘,). Gated on the app lock so the
 /// separate Settings window cannot bypass the lock screen.
@@ -32,9 +32,10 @@ struct SidebarAccountChip: View {
 
     init() {
         // Review mode must never consult the Keychain: use an empty store.
-        _account = LazyState(wrappedValue: OnboardingGate.isReviewMode()
-            ? AccountService(secretStore: InMemoryCredentialStore())
-            : AccountService())
+        _account = LazyState(
+            wrappedValue: OnboardingGate.isReviewMode()
+                ? AccountService(secretStore: InMemoryCredentialStore())
+                : AccountService())
     }
 
     private var state: AccountChipState {

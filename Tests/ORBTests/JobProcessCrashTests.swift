@@ -1,7 +1,8 @@
-import Foundation
 import Darwin
+import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -11,9 +12,11 @@ import Testing
 @Suite("Job process-crash recovery", .serialized)
 @MainActor
 struct JobProcessCrashTests {
-    @Test("Recover exact snapshots after an externally killed journal writer",
-          .enabled(if: ProcessInfo.processInfo.environment["ORB_JOB_CRASH_ROOT"] != nil,
-                   "Requires the disposable external process-kill harness"))
+    @Test(
+        "Recover exact snapshots after an externally killed journal writer",
+        .enabled(
+            if: ProcessInfo.processInfo.environment["ORB_JOB_CRASH_ROOT"] != nil,
+            "Requires the disposable external process-kill harness"))
     func subprocessFixture() throws {
         let environment = ProcessInfo.processInfo.environment
         let path = try #require(environment["ORB_JOB_CRASH_ROOT"])
@@ -28,32 +31,36 @@ struct JobProcessCrashTests {
         let expectedURL = root.appendingPathComponent("expected.json")
         if mode == "writer" {
             var armed = false
-            let controller = JobController(database: database, recoveryDirectory: journal, recoveryFault: { operation in
-                guard armed, String(describing: operation) == phase else { return }
-                let files = try FileManager.default.contentsOfDirectory(at: journal, includingPropertiesForKeys: nil)
-                    .filter { $0.pathExtension == "json" }
-                let expected: JobRecord
-                if let file = files.first {
-                    let decoder = JSONDecoder()
-                    decoder.dateDecodingStrategy = .secondsSince1970
-                    expected = try decoder.decode(JobRecoveryEnvelope.self, from: Data(contentsOf: file)).candidate
-                } else {
-                    guard let stored = try database.loadJobRecordsChecked().first else {
-                        throw CocoaError(.fileReadCorruptFile)
+            let controller = JobController(
+                database: database, recoveryDirectory: journal,
+                recoveryFault: { operation in
+                    guard armed, String(describing: operation) == phase else { return }
+                    let files = try FileManager.default.contentsOfDirectory(at: journal, includingPropertiesForKeys: nil)
+                        .filter { $0.pathExtension == "json" }
+                    let expected: JobRecord
+                    if let file = files.first {
+                        let decoder = JSONDecoder()
+                        decoder.dateDecodingStrategy = .secondsSince1970
+                        expected = try decoder.decode(JobRecoveryEnvelope.self, from: Data(contentsOf: file)).candidate
+                    } else {
+                        guard let stored = try database.loadJobRecordsChecked().first else {
+                            throw CocoaError(.fileReadCorruptFile)
+                        }
+                        expected = stored
                     }
-                    expected = stored
-                }
-                try JSONEncoder().encode(expected).write(to: expectedURL, options: .atomic)
-                try JSONSerialization.data(withJSONObject: ["phase": phase, "pid": Int(getpid())])
-                    .write(to: root.appendingPathComponent("reached"), options: .atomic)
-                // Bounded even if the external harness dies: never an orphaned
-                // indefinitely sleeping fixture. A normal return is a failure.
-                for _ in 0..<300 { usleep(100_000) }
-                throw CocoaError(.userCancelled)
-            })
-            let first = try #require(controller.recordVideoSubmission(remoteID: "offline-crash-job", modelID: "offline/model",
-                conversationID: UUID(), messageID: UUID(), remoteStatus: "completed", cost: 0.125,
-                prompt: "crash fixture \u{0} e\u{301} 完整"))
+                    try JSONEncoder().encode(expected).write(to: expectedURL, options: .atomic)
+                    try JSONSerialization.data(withJSONObject: ["phase": phase, "pid": Int(getpid())])
+                        .write(to: root.appendingPathComponent("reached"), options: .atomic)
+                    // Bounded even if the external harness dies: never an orphaned
+                    // indefinitely sleeping fixture. A normal return is a failure.
+                    for _ in 0..<300 { usleep(100_000) }
+                    throw CocoaError(.userCancelled)
+                })
+            let first = try #require(
+                controller.recordVideoSubmission(
+                    remoteID: "offline-crash-job", modelID: "offline/model",
+                    conversationID: UUID(), messageID: UUID(), remoteStatus: "completed", cost: 0.125,
+                    prompt: "crash fixture \u{0} e\u{301} 完整"))
             armed = true
             controller.recordSavedCreation(remoteID: try #require(first.remoteID), creationID: UUID())
             Issue.record("Writer returned without being killed at the requested boundary")
@@ -61,10 +68,12 @@ struct JobProcessCrashTests {
             try #require(mode == "verify")
             let expected = try JSONDecoder().decode(JobRecord.self, from: Data(contentsOf: expectedURL))
             let counter = JobCrashWriteCounter()
-            sqlite3_update_hook(database.db, { context, _, _, table, _ in
-                guard let context, let table, String(cString: table) == "jobs" else { return }
-                Unmanaged<JobCrashWriteCounter>.fromOpaque(context).takeUnretainedValue().count += 1
-            }, Unmanaged.passUnretained(counter).toOpaque())
+            sqlite3_update_hook(
+                database.db,
+                { context, _, _, table, _ in
+                    guard let context, let table, String(cString: table) == "jobs" else { return }
+                    Unmanaged<JobCrashWriteCounter>.fromOpaque(context).takeUnretainedValue().count += 1
+                }, Unmanaged.passUnretained(counter).toOpaque())
             defer { sqlite3_update_hook(database.db, nil, nil) }
             let recovered = JobController.launched(database: database, recoveryDirectory: journal)
             let records = try database.loadJobRecordsChecked()
@@ -79,8 +88,10 @@ struct JobProcessCrashTests {
             #expect(entries.isEmpty)
             #expect(counter.count == (phase == "afterRename" ? 1 : 0), "Committed records must be acknowledged without another write")
             let savedCreationID = try #require(records[0].savedCreationID)
-            let result: [String: String] = ["phase": phase, "jobID": records[0].id.uuidString,
-                "savedCreationID": savedCreationID.uuidString, "jobWrites": String(counter.count)]
+            let result: [String: String] = [
+                "phase": phase, "jobID": records[0].id.uuidString,
+                "savedCreationID": savedCreationID.uuidString, "jobWrites": String(counter.count),
+            ]
             try JSONSerialization.data(withJSONObject: result, options: .sortedKeys)
                 .write(to: root.appendingPathComponent("verified.json"), options: .atomic)
         }

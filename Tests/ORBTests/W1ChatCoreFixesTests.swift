@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -133,7 +134,8 @@ private enum W1ChatCoreFixture {
 
     /// One finished exchange: "hello" → "original answer".
     static func answered(_ more: [W1ChatCoreClient.Script], store: (any ConversationStore)? = nil) async throws
-        -> (ChatService, W1ChatCoreClient, any ConversationStore) {
+        -> (ChatService, W1ChatCoreClient, any ConversationStore)
+    {
         let first = W1ChatCoreClient.Script(events: [.contentDelta(choiceIndex: 0, text: "original answer"), .usage(usage), .done])
         let (service, client, store) = service([first] + more, store: store)
         service.sendMessage("hello", modelId: "test/model")
@@ -222,8 +224,9 @@ struct W1ChatCoreRegenerationTests {
     @Test("the stored original is not overwritten before new output arrives (crash safety)")
     func storedOriginalSurvivesUntilOutput() async throws {
         let (service, _, anyStore) = try await F.answered([
-            .init(events: [.metadata(id: "gen", model: nil), .contentDelta(choiceIndex: 0, text: "fresh answer"), .done],
-                  delay: .milliseconds(150))
+            .init(
+                events: [.metadata(id: "gen", model: nil), .contentDelta(choiceIndex: 0, text: "fresh answer"), .done],
+                delay: .milliseconds(150))
         ])
         let store = try #require(anyStore as? W1ChatCoreIncrementalStore)
         let id = try #require(service.activeConversation?.id)
@@ -247,9 +250,10 @@ struct W1ChatCoreRegenerationTests {
         let database = DatabaseManager()
         defer { if let path = database.testDatabasePath { DatabaseManager.cleanupTestDatabaseForTesting(at: path) } }
         let store = DatabaseConversationStore(database: database)
-        let (service, _, _) = try await F.answered([
-            .init(events: [.contentDelta(choiceIndex: 0, text: "new partial")], terminalError: URLError(.timedOut)),
-        ], store: store)
+        let (service, _, _) = try await F.answered(
+            [
+                .init(events: [.contentDelta(choiceIndex: 0, text: "new partial")], terminalError: URLError(.timedOut))
+            ], store: store)
         let id = try #require(service.activeConversation?.id)
         func onDisk() throws -> [ChatMessage] { try database.loadMessagesChecked(for: id) }
 
@@ -319,9 +323,10 @@ struct W1ChatCoreIncrementalSaveTests {
         let database = DatabaseManager()
         defer { if let path = database.testDatabasePath { DatabaseManager.cleanupTestDatabaseForTesting(at: path) } }
         let store = DatabaseConversationStore(database: database)
-        let (service, _, _) = try await F.answered([
-            .init(events: [.contentDelta(choiceIndex: 0, text: "two"), .done]),
-        ], store: store)
+        let (service, _, _) = try await F.answered(
+            [
+                .init(events: [.contentDelta(choiceIndex: 0, text: "two"), .done])
+            ], store: store)
         service.sendMessage("again", modelId: "test/model")
         try await F.waitUntilIdle(service)
         let id = try #require(service.activeConversation?.id)
@@ -457,7 +462,7 @@ struct W1ChatCoreBranchAndOrderTests {
     func branchCostIsCopiedUsage() async throws {
         let second = ChatUsage(promptTokens: 10, completionTokens: 20, totalTokens: 30, cost: 0.5)
         let (service, _, _) = try await F.answered([
-            .init(events: [.contentDelta(choiceIndex: 0, text: "second answer"), .usage(second), .done]),
+            .init(events: [.contentDelta(choiceIndex: 0, text: "second answer"), .usage(second), .done])
         ])
         service.sendMessage("second question", modelId: "test/model")
         try await F.waitUntilIdle(service)
@@ -562,8 +567,9 @@ struct W1ChatCoreAgentCopyTests {
             .init(events: [call, .finishReason(choiceIndex: 0, reason: "tool_calls"), .done]),
             .init(events: [.contentDelta(choiceIndex: 0, text: "Done."), .done]),
         ])
-        await service.sendAgentMessage("go", modelId: "t/m", workspace: FileManager.default.temporaryDirectory.path,
-                                       fullComputerAccess: true)
+        await service.sendAgentMessage(
+            "go", modelId: "t/m", workspace: FileManager.default.temporaryDirectory.path,
+            fullComputerAccess: true)
         try await W1ChatCoreFixture.waitFor { service.approvalPresenter.queue.current != nil }
         let request = try #require(service.approvalPresenter.queue.current)
         try await W1ChatCoreFixture.waitFor { service.runState.phase.isAwaitingApproval }
@@ -585,10 +591,11 @@ struct W1ChatCoreAgentCopyTests {
             arguments: #"{"command":"touch w1-chatcore-approval-must-not-exist"}"#
         )
         let (service, _, _) = W1ChatCoreFixture.service([
-            .init(events: [call, .finishReason(choiceIndex: 0, reason: "tool_calls"), .done]),
+            .init(events: [call, .finishReason(choiceIndex: 0, reason: "tool_calls"), .done])
         ])
-        await service.sendAgentMessage("go", modelId: "t/m", workspace: FileManager.default.temporaryDirectory.path,
-                                       fullComputerAccess: true)
+        await service.sendAgentMessage(
+            "go", modelId: "t/m", workspace: FileManager.default.temporaryDirectory.path,
+            fullComputerAccess: true)
         try await W1ChatCoreFixture.waitFor { service.runState.phase.isAwaitingApproval }
         service.stopStreaming()
         try await W1ChatCoreFixture.waitUntilIdle(service)
@@ -614,8 +621,9 @@ struct W1ChatCoreAgentCopyTests {
             await release.wait()
             return .init(content: "w1-integ-live w1-integ-done", isError: false)
         }
-        await service.sendAgentMessage("go", modelId: "t/m", workspace: FileManager.default.temporaryDirectory.path,
-                                       fullComputerAccess: true)
+        await service.sendAgentMessage(
+            "go", modelId: "t/m", workspace: FileManager.default.temporaryDirectory.path,
+            fullComputerAccess: true)
         try await W1ChatCoreFixture.waitFor { service.approvalPresenter.queue.current != nil }
         #expect(service.activityLabel == PlaygroundRunPhase.awaitingApprovalLabel(tool: "run_command"))
         let request = try #require(service.approvalPresenter.queue.current)
@@ -708,8 +716,9 @@ struct W1ChatCoreModelPreferenceTests {
         ]
         #expect(P.resolve(catalog: catalog, requirement: .textChat) == "anthropic/claude-sonnet-5")
         // Undated members: higher version wins by numeric ID order.
-        #expect(P.resolve(catalog: [text("anthropic/claude-sonnet-4.5"), text("anthropic/claude-sonnet-4.10")], requirement: .textChat)
-            == "anthropic/claude-sonnet-4.10")
+        #expect(
+            P.resolve(catalog: [text("anthropic/claude-sonnet-4.5"), text("anthropic/claude-sonnet-4.10")], requirement: .textChat)
+                == "anthropic/claude-sonnet-4.10")
         // The Gemini family only takes Flash, not Pro or image builds.
         let gemini = [text("google/gemini-3-pro"), text("google/gemini-3-flash-image"), text("google/gemini-2.5-flash", created: 1)]
         #expect(P.resolve(catalog: gemini, requirement: .textChat) == "google/gemini-2.5-flash")

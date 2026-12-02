@@ -1,6 +1,6 @@
 import Foundation
-import Observation
 import ORBCore
+import Observation
 
 // MARK: - Chat and Agent chrome logic (Phase 5)
 //
@@ -106,9 +106,10 @@ final class ConversationSectionsCache {
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let key = Key(
             items: conversations.map {
-                .init(id: $0.id, title: $0.title, modelId: $0.modelId, lastActivity: $0.lastActivity,
-                      messageCount: searching ? $0.messages.count : 0,
-                      lastMessageLength: searching ? ($0.messages.last?.content.count ?? 0) : 0)
+                .init(
+                    id: $0.id, title: $0.title, modelId: $0.modelId, lastActivity: $0.lastActivity,
+                    messageCount: searching ? $0.messages.count : 0,
+                    lastMessageLength: searching ? ($0.messages.last?.content.count ?? 0) : 0)
             },
             query: query, pinned: pinned, pinOrder: pinOrder, day: calendar.startOfDay(for: now)
         )
@@ -244,13 +245,16 @@ struct ContextGauge: Equatable {
     /// completion tokens cover everything up to and including it, so only
     /// later messages, the draft, and attachment allowances are estimated.
     /// Without a reported usage block it falls back to estimating it all.
-    static func make(system: String, history messages: [ChatMessage], draft: String, draftAllowance: Int = 0,
-                     contextLength: Int?) -> ContextGauge? {
+    static func make(
+        system: String, history messages: [ChatMessage], draft: String, draftAllowance: Int = 0,
+        contextLength: Int?
+    ) -> ContextGauge? {
         guard let contextLength, contextLength > 0 else { return nil }
         var used = estimateTokens(draft) + draftAllowance
         var newer = messages[...]
         if let index = messages.lastIndex(where: { $0.role == "assistant" && ($0.usage?.promptTokens ?? 0) > 0 }),
-           let usage = messages[index].usage {
+            let usage = messages[index].usage
+        {
             used += (usage.promptTokens ?? 0) + (usage.completionTokens ?? 0)
             newer = messages[messages.index(after: index)...]
         } else {
@@ -460,7 +464,8 @@ struct StoredGenerationSettings: RawRepresentable, Equatable {
 
     init?(rawValue: String) {
         guard let data = rawValue.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode(GenerationSettings.self, from: data) else { return nil }
+            let decoded = try? JSONDecoder().decode(GenerationSettings.self, from: data)
+        else { return nil }
         value = decoded
     }
 
@@ -513,9 +518,10 @@ struct ApprovalPresentation: Equatable {
         let hidden = max(0, pretty.count - displayLimit)
         let shown = pretty.isEmpty ? "No arguments." : String(pretty.prefix(displayLimit))
         func build(_ risk: Risk, _ title: String, _ symbol: String, _ word: String) -> ApprovalPresentation {
-            .init(risk: risk, title: title, symbol: symbol, riskWord: word,
-                  primary: primary, primaryLabel: primaryLabel,
-                  displaySummary: shown, hiddenCharacters: hidden)
+            .init(
+                risk: risk, title: title, symbol: symbol, riskWord: word,
+                primary: primary, primaryLabel: primaryLabel,
+                displaySummary: shown, hiddenCharacters: hidden)
         }
         switch toolName {
         case "run_command":
@@ -529,9 +535,11 @@ struct ApprovalPresentation: Equatable {
     }
 
     private static func prettyJSON(_ value: JSONValue) -> String {
-        guard let data = try? JSONSerialization.data(
-            withJSONObject: value.anyValue, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        ) else { return value.jsonText }
+        guard
+            let data = try? JSONSerialization.data(
+                withJSONObject: value.anyValue, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            )
+        else { return value.jsonText }
         return String(decoding: data, as: UTF8.self)
     }
 

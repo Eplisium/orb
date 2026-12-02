@@ -65,48 +65,65 @@ package enum ORBControlTools {
 
     package static func definitions() -> [AgentToolDefinition] {
         func def(_ name: String, _ description: String, _ props: [String: AgentToolProperty] = [:], required: [String] = []) -> AgentToolDefinition {
-            AgentToolDefinition(function: .init(
-                name: name, description: description,
-                parameters: .native(AgentToolParameters(properties: props, required: required))
-            ))
+            AgentToolDefinition(
+                function: .init(
+                    name: name, description: description,
+                    parameters: .native(AgentToolParameters(properties: props, required: required))
+                ))
         }
         let id = AgentToolProperty(type: "string", description: "Session id from orb_list_sessions (a prefix of 8+ characters is fine).")
         return [
             def("orb_overview", "Summarize ORB: session counts by mode, total tokens and cost, MCP servers, and the session you are running in."),
-            def("orb_list_sessions", "List ORB chat/agent sessions, newest first.", [
-                "mode": .init(type: "string", description: "Optional: \"chat\" or \"agent\"."),
-                "query": .init(type: "string", description: "Optional: only titles containing this text."),
-                "limit": .init(type: "integer", description: "Max rows, default 30, up to 200."),
-            ]),
-            def("orb_read_session", "Read messages from a session (role, time, text, tool calls, usage).", [
-                "id": id,
-                "limit": .init(type: "integer", description: "Most recent N messages, default 20, up to 100."),
-                "max_chars": .init(type: "integer", description: "Per-message character cap, default 1500."),
-            ], required: ["id"]),
-            def("orb_search_sessions", "Search message text across every session (case-insensitive).", [
-                "query": .init(type: "string", description: "Text to find."),
-                "limit": .init(type: "integer", description: "Max hits, default 20, up to 100."),
-            ], required: ["query"]),
+            def(
+                "orb_list_sessions", "List ORB chat/agent sessions, newest first.",
+                [
+                    "mode": .init(type: "string", description: "Optional: \"chat\" or \"agent\"."),
+                    "query": .init(type: "string", description: "Optional: only titles containing this text."),
+                    "limit": .init(type: "integer", description: "Max rows, default 30, up to 200."),
+                ]),
+            def(
+                "orb_read_session", "Read messages from a session (role, time, text, tool calls, usage).",
+                [
+                    "id": id,
+                    "limit": .init(type: "integer", description: "Most recent N messages, default 20, up to 100."),
+                    "max_chars": .init(type: "integer", description: "Per-message character cap, default 1500."),
+                ], required: ["id"]),
+            def(
+                "orb_search_sessions", "Search message text across every session (case-insensitive).",
+                [
+                    "query": .init(type: "string", description: "Text to find."),
+                    "limit": .init(type: "integer", description: "Max hits, default 20, up to 100."),
+                ], required: ["query"]),
             def("orb_usage", "Token and cost totals, overall and per model."),
             def("orb_get_settings", "Show the ORB settings this agent may read or change."),
-            def("orb_set_setting", "Change one ORB setting from orb_get_settings.", [
-                "key": .init(type: "string", description: "Setting key."),
-                "value": .init(type: "string", description: "New value (true/false, a number, or text)."),
-            ], required: ["key", "value"]),
-            def("orb_rename_session", "Rename a session.", [
-                "id": id, "title": .init(type: "string", description: "New title."),
-            ], required: ["id", "title"]),
-            def("orb_set_session_prompt", "Set a session's system prompt (not the one currently running).", [
-                "id": id, "prompt": .init(type: "string", description: "Full system prompt; empty clears it."),
-            ], required: ["id", "prompt"]),
-            def("orb_delete_session", "Permanently delete a session (not the one currently running). Cannot be undone.", [
-                "id": id,
-            ], required: ["id"]),
+            def(
+                "orb_set_setting", "Change one ORB setting from orb_get_settings.",
+                [
+                    "key": .init(type: "string", description: "Setting key."),
+                    "value": .init(type: "string", description: "New value (true/false, a number, or text)."),
+                ], required: ["key", "value"]),
+            def(
+                "orb_rename_session", "Rename a session.",
+                [
+                    "id": id, "title": .init(type: "string", description: "New title."),
+                ], required: ["id", "title"]),
+            def(
+                "orb_set_session_prompt", "Set a session's system prompt (not the one currently running).",
+                [
+                    "id": id, "prompt": .init(type: "string", description: "Full system prompt; empty clears it."),
+                ], required: ["id", "prompt"]),
+            def(
+                "orb_delete_session", "Permanently delete a session (not the one currently running). Cannot be undone.",
+                [
+                    "id": id
+                ], required: ["id"]),
             def("orb_list_mcp_servers", "List configured MCP servers (name, enabled, command or remote URL). Secrets are never shown."),
-            def("orb_set_mcp_server_enabled", "Disable a configured MCP server and stop it now. Enabling a server is reserved for the user in Settings.", [
-                "name": .init(type: "string", description: "Server name from orb_list_mcp_servers."),
-                "enabled": .init(type: "string", description: "false to disable. true is refused: only the user can enable a server."),
-            ], required: ["name", "enabled"]),
+            def(
+                "orb_set_mcp_server_enabled", "Disable a configured MCP server and stop it now. Enabling a server is reserved for the user in Settings.",
+                [
+                    "name": .init(type: "string", description: "Server name from orb_list_mcp_servers."),
+                    "enabled": .init(type: "string", description: "false to disable. true is refused: only the user can enable a server."),
+                ], required: ["name", "enabled"]),
         ]
     }
 
@@ -114,7 +131,8 @@ package enum ORBControlTools {
 
     @MainActor
     package static func execute(name: String, argumentsJSON: String, host: ORBControlHost) -> NativeAgentToolResult {
-        let args = (argumentsJSON.data(using: .utf8))
+        let args =
+            (argumentsJSON.data(using: .utf8))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         func string(_ key: String) -> String? {
             if let s = args[key] as? String { return s }
@@ -148,17 +166,19 @@ package enum ORBControlTools {
             let cost = all.reduce(0) { $0 + $1.totalCost }
             let servers = host.controlMCPConfigs()
             let running = host.controlRunningConversationID.map { String($0.uuidString.prefix(8)) } ?? "none"
-            return ok("""
-            Sessions: \(all.count) (\(chats) chat, \(agents) agent)
-            Total tokens: \(tokens.formatted()), total cost: $\(String(format: "%.4f", cost))
-            MCP servers: \(servers.count) (\(servers.filter(\.isEnabled).count) enabled)
-            You are running in session: \(running)
-            """)
+            return ok(
+                """
+                Sessions: \(all.count) (\(chats) chat, \(agents) agent)
+                Total tokens: \(tokens.formatted()), total cost: $\(String(format: "%.4f", cost))
+                MCP servers: \(servers.count) (\(servers.filter(\.isEnabled).count) enabled)
+                You are running in session: \(running)
+                """)
 
         case "orb_list_sessions":
             let mode = string("mode")?.lowercased()
             let query = string("query")?.lowercased()
-            let rows = all
+            let rows =
+                all
                 .filter { mode == nil || $0.mode.rawValue.lowercased() == mode }
                 .filter { query == nil || $0.title.lowercased().contains(query!) }
                 .sorted { ($0.messages.last?.createdAt ?? $0.createdAt) > ($1.messages.last?.createdAt ?? $1.createdAt) }
@@ -190,7 +210,8 @@ package enum ORBControlTools {
             var hits: [String] = []
             outer: for conversation in all {
                 for message in conversation.messages where message.content.range(of: query, options: .caseInsensitive) != nil {
-                    hits.append("\(conversation.id.uuidString.prefix(8)) \"\(conversation.title)\" [\(message.role)]: \(snippet(message.content, around: query))")
+                    hits.append(
+                        "\(conversation.id.uuidString.prefix(8)) \"\(conversation.title)\" [\(message.role)]: \(snippet(message.content, around: query))")
                     if hits.count >= limit { break outer }
                 }
             }
@@ -267,7 +288,9 @@ package enum ORBControlTools {
                 // Enabling is the per-server approval (ToolPolicy.agentSession)
                 // and OP Mode skips prompts, so the agent may never grant it.
                 if configs[index].isEnabled { return ok("\(serverName) is already enabled.") }
-                return fail("Only you can enable an MCP server: enabling one gives the agent new abilities. Ask the user to turn on \"\(serverName)\" in Settings → MCP Servers.")
+                return fail(
+                    "Only you can enable an MCP server: enabling one gives the agent new abilities. Ask the user to turn on \"\(serverName)\" in Settings → MCP Servers."
+                )
             }
             let wasEnabled = configs[index].isEnabled
             configs[index].isEnabled = false

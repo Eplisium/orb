@@ -1,9 +1,9 @@
-import AppKit
 import AVFoundation
+import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // MARK: - Studio workflow helpers (wave 1)
 //
@@ -96,17 +96,20 @@ struct StudioReusePlan: Equatable {
         let prompt = creation.prompt ?? ""
         switch creation.kind {
         case .image:
-            return StudioReusePlan(section: .images,
-                                   values: ["ImagesView.prompt": prompt, "ImagesView.selectedModelId": creation.modelID],
-                                   speechMode: nil)
+            return StudioReusePlan(
+                section: .images,
+                values: ["ImagesView.prompt": prompt, "ImagesView.selectedModelId": creation.modelID],
+                speechMode: nil)
         case .video:
-            return StudioReusePlan(section: .video,
-                                   values: ["VideoView.prompt": prompt, "VideoView.selectedModelId": creation.modelID],
-                                   speechMode: nil)
+            return StudioReusePlan(
+                section: .video,
+                values: ["VideoView.prompt": prompt, "VideoView.selectedModelId": creation.modelID],
+                speechMode: nil)
         case .audio:
-            return StudioReusePlan(section: .speech,
-                                   values: ["SpeechView.text": prompt, "SpeechView.modelId": creation.modelID],
-                                   speechMode: .tts)
+            return StudioReusePlan(
+                section: .speech,
+                values: ["SpeechView.text": prompt, "SpeechView.modelId": creation.modelID],
+                speechMode: .tts)
         case .transcript, .embedding:
             return nil
         }
@@ -182,14 +185,18 @@ enum StudioDropFilter {
 
 extension View {
     /// File drop target with an accent outline while targeted.
-    func studioFileDrop(kind: StudioDropFilter.Kind, isTargeted: Binding<Bool>,
-                        perform: @escaping ([URL]) -> Void) -> some View {
+    func studioFileDrop(
+        kind: StudioDropFilter.Kind, isTargeted: Binding<Bool>,
+        perform: @escaping ([URL]) -> Void
+    ) -> some View {
         dropDestination(for: URL.self) { urls, _ in
             let accepted = StudioDropFilter.accept(urls: urls, kind: kind)
             guard !accepted.isEmpty else { return false }
             perform(accepted)
             return true
-        } isTargeted: { isTargeted.wrappedValue = $0 }
+        } isTargeted: {
+            isTargeted.wrappedValue = $0
+        }
         .overlay {
             if isTargeted.wrappedValue {
                 RoundedRectangle(cornerRadius: ORBMetrics.radiusMD)
@@ -220,7 +227,7 @@ enum EmbeddingMath {
     /// Symmetric N×N cosine matrix (diagonal 1 for non-zero vectors).
     static func cosineMatrix(_ vectors: [[Double]]) -> [[Double?]] {
         let n = vectors.count
-        var m = Array(repeating: Array<Double?>(repeating: nil, count: n), count: n)
+        var m = Array(repeating: [Double?](repeating: nil, count: n), count: n)
         for i in 0..<n {
             for j in i..<n {
                 let value = cosine(vectors[i], vectors[j])
@@ -264,7 +271,8 @@ struct EmbeddingResultSummary: Equatable {
 
     static func make(_ vectors: [(input: String, embedding: [Double])]) -> EmbeddingResultSummary {
         let rows = vectors.enumerated().map { index, vector in
-            Row(id: index, input: vector.input, dimensions: vector.embedding.count,
+            Row(
+                id: index, input: vector.input, dimensions: vector.embedding.count,
                 norm: EmbeddingMath.l2Norm(vector.embedding),
                 preview: vector.embedding.prefix(8).map { String(format: "%.4f", $0) }.joined(separator: ", ")
                     + (vector.embedding.count > 8 ? ", …" : ""),
@@ -275,8 +283,9 @@ struct EmbeddingResultSummary: Equatable {
         let best = EmbeddingMath.mostSimilarPair(matrix).map {
             "Most similar: #\($0.i + 1) and #\($0.j + 1) (cosine \(String(format: "%.3f", $0.score)))"
         }
-        return EmbeddingResultSummary(rows: rows, matrix: matrix, bestPair: best,
-                                      matrixTruncated: vectors.count > matrixLimit)
+        return EmbeddingResultSummary(
+            rows: rows, matrix: matrix, bestPair: best,
+            matrixTruncated: vectors.count > matrixLimit)
     }
 
     /// Computed off the main actor for large results.
@@ -313,7 +322,10 @@ final class AVAudioEngineAdapter: NSObject, StudioAudioEngine, AVAudioPlayerDele
         player.prepareToPlay()
     }
     var isPlaying: Bool { player.isPlaying }
-    var currentTime: TimeInterval { get { player.currentTime } set { player.currentTime = newValue } }
+    var currentTime: TimeInterval {
+        get { player.currentTime }
+        set { player.currentTime = newValue }
+    }
     var duration: TimeInterval { player.duration }
     func play() -> Bool { player.play() }
     func pause() { player.pause() }
@@ -416,29 +428,38 @@ struct StudioAudioPlayerBar: View {
     var body: some View {
         let loaded = playback.loadedID == creation.id
         VStack(alignment: .leading, spacing: 2) {
-        controls(loaded: loaded)
-        if let error = playback.error, playback.failedID == creation.id {
-            Text(error).font(ORBFont.caption).foregroundStyle(ORBTheme.warning)
-        }
+            controls(loaded: loaded)
+            if let error = playback.error, playback.failedID == creation.id {
+                Text(error).font(ORBFont.caption).foregroundStyle(ORBTheme.warning)
+            }
         }
     }
 
     private func controls(loaded: Bool) -> some View {
         HStack(spacing: ORBMetrics.spacingSM) {
-            Button { start(loaded: loaded) } label: {
+            Button {
+                start(loaded: loaded)
+            } label: {
                 Image(systemName: loaded && playback.isPlaying ? "pause.fill" : "play.fill")
             }
             .accessibilityLabel(loaded && playback.isPlaying ? "Pause" : "Play")
-            Button { playback.stop() } label: { Image(systemName: "stop.fill") }
-                .accessibilityLabel("Stop")
-                .disabled(!loaded)
+            Button {
+                playback.stop()
+            } label: {
+                Image(systemName: "stop.fill")
+            }
+            .accessibilityLabel("Stop")
+            .disabled(!loaded)
             Text(StudioAudioPlayback.timeText(loaded ? playback.currentTime : 0))
                 .font(ORBFont.caption.monospacedDigit()).foregroundStyle(ORBTheme.textSecondary)
-            Slider(value: Binding(get: { loaded ? playback.currentTime : 0 },
-                                  set: { if loaded { playback.seek(to: $0) } }),
-                   in: 0...max(loaded ? playback.duration : 1, 0.01))
-                .disabled(!loaded)
-                .accessibilityLabel("Playback position")
+            Slider(
+                value: Binding(
+                    get: { loaded ? playback.currentTime : 0 },
+                    set: { if loaded { playback.seek(to: $0) } }),
+                in: 0...max(loaded ? playback.duration : 1, 0.01)
+            )
+            .disabled(!loaded)
+            .accessibilityLabel("Playback position")
             Text(StudioAudioPlayback.timeText(loaded ? playback.duration : 0))
                 .font(ORBFont.caption.monospacedDigit()).foregroundStyle(ORBTheme.textSecondary)
         }

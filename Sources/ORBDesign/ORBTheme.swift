@@ -35,18 +35,20 @@ package enum ORBTheme {
     // follow the choice whenever their view re-renders.
 
     package static var accent: Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let pair = AccentChoice.current().palette
-            return (appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? pair.dark : pair.light).nsColor
-        })
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                let pair = AccentChoice.current().palette
+                return (appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? pair.dark : pair.light).nsColor
+            })
     }
 
     /// Deeper variant for accent-coloured text/links.
     package static var accentLink: Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let pair = AccentChoice.current().linkPalette
-            return (appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? pair.dark : pair.light).nsColor
-        })
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                let pair = AccentChoice.current().linkPalette
+                return (appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? pair.dark : pair.light).nsColor
+            })
     }
 
     /// Tinted background for accent-coloured chips and selections.

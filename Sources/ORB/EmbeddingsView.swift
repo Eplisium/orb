@@ -1,9 +1,9 @@
-import AppKit
 import AVFoundation
+import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // MARK: - Embeddings + rerank lab
 
@@ -36,7 +36,10 @@ struct EmbeddingsView: View {
     @Environment(ShellController.self) private var shell
     private let promptHistory = StudioPromptHistory(studio: .embeddings)
 
-    enum Tool: String, CaseIterable { case embed = "Embed", rerank = "Rerank" }
+    enum Tool: String, CaseIterable {
+        case embed = "Embed"
+        case rerank = "Rerank"
+    }
 
     private let accent = ORBTheme.accent
 
@@ -65,13 +68,16 @@ struct EmbeddingsView: View {
 
     private var headerBar: some View {
         HStack(spacing: 12) {
-            StudioHeader(title: "Embeddings & Rerank", subtitle: "Vectors for search · ordering for retrieval",
-                         icon: "chart.dots.scatter", accent: accent) {
+            StudioHeader(
+                title: "Embeddings & Rerank", subtitle: "Vectors for search · ordering for retrieval",
+                icon: "chart.dots.scatter", accent: accent
+            ) {
                 StudioPresetMenu(
                     studio: .embeddings,
                     snapshot: {
-                        StudioPreset.embeddingsSettings(model: modelId, dimensions: requestedDimensions, inputType: inputType,
-                                                        rerankModel: rerankModelId, topN: topN)
+                        StudioPreset.embeddingsSettings(
+                            model: modelId, dimensions: requestedDimensions, inputType: inputType,
+                            rerankModel: rerankModelId, topN: topN)
                     },
                     apply: { preset in
                         let v = EmbeddingsPresetValues(preset)
@@ -100,17 +106,21 @@ struct EmbeddingsView: View {
             PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
         }
         if tool == .embed {
-            StudioPrimaryButton(title: "Embed", busyTitle: service.isEmbedding ? "Embedding…" : "Saving…",
-                                isBusy: service.isEmbedding || isSaving,
-                                isEnabled: canEmbed, accent: accent, action: embed)
-                .keyboardShortcut(.return, modifiers: .command)
+            StudioPrimaryButton(
+                title: "Embed", busyTitle: service.isEmbedding ? "Embedding…" : "Saving…",
+                isBusy: service.isEmbedding || isSaving,
+                isEnabled: canEmbed, accent: accent, action: embed
+            )
+            .keyboardShortcut(.return, modifiers: .command)
             Text(embedCostLine).font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
-            StudioPrimaryButton(title: "Rerank", busyTitle: "Ranking…",
-                                isBusy: service.isReranking,
-                                isEnabled: canRerank, accent: accent, action: rerank)
-                .keyboardShortcut(.return, modifiers: .command)
+            StudioPrimaryButton(
+                title: "Rerank", busyTitle: "Ranking…",
+                isBusy: service.isReranking,
+                isEnabled: canRerank, accent: accent, action: rerank
+            )
+            .keyboardShortcut(.return, modifiers: .command)
             Text("Billed per request; usage is shown with the ranking.").font(.caption2).foregroundStyle(.secondary)
         }
     }
@@ -138,11 +148,13 @@ struct EmbeddingsView: View {
             HStack {
                 StudioLabel("Inputs to embed (one per line)")
                 Spacer(minLength: 0)
-                StudioPromptHistoryMenu(history: promptHistory, onPick: { inputText = $0 },
-                                        revision: promptHistoryRevision)
+                StudioPromptHistoryMenu(
+                    history: promptHistory, onPick: { inputText = $0 },
+                    revision: promptHistoryRevision)
             }
-            StudioPromptEditor(text: $inputText, placeholder: "One input per line…",
-                               accessibilityLabel: "Embedding inputs", height: 120)
+            StudioPromptEditor(
+                text: $inputText, placeholder: "One input per line…",
+                accessibilityLabel: "Embedding inputs", height: 120)
         }
         StudioGrid {
             StudioField("Dimensions (optional)") {
@@ -174,21 +186,25 @@ struct EmbeddingsView: View {
         let recent = recentEmbeddings
         return Group {
             if summary.rows.isEmpty && recent.isEmpty {
-                StudioEmptyState(icon: "chart.dots.scatter", title: "No vectors yet",
-                                 message: "Enter two or more lines to compare them by cosine similarity.",
-                                 accent: accent)
+                StudioEmptyState(
+                    icon: "chart.dots.scatter", title: "No vectors yet",
+                    message: "Enter two or more lines to compare them by cosine similarity.",
+                    accent: accent)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         if let usage = embedUsage {
-                            Text("Usage: \(usage.promptTokens.map { "\($0) input tokens" } ?? "input tokens unavailable") · \(usage.totalTokens.map { "\($0) total tokens" } ?? "total tokens unavailable") · \(usage.cost.map { String(format: "$%.5f", $0) } ?? "cost unavailable")")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(
+                                "Usage: \(usage.promptTokens.map { "\($0) input tokens" } ?? "input tokens unavailable") · \(usage.totalTokens.map { "\($0) total tokens" } ?? "total tokens unavailable") · \(usage.cost.map { String(format: "$%.5f", $0) } ?? "cost unavailable")"
+                            )
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                         }
                         if summary.matrix.count >= 2 {
                             StudioSectionTitle("Cosine similarity")
-                            EmbeddingSimilarityHeatMap(matrix: summary.matrix,
-                                                       labels: summary.rows.prefix(summary.matrix.count).map(\.input),
-                                                       accent: accent)
+                            EmbeddingSimilarityHeatMap(
+                                matrix: summary.matrix,
+                                labels: summary.rows.prefix(summary.matrix.count).map(\.input),
+                                accent: accent)
                             if let best = summary.bestPair {
                                 Text(best).font(.caption).foregroundStyle(.secondary)
                             }
@@ -257,8 +273,9 @@ struct EmbeddingsView: View {
             TextField("Query", text: $rerankQuery).textFieldStyle(.roundedBorder)
         }
         StudioField("Documents (one per line)") {
-            StudioPromptEditor(text: $rerankDocs, placeholder: "One document per line…",
-                               accessibilityLabel: "Rerank documents", height: 140)
+            StudioPromptEditor(
+                text: $rerankDocs, placeholder: "One document per line…",
+                accessibilityLabel: "Rerank documents", height: 140)
         }
         StudioField("Top N (optional)") {
             TextField("e.g. 3", text: $topN).textFieldStyle(.roundedBorder)
@@ -268,14 +285,17 @@ struct EmbeddingsView: View {
     private var rerankResultsPane: some View {
         Group {
             if rerankResults.isEmpty {
-                StudioEmptyState(icon: "list.number", title: "No ranking yet",
-                                 message: "Enter a query and documents, then Rerank.", accent: accent)
+                StudioEmptyState(
+                    icon: "list.number", title: "No ranking yet",
+                    message: "Enter a query and documents, then Rerank.", accent: accent)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         if let rerankUsage {
-                            Text("Usage: \(rerankUsage.searchUnits.map { "\($0) search units" } ?? "search units unavailable") · \(rerankUsage.totalTokens.map { "\($0) tokens" } ?? "tokens unavailable") · \(rerankUsage.cost.map { String(format: "$%.5f", $0) } ?? "cost unavailable")")
-                                .font(.caption).foregroundStyle(.secondary)
+                            Text(
+                                "Usage: \(rerankUsage.searchUnits.map { "\($0) search units" } ?? "search units unavailable") · \(rerankUsage.totalTokens.map { "\($0) tokens" } ?? "tokens unavailable") · \(rerankUsage.cost.map { String(format: "$%.5f", $0) } ?? "cost unavailable")"
+                            )
+                            .font(.caption).foregroundStyle(.secondary)
                         }
                         if let rerankProvider { Text("Provider: \(rerankProvider)").font(.caption).foregroundStyle(.secondary) }
                         StudioSectionTitle("Ranking")
@@ -352,8 +372,7 @@ struct EmbeddingsView: View {
                 pendingEmbedding = pending
                 await saveEmbedding(pending)
                 StudioNotifier.shared.finished(section: SidebarSection.embeddings.rawValue, title: "Embeddings ready", body: "Your embeddings finished.")
-            } catch is CancellationError { }
-            catch { errorMessage = error.localizedDescription }
+            } catch is CancellationError {} catch { errorMessage = error.localizedDescription }
         }
     }
 
@@ -362,8 +381,9 @@ struct EmbeddingsView: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            _ = try await creations.save(pending.payload, mimeType: "application/json", kind: .embedding,
-                                         modelID: pending.model, prompt: pending.prompt)
+            _ = try await creations.save(
+                pending.payload, mimeType: "application/json", kind: .embedding,
+                modelID: pending.model, prompt: pending.prompt)
             pendingEmbedding = nil
             errorMessage = nil
         } catch { errorMessage = "Vectors returned, but local save failed: \(error.localizedDescription)" }
@@ -380,9 +400,10 @@ struct EmbeddingsView: View {
         rerankProvider = nil
         Task {
             do {
-                let response = try await service.rerank(RerankRequest(
-                    model: model, query: query, documents: docs, topN: Int(topN)
-                ))
+                let response = try await service.rerank(
+                    RerankRequest(
+                        model: model, query: query, documents: docs, topN: Int(topN)
+                    ))
                 rankedDocuments = docs
                 rerankResults = response.results
                 rerankUsage = response.usage
@@ -457,8 +478,9 @@ struct EmbeddingSimilarityHeatMap: View {
                             }
                             .frame(width: side, height: side)
                             .help(value.map { "#\(i + 1) vs #\(j + 1): \(String(format: "%.4f", $0))" } ?? "Not comparable")
-                            .accessibilityLabel(value.map { "Input \(i + 1) versus \(j + 1), cosine \(String(format: "%.2f", $0))" }
-                                                ?? "Input \(i + 1) versus \(j + 1), not comparable")
+                            .accessibilityLabel(
+                                value.map { "Input \(i + 1) versus \(j + 1), cosine \(String(format: "%.2f", $0))" }
+                                    ?? "Input \(i + 1) versus \(j + 1), not comparable")
                         }
                     }
                 }

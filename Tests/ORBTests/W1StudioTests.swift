@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 @testable import ORBDesign
@@ -11,10 +12,13 @@ private func w1StudioSource(_ name: String) throws -> String {
     try ORBSourceTree.readOrThrow(name)
 }
 
-private func w1StudioCreation(_ kind: SavedCreation.Kind, prompt: String? = "a cat", model: String = "acme/model",
-                              mime: String = "image/png") -> SavedCreation {
-    SavedCreation(id: UUID(), kind: kind, modelID: model, prompt: prompt, mimeType: mime,
-                  createdAt: Date(), assetPath: "", checksum: "")
+private func w1StudioCreation(
+    _ kind: SavedCreation.Kind, prompt: String? = "a cat", model: String = "acme/model",
+    mime: String = "image/png"
+) -> SavedCreation {
+    SavedCreation(
+        id: UUID(), kind: kind, modelID: model, prompt: prompt, mimeType: mime,
+        createdAt: Date(), assetPath: "", checksum: "")
 }
 
 // MARK: - V-4 public catalog discovery
@@ -26,7 +30,7 @@ struct W1StudioPublicCatalogTests {
     func catalogsAreUnauthenticated() async throws {
         let transport = MockMediaTransport(responses: [
             .json(#"{"data":[]}"#), .json(#"{"data":[]}"#), .json(#"{"data":[]}"#), .json(#"{"data":[]}"#),
-            .json(#"{"id":"a/b","endpoints":[]}"#)
+            .json(#"{"id":"a/b","endpoints":[]}"#),
         ])
         await ImageGenService(transport: transport).fetchModels()
         await VideoGenService(transport: transport, jobController: JobController(database: DatabaseManager())).fetchModels()
@@ -51,8 +55,10 @@ struct W1StudioPublicCatalogTests {
     @Test("Paid and non-catalog routes are refused by publicRequest")
     func publicRequestRefusesOtherRoutes() {
         let transport = MockMediaTransport(responses: [])
-        for path in ["videos", "images", "embeddings", "rerank", "files", "images/models/a/b/c/endpoints",
-                     "images/models//endpoints", "https://evil.example/models"] {
+        for path in [
+            "videos", "images", "embeddings", "rerank", "files", "images/models/a/b/c/endpoints",
+            "images/models//endpoints", "https://evil.example/models",
+        ] {
             #expect(throws: (any Error).self) { _ = try transport.publicRequest(path: path) }
         }
         #expect(MediaTransport.isPublicCatalogPath("images/models/a/b/endpoints"))
@@ -70,7 +76,7 @@ struct W1StudioPublicCatalogTests {
     func discoveryRetry() async {
         let transport = MockMediaTransport(responses: [
             .status(503, #"{"error":{"message":"busy"}}"#),
-            .json(#"{"data":[{"id":"x/tts","name":"TTS","pricing":{"prompt":"0.000015"}}]}"#)
+            .json(#"{"data":[{"id":"x/tts","name":"TTS","pricing":{"prompt":"0.000015"}}]}"#),
         ])
         let choices = ModalityModelChoices(catalog: GenerateModelCatalog(transport: transport))
         await choices.load("speech")
@@ -85,13 +91,13 @@ struct W1StudioPublicCatalogTests {
     @Test("Catalog pricing decodes leniently and never drops a model")
     func lenientPricing() throws {
         let json = #"""
-        {"data":[
-          {"id":"a","name":"A","pricing":{"prompt":"0.1"}},
-          {"id":"b","name":"B","pricing":{"prompt":0.2}},
-          {"id":"c","name":"C"},
-          {"id":"d","name":"D","pricing":"weird"}
-        ]}
-        """#
+            {"data":[
+              {"id":"a","name":"A","pricing":{"prompt":"0.1"}},
+              {"id":"b","name":"B","pricing":{"prompt":0.2}},
+              {"id":"c","name":"C"},
+              {"id":"d","name":"D","pricing":"weird"}
+            ]}
+            """#
         struct List: Decodable { let data: [GenerateCatalogModel] }
         let list = try JSONDecoder().decode(List.self, from: Data(json.utf8))
         #expect(list.data.map(\.id) == ["a", "b", "c", "d"])
@@ -143,16 +149,20 @@ struct W1StudioCostEstimateTests {
 
     @Test("Video uses the matching SKU × duration, in dollars from cents")
     func video() {
-        let gemini = ["duration_seconds_with_audio": "0.1", "duration_seconds_with_audio_720p": "0.07",
-                      "duration_seconds_with_audio_4k": "0.2"]
+        let gemini = [
+            "duration_seconds_with_audio": "0.1", "duration_seconds_with_audio_720p": "0.07",
+            "duration_seconds_with_audio_4k": "0.2",
+        ]
         let e720 = StudioCostEstimate.video(skus: gemini, durationSeconds: 8, resolution: "720p", audio: nil, usesFrames: false)
         #expect(abs((e720?.low ?? 0) - 0.56) < 1e-9)
         #expect(e720?.basis == "8 s at 720p")
         let eDefault = StudioCostEstimate.video(skus: gemini, durationSeconds: 5, resolution: nil, audio: nil, usesFrames: false)
         #expect(abs((eDefault?.low ?? 0) - 0.5) < 1e-9)
 
-        let grok = ["cents_per_image_input": "1", "cents_per_video_output_second_480p": "2",
-                    "cents_per_video_output_second_720p": "3"]
+        let grok = [
+            "cents_per_image_input": "1", "cents_per_video_output_second_480p": "2",
+            "cents_per_video_output_second_720p": "3",
+        ]
         let g = StudioCostEstimate.video(skus: grok, durationSeconds: 10, resolution: "720p", audio: nil, usesFrames: true)
         #expect(abs((g?.low ?? 0) - 0.30) < 1e-9)
         // Per-second pricing without a duration cannot be estimated.
@@ -252,10 +262,11 @@ struct W1StudioVideoSubmitTests {
         let service = VideoGenService(transport: transport, jobController: controller)
         let submitted = W1StudioFlag()
         let run = Task {
-            try await service.submitAndPoll(VideoGenRequest(model: "m", prompt: "p"),
-                                            pollInterval: .milliseconds(5),
-                                            reportingSubmission: { job in submitted.set(job.id) },
-                                            onUpdate: { _ in })
+            try await service.submitAndPoll(
+                VideoGenRequest(model: "m", prompt: "p"),
+                pollInterval: .milliseconds(5),
+                reportingSubmission: { job in submitted.set(job.id) },
+                onUpdate: { _ in })
         }
         for _ in 0..<300 where submitted.value == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(submitted.value == "job-w1-submit")
@@ -270,9 +281,10 @@ struct W1StudioVideoSubmitTests {
         let transport = MockMediaTransport(responses: [.status(400, #"{"error":{"message":"nope"}}"#)])
         let service = VideoGenService(transport: transport, jobController: controller)
         let submitted = W1StudioFlag()
-        _ = try? await service.submitAndPoll(VideoGenRequest(model: "m", prompt: "p"),
-                                             reportingSubmission: { job in submitted.set(job.id) },
-                                             onUpdate: { _ in })
+        _ = try? await service.submitAndPoll(
+            VideoGenRequest(model: "m", prompt: "p"),
+            reportingSubmission: { job in submitted.set(job.id) },
+            onUpdate: { _ in })
         #expect(transport.submissions().count == 1)
         #expect(submitted.value == nil)
     }
@@ -281,7 +293,7 @@ struct W1StudioVideoSubmitTests {
     func trailingClosureStillBindsOnUpdate() async throws {
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-w1-tc","status":"queued"}"#),
-            .json(#"{"id":"job-w1-tc","status":"completed"}"#)
+            .json(#"{"id":"job-w1-tc","status":"completed"}"#),
         ])
         let service = VideoGenService(transport: transport, jobController: JobController(database: DatabaseManager()))
         let updates = W1StudioCounter()
@@ -295,8 +307,10 @@ struct W1StudioVideoSubmitTests {
     func gate() {
         #expect(VideoSubmitGate.canSubmit(hasModel: true, hasPrompt: true, hasKey: true, postingSubmits: 0, pollingJobs: 2))
         #expect(!VideoSubmitGate.canSubmit(hasModel: true, hasPrompt: true, hasKey: true, postingSubmits: 1, pollingJobs: 0))
-        #expect(!VideoSubmitGate.canSubmit(hasModel: true, hasPrompt: true, hasKey: true, postingSubmits: 0,
-                                           pollingJobs: VideoSubmitGate.maxConcurrentJobs))
+        #expect(
+            !VideoSubmitGate.canSubmit(
+                hasModel: true, hasPrompt: true, hasKey: true, postingSubmits: 0,
+                pollingJobs: VideoSubmitGate.maxConcurrentJobs))
         #expect(!VideoSubmitGate.canSubmit(hasModel: true, hasPrompt: true, hasKey: false, postingSubmits: 0, pollingJobs: 0))
     }
 
@@ -627,9 +641,10 @@ struct W1StudioAudioTests {
 @Suite("W1 studio: off-main file reads and Library default (STUDIO-10/11)")
 struct W1StudioFileTests {
     private func pngFile() throws -> URL {
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8,
-                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         let data = try #require(rep.representation(using: .png, properties: [:]))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("w1studio-\(UUID().uuidString).png")
         try data.write(to: url)
@@ -706,7 +721,7 @@ struct W1StudioLayoutContractTests {
     func inStudioPlayback() throws {
         let actions = try w1StudioSource("CreationActions.swift")
         #expect(actions.contains("VideoPlayer(player: player)"))
-        #expect(actions.contains(".onDisappear { player?.pause(); player = nil }"))
+        #expect(actions.split(whereSeparator: \.isWhitespace).joined(separator: " ").contains(".onDisappear { player?.pause(); player = nil }"))
         #expect((try w1StudioSource("VideoView.swift")).contains("SavedVideoPlayerCard("))
         #expect((try w1StudioSource("LibraryView.swift")).contains("videoPoster("))
     }

@@ -33,7 +33,8 @@ package enum MediaEndpointURL {
         }
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~!$&'()*+,;=:@")
-        let encoded = path
+        let encoded =
+            path
             .split(separator: "/", omittingEmptySubsequences: true)
             .map { segment -> String in
                 let raw = String(segment).removingPercentEncoding ?? String(segment)
@@ -147,7 +148,7 @@ open class MediaTransport: @unchecked Sendable {
     /// Catalog routes that OpenRouter serves without authentication, so a
     /// studio can list models before any key exists (V-4).
     static let publicCatalogPaths: Set<String> = [
-        "images/models", "videos/models", "embeddings/models", "models", "providers"
+        "images/models", "videos/models", "embeddings/models", "models", "providers",
     ]
 
     /// True for a public catalog path, including an image model's
@@ -253,10 +254,11 @@ open class MediaTransport: @unchecked Sendable {
             throw MediaServiceError.transport("Invalid response from OpenRouter.")
         }
         guard (200..<300).contains(http.statusCode) else {
-            let head = (try? FileHandle(forReadingFrom: owned)).flatMap { handle -> Data? in
-                defer { try? handle.close() }
-                return try? handle.read(upToCount: 4096)
-            } ?? Data()
+            let head =
+                (try? FileHandle(forReadingFrom: owned)).flatMap { handle -> Data? in
+                    defer { try? handle.close() }
+                    return try? handle.read(upToCount: 4096)
+                } ?? Data()
             try? FileManager.default.removeItem(at: owned)
             throw MediaServiceError.http(status: http.statusCode, message: Self.errorMessage(from: head))
         }

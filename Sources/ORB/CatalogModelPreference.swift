@@ -27,8 +27,10 @@ enum CatalogModelPreference {
         /// Catalog `created` (Unix seconds); newer versions of a family win.
         var created: Double?
 
-        init(id: String, inputModalities: [String] = [], outputModalities: [String] = [],
-             supportsTools: Bool = false, created: Double? = nil) {
+        init(
+            id: String, inputModalities: [String] = [], outputModalities: [String] = [],
+            supportsTools: Bool = false, created: Double? = nil
+        ) {
             self.id = id
             self.inputModalities = inputModalities
             self.outputModalities = outputModalities
@@ -37,8 +39,9 @@ enum CatalogModelPreference {
         }
 
         init(_ model: ModelInfo) {
-            self.init(id: model.id, inputModalities: model.inputModalities, outputModalities: model.outputModalities,
-                      supportsTools: model.supportsTools, created: model.created)
+            self.init(
+                id: model.id, inputModalities: model.inputModalities, outputModalities: model.outputModalities,
+                supportsTools: model.supportsTools, created: model.created)
         }
 
         /// `:batch` variants are served only through the Batches API, not

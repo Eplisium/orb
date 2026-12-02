@@ -1,6 +1,7 @@
-import Testing
-import SwiftUI
 import Foundation
+import SwiftUI
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -8,10 +9,11 @@ private func job(
     _ poll: JobPollingState, submission: JobSubmissionState = .submitted, remote: String? = "r1",
     status: String? = nil, cost: Double? = nil, error: String? = nil, age: TimeInterval = 0, kind: String = "video"
 ) -> JobRecord {
-    JobRecord(id: UUID(), remoteID: remote, kind: kind, submissionState: submission, pollingState: poll,
-              lastRemoteStatus: status, conversationID: nil, messageID: nil, modelID: "g/video",
-              usageCost: cost, recoverableError: error,
-              createdAt: Date(timeIntervalSince1970: 1_000_000 - age), updatedAt: Date(timeIntervalSince1970: 1_000_000 - age))
+    JobRecord(
+        id: UUID(), remoteID: remote, kind: kind, submissionState: submission, pollingState: poll,
+        lastRemoteStatus: status, conversationID: nil, messageID: nil, modelID: "g/video",
+        usageCost: cost, recoverableError: error,
+        createdAt: Date(timeIntervalSince1970: 1_000_000 - age), updatedAt: Date(timeIntervalSince1970: 1_000_000 - age))
 }
 
 @Suite("Phase 6: job tray presentation")

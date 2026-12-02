@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -7,10 +8,14 @@ private actor AgentBackendFixScriptClient: OpenRouterClientProtocol {
     var turn = 0
     func stream(_ request: OpenRouterRequest) async throws -> AsyncThrowingStream<OpenRouterStreamEvent, Error> {
         turn += 1
-        let events: [OpenRouterStreamEvent] = turn == 1 ? [
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "audit-1", type: "function", name: "run_command", arguments: #"{"command":"audit-placeholder-never-executed"}"#),
-            .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
-        ] : [.contentDelta(choiceIndex: 0, text: "Done."), .done]
+        let events: [OpenRouterStreamEvent] =
+            turn == 1
+            ? [
+                .toolCallFragment(
+                    choiceIndex: 0, toolIndex: 0, id: "audit-1", type: "function", name: "run_command",
+                    arguments: #"{"command":"audit-placeholder-never-executed"}"#),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
+            ] : [.contentDelta(choiceIndex: 0, text: "Done."), .done]
         return AsyncThrowingStream { continuation in
             for event in events { continuation.yield(event) }
             continuation.finish()
@@ -22,12 +27,18 @@ private actor AgentBackendFixPartialUsageClient: OpenRouterClientProtocol {
     var turn = 0
     func stream(_ request: OpenRouterRequest) async throws -> AsyncThrowingStream<OpenRouterStreamEvent, Error> {
         turn += 1
-        let events: [OpenRouterStreamEvent] = turn == 1 ? [
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "cost-1", type: "function", name: "fetch_url", arguments: #"{"url":"https://example.invalid/"}"#),
-            .usage(ChatUsage(promptTokens: 10, completionTokens: 10, totalTokens: 20, cost: nil)),
-            .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
-        ] : [.contentDelta(choiceIndex: 0, text: "Done."),
-             .usage(ChatUsage(promptTokens: 10, completionTokens: 10, totalTokens: 20, cost: 0.02)), .done]
+        let events: [OpenRouterStreamEvent] =
+            turn == 1
+            ? [
+                .toolCallFragment(
+                    choiceIndex: 0, toolIndex: 0, id: "cost-1", type: "function", name: "fetch_url", arguments: #"{"url":"https://example.invalid/"}"#),
+                .usage(ChatUsage(promptTokens: 10, completionTokens: 10, totalTokens: 20, cost: nil)),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
+            ]
+            : [
+                .contentDelta(choiceIndex: 0, text: "Done."),
+                .usage(ChatUsage(promptTokens: 10, completionTokens: 10, totalTokens: 20, cost: 0.02)), .done,
+            ]
         return AsyncThrowingStream { continuation in
             for event in events { continuation.yield(event) }
             continuation.finish()
@@ -97,7 +108,8 @@ struct AgentBackendFixReproTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         try "first\nsecond".write(to: dir.appendingPathComponent("fixture.txt"), atomically: true, encoding: .utf8)
-        let result = try await NativeAgentTools.execute(name: "read_file",
+        let result = try await NativeAgentTools.execute(
+            name: "read_file",
             argumentsJSON: "{\"path\":\"fixture.txt\",\"offset\":\(offset),\"limit\":\(Int.max)}",
             workspace: dir.path, fullComputerAccess: true, constrainPathsToWorkspace: true)
         #expect(result.isError == (offset < 1))

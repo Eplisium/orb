@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -15,28 +16,31 @@ struct ConversationAutoFollowTests {
     /// A reading as `onScrollGeometryChange` reports it: `offset` is the
     /// visible rect's distance into the content (scrolled-down distance).
     private func metrics(offset: CGFloat, height: CGFloat, viewport: CGFloat? = nil) -> ConversationScrollMetrics {
-        ConversationScrollMetrics(top: -offset, contentHeight: height,
-                                  viewportHeight: viewport ?? self.viewport, bottomPadding: padding)
+        ConversationScrollMetrics(
+            top: -offset, contentHeight: height,
+            viewportHeight: viewport ?? self.viewport, bottomPadding: padding)
     }
 
     @Test("ScrollGeometry maps to the content top the old preference key measured")
     func geometryMapping() {
-        let geometry = ScrollGeometry(contentOffset: CGPoint(x: 0, y: 340), contentSize: CGSize(width: 800, height: 2_000),
-                                      contentInsets: EdgeInsets(), containerSize: CGSize(width: 800, height: 600))
+        let geometry = ScrollGeometry(
+            contentOffset: CGPoint(x: 0, y: 340), contentSize: CGSize(width: 800, height: 2_000),
+            contentInsets: EdgeInsets(), containerSize: CGSize(width: 800, height: 600))
         let reading = ConversationScrollMetrics(geometry, bottomPadding: 28)
         #expect(reading.top == -340)
         #expect(reading.contentHeight == 2_000)
         #expect(reading.viewportHeight == 600)
         // The 1-pt sentinel ends where the LazyVStack ends: above the padding.
-        let sentinel: CGFloat = 1_632  // -340 + 2000 - 28
+        let sentinel: CGFloat = 1_632 // -340 + 2000 - 28
         #expect(reading.sentinelBottom == sentinel)
     }
 
     @Test("a top content inset reads as the content origin, as the named coordinate space did")
     func insetMapping() {
-        let geometry = ScrollGeometry(contentOffset: CGPoint(x: 0, y: -12), contentSize: CGSize(width: 800, height: 900),
-                                      contentInsets: EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0),
-                                      containerSize: CGSize(width: 800, height: 600))
+        let geometry = ScrollGeometry(
+            contentOffset: CGPoint(x: 0, y: -12), contentSize: CGSize(width: 800, height: 900),
+            contentInsets: EdgeInsets(top: 12, leading: 0, bottom: 0, trailing: 0),
+            containerSize: CGSize(width: 800, height: 600))
         #expect(ConversationScrollMetrics(geometry, bottomPadding: 28).top == 12)
     }
 
@@ -61,9 +65,9 @@ struct ConversationAutoFollowTests {
         var offset: CGFloat = 1_400
         var stopped = false
         for _ in 0..<5 {
-            offset -= 35            // wheel tick up (5 × 35 = 175 pt of travel)
+            offset -= 35 // wheel tick up (5 × 35 = 175 pt of travel)
             stopped = follow.observe(metrics(offset: offset, height: 2_000)) || stopped
-            offset += 5             // tiny follow correction back down
+            offset += 5 // tiny follow correction back down
             stopped = follow.observe(metrics(offset: offset, height: 2_000)) || stopped
         }
         #expect(follow.followsLatest)
@@ -178,13 +182,13 @@ struct ConversationAutoFollowTests {
         var reengaged = 0
         for step in 0..<5_000 {
             switch generator.next() % 10 {
-            case 0, 1, 2: height += CGFloat(generator.next() % 120)                 // streaming growth
-            case 3: height = max(1_200, height - CGFloat(generator.next() % 150))   // reasoning collapse
-            case 4, 5: offset -= CGFloat(generator.next() % 60)                     // wheel up
-            case 6: offset += CGFloat(generator.next() % 160)                       // wheel down
-            case 7: if reference.followsLatest { offset = height - viewport }      // follow-scroll
-            case 8: viewport = CGFloat(500 + generator.next() % 300)                // window resize
-            default: offset = height - viewport                                     // jump / End key
+            case 0, 1, 2: height += CGFloat(generator.next() % 120) // streaming growth
+            case 3: height = max(1_200, height - CGFloat(generator.next() % 150)) // reasoning collapse
+            case 4, 5: offset -= CGFloat(generator.next() % 60) // wheel up
+            case 6: offset += CGFloat(generator.next() % 160) // wheel down
+            case 7: if reference.followsLatest { offset = height - viewport } // follow-scroll
+            case 8: viewport = CGFloat(500 + generator.next() % 300) // window resize
+            default: offset = height - viewport // jump / End key
             }
             offset = min(max(0, offset), max(0, height - viewport))
             let reading = metrics(offset: offset, height: height, viewport: viewport)
@@ -223,20 +227,26 @@ struct ConversationFollowScrollTests {
     func throttle() {
         let start = ContinuousClock.now
         #expect(FollowScrollThrottle.decide(now: start, lastScroll: nil, hasPendingScroll: false) == .scrollNow)
-        #expect(FollowScrollThrottle.decide(now: start + .milliseconds(10), lastScroll: start, hasPendingScroll: false)
+        #expect(
+            FollowScrollThrottle.decide(now: start + .milliseconds(10), lastScroll: start, hasPendingScroll: false)
                 == .scrollAfter(.milliseconds(23)))
-        #expect(FollowScrollThrottle.decide(now: start + .milliseconds(10), lastScroll: start, hasPendingScroll: true)
+        #expect(
+            FollowScrollThrottle.decide(now: start + .milliseconds(10), lastScroll: start, hasPendingScroll: true)
                 == .alreadyQueued)
-        #expect(FollowScrollThrottle.decide(now: start + .milliseconds(33), lastScroll: start, hasPendingScroll: true)
+        #expect(
+            FollowScrollThrottle.decide(now: start + .milliseconds(33), lastScroll: start, hasPendingScroll: true)
                 == .scrollNow)
         #expect(FollowScrollThrottle.interval == .milliseconds(33))
     }
 
-    private func reply(_ content: String, reasoning: String? = nil, tools: [ToolCallDisplay]? = nil,
-                       images: Int = 0) -> ChatMessage {
+    private func reply(
+        _ content: String, reasoning: String? = nil, tools: [ToolCallDisplay]? = nil,
+        images: Int = 0
+    ) -> ChatMessage {
         let attachments = (0..<images).map { _ in ChatImageAttachment(dataURL: "data:image/png;base64,AA==") }
-        return ChatMessage(role: "assistant", content: content, images: attachments.isEmpty ? nil : attachments,
-                           toolCalls: tools, reasoning: reasoning)
+        return ChatMessage(
+            role: "assistant", content: content, images: attachments.isEmpty ? nil : attachments,
+            toolCalls: tools, reasoning: reasoning)
     }
 
     @Test("every source of transcript growth changes the key")
@@ -347,8 +357,9 @@ struct ConversationScreenRenderTests {
 
     private func makeService(reply: String? = nil) -> ChatService {
         let scripts: [WaveScriptedClient.Script] = reply.map { [.init(events: [.contentDelta(choiceIndex: 0, text: $0), .done])] } ?? []
-        return ChatService(client: WaveScriptedClient(scripts), store: CountingConversationStore(),
-                           apiKeyProvider: { "fixture" }, mcpServerProvider: { [] })
+        return ChatService(
+            client: WaveScriptedClient(scripts), store: CountingConversationStore(),
+            apiKeyProvider: { "fixture" }, mcpServerProvider: { [] })
     }
 
     private func render<V: View>(_ view: V) -> NSBitmapImageRep? {

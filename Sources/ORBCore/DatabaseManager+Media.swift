@@ -16,7 +16,8 @@ extension DatabaseManager {
         try addColumnIfMissing(table: "jobs", column: "saved_creation_id", definition: "TEXT")
         // Durable deletion intent commits together with metadata removal, before
         // any unlink. A failed cleanup/acknowledgement leaves this inventory intact.
-        try execChecked("""
+        try execChecked(
+            """
             CREATE TABLE IF NOT EXISTS asset_deletions (
                 checksum TEXT NOT NULL,
                 relative_path TEXT NOT NULL,
@@ -43,7 +44,9 @@ extension DatabaseManager {
         let identity: String
         if let origin, UUID(uuidString: origin[0]) != nil, origin[1] == "1", origin[2] == catalogStorageIdentity {
             identity = origin[0]
-        } else { identity = UUID().uuidString }
+        } else {
+            identity = UUID().uuidString
+        }
         try libraryExecute("INSERT OR IGNORE INTO asset_catalog(singleton,identity) VALUES (1,?);", [identity])
         try migrateLibraryOwnership()
     }
@@ -55,7 +58,8 @@ extension DatabaseManager {
         let stmt = try checkedAssetStatement("SELECT identity, root FROM asset_catalog WHERE singleton = 1;")
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_step(stmt) == SQLITE_ROW,
-              let identity = columnTextOrNil(stmt, 0), UUID(uuidString: identity) != nil else {
+            let identity = columnTextOrNil(stmt, 0), UUID(uuidString: identity) != nil
+        else {
             throw DatabaseManagerError.operationFailed("Invalid asset catalog identity")
         }
         if let existing = columnTextOrNil(stmt, 1) {
@@ -165,7 +169,7 @@ extension DatabaseManager {
         }
         defer { sqlite3_finalize(stmt) }
         let textFields: [(Int32, String?)] = [
-            (1, record.prompt), (2, record.savedCreationID?.uuidString), (3, record.id.uuidString)
+            (1, record.prompt), (2, record.savedCreationID?.uuidString), (3, record.id.uuidString),
         ]
         for (index, value) in textFields {
             let result = value.map { Self.bindText(stmt, index, $0) } ?? sqlite3_bind_null(stmt, index)
@@ -178,7 +182,8 @@ extension DatabaseManager {
     /// lifecycle mutations use the checked single-statement loaders instead.
     func withMediaFields(_ records: [JobRecord]) -> [JobRecord] {
         guard !records.isEmpty,
-              let stmt = prepare("SELECT id, prompt, saved_creation_id FROM jobs;") else { return records }
+            let stmt = prepare("SELECT id, prompt, saved_creation_id FROM jobs;")
+        else { return records }
         defer { sqlite3_finalize(stmt) }
         var extras: [String: (String?, UUID?)] = [:]
         while sqlite3_step(stmt) == SQLITE_ROW {
@@ -213,35 +218,36 @@ extension DatabaseManager {
     /// the same decoding as `loadTestResults`.
     package func loadAllTestResults() -> [TestRunResult] {
         let sql = """
-        SELECT id, scenario_id, scenario_title, category, model_id, response,
-               prompt_tokens, completion_tokens, total_tokens, cost, latency_ms,
-               success, error_message, output_path, timestamp, ttft_ms, tokens_per_sec
-        FROM test_results ORDER BY timestamp DESC;
-        """
+            SELECT id, scenario_id, scenario_title, category, model_id, response,
+                   prompt_tokens, completion_tokens, total_tokens, cost, latency_ms,
+                   success, error_message, output_path, timestamp, ttft_ms, tokens_per_sec
+            FROM test_results ORDER BY timestamp DESC;
+            """
         guard let stmt = prepare(sql) else { return [] }
         defer { sqlite3_finalize(stmt) }
         var results: [TestRunResult] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             let category = TestCategory(rawValue: columnTextOrNil(stmt, 3) ?? "") ?? .webDevelopment
-            results.append(TestRunResult(
-                id: UUID(uuidString: columnTextOrNil(stmt, 0) ?? "") ?? UUID(),
-                scenarioId: columnTextOrNil(stmt, 1) ?? "",
-                scenarioTitle: columnTextOrNil(stmt, 2) ?? "",
-                category: category,
-                modelId: columnTextOrNil(stmt, 4) ?? "",
-                response: columnTextOrNil(stmt, 5) ?? "",
-                promptTokens: Int(sqlite3_column_int(stmt, 6)),
-                completionTokens: Int(sqlite3_column_int(stmt, 7)),
-                totalTokens: Int(sqlite3_column_int(stmt, 8)),
-                cost: sqlite3_column_double(stmt, 9),
-                latencyMs: Int(sqlite3_column_int(stmt, 10)),
-                success: sqlite3_column_int(stmt, 11) == 1,
-                errorMessage: columnTextOrNil(stmt, 12),
-                outputPath: columnTextOrNil(stmt, 13),
-                timestamp: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 14)),
-                ttftMs: sqlite3_column_type(stmt, 15) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(stmt, 15)),
-                tokensPerSec: sqlite3_column_type(stmt, 16) == SQLITE_NULL ? nil : sqlite3_column_double(stmt, 16)
-            ))
+            results.append(
+                TestRunResult(
+                    id: UUID(uuidString: columnTextOrNil(stmt, 0) ?? "") ?? UUID(),
+                    scenarioId: columnTextOrNil(stmt, 1) ?? "",
+                    scenarioTitle: columnTextOrNil(stmt, 2) ?? "",
+                    category: category,
+                    modelId: columnTextOrNil(stmt, 4) ?? "",
+                    response: columnTextOrNil(stmt, 5) ?? "",
+                    promptTokens: Int(sqlite3_column_int(stmt, 6)),
+                    completionTokens: Int(sqlite3_column_int(stmt, 7)),
+                    totalTokens: Int(sqlite3_column_int(stmt, 8)),
+                    cost: sqlite3_column_double(stmt, 9),
+                    latencyMs: Int(sqlite3_column_int(stmt, 10)),
+                    success: sqlite3_column_int(stmt, 11) == 1,
+                    errorMessage: columnTextOrNil(stmt, 12),
+                    outputPath: columnTextOrNil(stmt, 13),
+                    timestamp: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 14)),
+                    ttftMs: sqlite3_column_type(stmt, 15) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(stmt, 15)),
+                    tokensPerSec: sqlite3_column_type(stmt, 16) == SQLITE_NULL ? nil : sqlite3_column_double(stmt, 16)
+                ))
         }
         return results
     }
@@ -252,21 +258,22 @@ extension DatabaseManager {
     /// the per-model leaderboard.
     func loadExperimentRunSummaries() -> [ExperimentRunSummary] {
         let sql = """
-        SELECT model_id, verdict, started_at, finished_at, known_cost
-        FROM experiment_runs ORDER BY started_at DESC;
-        """
+            SELECT model_id, verdict, started_at, finished_at, known_cost
+            FROM experiment_runs ORDER BY started_at DESC;
+            """
         guard let stmt = prepare(sql) else { return [] }
         defer { sqlite3_finalize(stmt) }
         var rows: [ExperimentRunSummary] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             let started = sqlite3_column_double(stmt, 2)
             let finished = sqlite3_column_double(stmt, 3)
-            rows.append(ExperimentRunSummary(
-                modelID: columnTextOrNil(stmt, 0) ?? "",
-                verdict: columnTextOrNil(stmt, 1) ?? "",
-                latencySeconds: max(0, finished - started),
-                knownCost: columnDoubleOrNil(stmt, 4)
-            ))
+            rows.append(
+                ExperimentRunSummary(
+                    modelID: columnTextOrNil(stmt, 0) ?? "",
+                    verdict: columnTextOrNil(stmt, 1) ?? "",
+                    latencySeconds: max(0, finished - started),
+                    knownCost: columnDoubleOrNil(stmt, 4)
+                ))
         }
         return rows
     }

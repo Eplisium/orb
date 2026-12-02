@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -69,60 +70,60 @@ final class MockManagementTransport: @unchecked Sendable {
 
 private enum ManagementFixtures {
     static let keys = """
-    {"data":[{"byok_usage":17.38,"byok_usage_daily":17.38,"byok_usage_monthly":17.38,"byok_usage_weekly":17.38,"created_at":"2025-08-24T10:30:00Z","creator_user_id":"user_2dHFtVWx2n56w6HkM0000000000","disabled":false,"expires_at":"2027-12-31T23:59:59Z","hash":"f01d52606dc8f0a8303a7b5cc3fa07109c2e346cec7c0a16b40de462992ce943","include_byok_in_limit":false,"label":"Production API Key","limit":100,"limit_remaining":74.5,"limit_reset":"monthly","name":"My Production Key","updated_at":"2025-08-24T15:45:00Z","usage":25.5,"usage_daily":25.5,"usage_monthly":25.5,"usage_weekly":25.5,"workspace_id":"0df9e665-d932-5740-b2c7-b52af166bc11"}]}
-    """
+        {"data":[{"byok_usage":17.38,"byok_usage_daily":17.38,"byok_usage_monthly":17.38,"byok_usage_weekly":17.38,"created_at":"2025-08-24T10:30:00Z","creator_user_id":"user_2dHFtVWx2n56w6HkM0000000000","disabled":false,"expires_at":"2027-12-31T23:59:59Z","hash":"f01d52606dc8f0a8303a7b5cc3fa07109c2e346cec7c0a16b40de462992ce943","include_byok_in_limit":false,"label":"Production API Key","limit":100,"limit_remaining":74.5,"limit_reset":"monthly","name":"My Production Key","updated_at":"2025-08-24T15:45:00Z","usage":25.5,"usage_daily":25.5,"usage_monthly":25.5,"usage_weekly":25.5,"workspace_id":"0df9e665-d932-5740-b2c7-b52af166bc11"}]}
+        """
 
     static let keySingle = """
-    {"data":{"byok_usage":17.38,"byok_usage_daily":17.38,"byok_usage_monthly":17.38,"byok_usage_weekly":17.38,"created_at":"2025-08-24T10:30:00Z","creator_user_id":"user_2dHFtVWx2n56w6HkM0000000000","disabled":false,"expires_at":"2027-12-31T23:59:59Z","hash":"f01d52606dc8f0a8303a7b5cc3fa07109c2e346cec7c0a16b40de462992ce943","include_byok_in_limit":false,"label":"Production API Key","limit":100,"limit_remaining":74.5,"limit_reset":"monthly","name":"My Production Key","updated_at":"2025-08-24T15:45:00Z","usage":25.5,"usage_daily":25.5,"usage_monthly":25.5,"usage_weekly":25.5,"workspace_id":"0df9e665-d932-5740-b2c7-b52af166bc11"}}
-    """
+        {"data":{"byok_usage":17.38,"byok_usage_daily":17.38,"byok_usage_monthly":17.38,"byok_usage_weekly":17.38,"created_at":"2025-08-24T10:30:00Z","creator_user_id":"user_2dHFtVWx2n56w6HkM0000000000","disabled":false,"expires_at":"2027-12-31T23:59:59Z","hash":"f01d52606dc8f0a8303a7b5cc3fa07109c2e346cec7c0a16b40de462992ce943","include_byok_in_limit":false,"label":"Production API Key","limit":100,"limit_remaining":74.5,"limit_reset":"monthly","name":"My Production Key","updated_at":"2025-08-24T15:45:00Z","usage":25.5,"usage_daily":25.5,"usage_monthly":25.5,"usage_weekly":25.5,"workspace_id":"0df9e665-d932-5740-b2c7-b52af166bc11"}}
+        """
 
     static let byok = """
-    {"data":[{"allowed_api_key_hashes":null,"allowed_models":null,"allowed_user_ids":null,"created_at":"2025-08-24T10:30:00Z","disabled":false,"id":"11111111-2222-3333-4444-555555555555","is_byok_only":false,"is_fallback":false,"is_required":false,"label":"sk-...AbCd","name":"Production OpenAI Key","provider":"openai","sort_order":0,"workspace_id":"550e8400-e29b-41d4-a716-446655440000"}],"total_count":1}
-    """
+        {"data":[{"allowed_api_key_hashes":null,"allowed_models":null,"allowed_user_ids":null,"created_at":"2025-08-24T10:30:00Z","disabled":false,"id":"11111111-2222-3333-4444-555555555555","is_byok_only":false,"is_fallback":false,"is_required":false,"label":"sk-...AbCd","name":"Production OpenAI Key","provider":"openai","sort_order":0,"workspace_id":"550e8400-e29b-41d4-a716-446655440000"}],"total_count":1}
+        """
 
     static let byokSingle = """
-    {"data":{"allowed_api_key_hashes":null,"allowed_models":null,"allowed_user_ids":null,"created_at":"2025-08-24T10:30:00Z","disabled":false,"id":"11111111-2222-3333-4444-555555555555","is_byok_only":false,"is_fallback":false,"is_required":false,"label":"sk-...AbCd","name":"Production OpenAI Key","provider":"openai","sort_order":0,"workspace_id":"550e8400-e29b-41d4-a716-446655440000"}}
-    """
+        {"data":{"allowed_api_key_hashes":null,"allowed_models":null,"allowed_user_ids":null,"created_at":"2025-08-24T10:30:00Z","disabled":false,"id":"11111111-2222-3333-4444-555555555555","is_byok_only":false,"is_fallback":false,"is_required":false,"label":"sk-...AbCd","name":"Production OpenAI Key","provider":"openai","sort_order":0,"workspace_id":"550e8400-e29b-41d4-a716-446655440000"}}
+        """
 
     static let guardrails = """
-    {"data":[{"allowed_models":null,"allowed_providers":["openai","anthropic","google"],"created_at":"2025-08-24T10:30:00Z","description":"Guardrail for production environment","enforce_zdr":false,"id":"550e8400-e29b-41d4-a716-446655440000","ignored_models":null,"ignored_providers":null,"include_byok_in_budgets":false,"limit_usd":100,"name":"Production Guardrail","reset_interval":"monthly","updated_at":"2025-08-24T15:45:00Z","workspace_id":"0df9e665-d932-5740-b2c7-b52af166bc11"}],"total_count":1}
-    """
+        {"data":[{"allowed_models":null,"allowed_providers":["openai","anthropic","google"],"created_at":"2025-08-24T10:30:00Z","description":"Guardrail for production environment","enforce_zdr":false,"id":"550e8400-e29b-41d4-a716-446655440000","ignored_models":null,"ignored_providers":null,"include_byok_in_budgets":false,"limit_usd":100,"name":"Production Guardrail","reset_interval":"monthly","updated_at":"2025-08-24T15:45:00Z","workspace_id":"0df9e665-d932-5740-b2c7-b52af166bc11"}],"total_count":1}
+        """
 
     static let guardrailSingle = """
-    {"data":{"allowed_models":null,"allowed_providers":["openai","anthropic","google"],"content_filter_builtins":[{"action":"redact","label":"[EMAIL]","slug":"email"}],"content_filters":null,"created_at":"2025-08-24T10:30:00Z","description":"Guardrail for production environment","enable_free_model_publication":false,"enable_free_model_training":true,"enable_paid_model_training":true,"enforce_zdr":null,"enforce_zdr_anthropic":true,"enforce_zdr_google":false,"enforce_zdr_openai":true,"enforce_zdr_other":false,"enforce_zdr_xai":false,"id":"550e8400-e29b-41d4-a716-446655440000","ignored_models":null,"ignored_providers":null,"include_byok_in_budgets":false,"limit_usd":100,"name":"Production Guardrail","reset_interval":"monthly","updated_at":"2025-08-24T15:45:00Z","workspace_id":"0df9e665-d932-5740-b2c7-b52af166bc11"}}
-    """
+        {"data":{"allowed_models":null,"allowed_providers":["openai","anthropic","google"],"content_filter_builtins":[{"action":"redact","label":"[EMAIL]","slug":"email"}],"content_filters":null,"created_at":"2025-08-24T10:30:00Z","description":"Guardrail for production environment","enable_free_model_publication":false,"enable_free_model_training":true,"enable_paid_model_training":true,"enforce_zdr":null,"enforce_zdr_anthropic":true,"enforce_zdr_google":false,"enforce_zdr_openai":true,"enforce_zdr_other":false,"enforce_zdr_xai":false,"id":"550e8400-e29b-41d4-a716-446655440000","ignored_models":null,"ignored_providers":null,"include_byok_in_budgets":false,"limit_usd":100,"name":"Production Guardrail","reset_interval":"monthly","updated_at":"2025-08-24T15:45:00Z","workspace_id":"0df9e665-d932-5740-b2c7-b52af166bc11"}}
+        """
 
     static let workspaces = """
-    {"data":[{"created_at":"2025-08-24T10:30:00Z","created_by":"user_abc123","default_guardrail_id":"595d5849-7e86-51fd-a7c0-705c34e4afff","default_image_model":"openai/dall-e-3","default_provider_sort":"price","default_text_model":"openai/gpt-4o","description":"Production environment workspace","id":"550e8400-e29b-41d4-a716-446655440000","include_byok_in_budgets":false,"io_logging_api_key_ids":null,"io_logging_sampling_rate":1,"is_data_discount_logging_enabled":true,"is_observability_broadcast_enabled":false,"is_observability_io_logging_enabled":false,"name":"Production","slug":"production","updated_at":"2025-08-24T15:45:00Z"}],"total_count":1}
-    """
+        {"data":[{"created_at":"2025-08-24T10:30:00Z","created_by":"user_abc123","default_guardrail_id":"595d5849-7e86-51fd-a7c0-705c34e4afff","default_image_model":"openai/dall-e-3","default_provider_sort":"price","default_text_model":"openai/gpt-4o","description":"Production environment workspace","id":"550e8400-e29b-41d4-a716-446655440000","include_byok_in_budgets":false,"io_logging_api_key_ids":null,"io_logging_sampling_rate":1,"is_data_discount_logging_enabled":true,"is_observability_broadcast_enabled":false,"is_observability_io_logging_enabled":false,"name":"Production","slug":"production","updated_at":"2025-08-24T15:45:00Z"}],"total_count":1}
+        """
 
     static let workspaceSingle = """
-    {"data":{"created_at":"2025-08-24T10:30:00Z","created_by":"user_abc123","default_guardrail_id":"595d5849-7e86-51fd-a7c0-705c34e4afff","default_image_model":"openai/dall-e-3","default_provider_sort":"price","default_text_model":"openai/gpt-4o","description":"Production environment workspace","id":"550e8400-e29b-41d4-a716-446655440000","include_byok_in_budgets":false,"io_logging_api_key_ids":null,"io_logging_sampling_rate":1,"is_data_discount_logging_enabled":true,"is_observability_broadcast_enabled":false,"is_observability_io_logging_enabled":false,"name":"Production","slug":"production","updated_at":"2025-08-24T15:45:00Z"}}
-    """
+        {"data":{"created_at":"2025-08-24T10:30:00Z","created_by":"user_abc123","default_guardrail_id":"595d5849-7e86-51fd-a7c0-705c34e4afff","default_image_model":"openai/dall-e-3","default_provider_sort":"price","default_text_model":"openai/gpt-4o","description":"Production environment workspace","id":"550e8400-e29b-41d4-a716-446655440000","include_byok_in_budgets":false,"io_logging_api_key_ids":null,"io_logging_sampling_rate":1,"is_data_discount_logging_enabled":true,"is_observability_broadcast_enabled":false,"is_observability_io_logging_enabled":false,"name":"Production","slug":"production","updated_at":"2025-08-24T15:45:00Z"}}
+        """
 
     static let organizationMembers = """
-    {"data":[{"email":"jane.doe@example.com","first_name":"Jane","id":"user_2dHFtVWx2n56w6HkM0000000000","last_name":"Doe","role":"org:member"}],"total_count":25}
-    """
+        {"data":[{"email":"jane.doe@example.com","first_name":"Jane","id":"user_2dHFtVWx2n56w6HkM0000000000","last_name":"Doe","role":"org:member"}],"total_count":25}
+        """
 
     static let observabilityDestinations = """
-    {"data":[{"api_key_hashes":null,"broadcast_generation_cost":false,"broadcast_generation_identity":false,"broadcast_generation_request_context":false,"config":{"baseUrl":"https://us.cloud.langfuse.com","publicKey":"pk-l...EfGh","secretKey":"sk-l...AbCd"},"created_at":"2025-08-24T10:30:00Z","enabled":true,"filter_rules":null,"id":"99999999-aaaa-bbbb-cccc-dddddddddddd","name":"Production Langfuse","privacy_mode":false,"regions":["global"],"sampling_rate":1,"type":"langfuse","updated_at":"2025-08-24T15:45:00Z","workspace_id":"550e8400-e29b-41d4-a716-446655440000"}],"total_count":1}
-    """
+        {"data":[{"api_key_hashes":null,"broadcast_generation_cost":false,"broadcast_generation_identity":false,"broadcast_generation_request_context":false,"config":{"baseUrl":"https://us.cloud.langfuse.com","publicKey":"pk-l...EfGh","secretKey":"sk-l...AbCd"},"created_at":"2025-08-24T10:30:00Z","enabled":true,"filter_rules":null,"id":"99999999-aaaa-bbbb-cccc-dddddddddddd","name":"Production Langfuse","privacy_mode":false,"regions":["global"],"sampling_rate":1,"type":"langfuse","updated_at":"2025-08-24T15:45:00Z","workspace_id":"550e8400-e29b-41d4-a716-446655440000"}],"total_count":1}
+        """
 
     static let benchmarks = """
-    {"data":[{"agentic_index":58.3,"coding_index":65.8,"display_name":"GPT-4o","intelligence_index":71.2,"model_permaslug":"openai/gpt-4o","pricing":{"completion":"0.00001","prompt":"0.0000025"},"source":"artificial-analysis"},{"accuracy":0.72,"accuracy_stddev":0.03,"avg_cost_per_task":0.002,"benchmark_type":"gpqa_diamond","display_name":"GPT-4o","last_run_timestamp":"2026-06-03T12:00:00Z","model_permaslug":"openai/gpt-4o","source":"openrouter","total_tasks":300}],"meta":{"as_of":"2026-06-03T12:00:00Z","citation":null,"model_count":1,"source":null,"source_url":null,"task_type":null,"version":"v1"}}
-    """
+        {"data":[{"agentic_index":58.3,"coding_index":65.8,"display_name":"GPT-4o","intelligence_index":71.2,"model_permaslug":"openai/gpt-4o","pricing":{"completion":"0.00001","prompt":"0.0000025"},"source":"artificial-analysis"},{"accuracy":0.72,"accuracy_stddev":0.03,"avg_cost_per_task":0.002,"benchmark_type":"gpqa_diamond","display_name":"GPT-4o","last_run_timestamp":"2026-06-03T12:00:00Z","model_permaslug":"openai/gpt-4o","source":"openrouter","total_tasks":300}],"meta":{"as_of":"2026-06-03T12:00:00Z","citation":null,"model_count":1,"source":null,"source_url":null,"task_type":null,"version":"v1"}}
+        """
 
     static let appRankings = """
-    {"data":[{"app_id":12345,"app_name":"Cline","rank":1,"total_requests":4321,"total_tokens":"12345678"}],"meta":{"as_of":"2026-05-12T02:00:00.000Z","end_date":"2026-05-11","start_date":"2026-05-05","version":"v1"}}
-    """
+        {"data":[{"app_id":12345,"app_name":"Cline","rank":1,"total_requests":4321,"total_tokens":"12345678"}],"meta":{"as_of":"2026-05-12T02:00:00.000Z","end_date":"2026-05-11","start_date":"2026-05-05","version":"v1"}}
+        """
 
     static let rankingsDaily = """
-    {"data":[{"date":"2026-05-11","model_permaslug":"openai/gpt-4o","total_tokens":"987654321"}],"meta":{"as_of":"2026-05-12T02:00:00.000Z","end_date":"2026-05-11","start_date":"2026-05-05","version":"v1"}}
-    """
+        {"data":[{"date":"2026-05-11","model_permaslug":"openai/gpt-4o","total_tokens":"987654321"}],"meta":{"as_of":"2026-05-12T02:00:00.000Z","end_date":"2026-05-11","start_date":"2026-05-05","version":"v1"}}
+        """
 
     static let sessionCost = """
-    {"data":[{"app_name":"Hermes Agent","app_slug":"hermes-agent","median_session_cost_usd":1.74,"model_permaslug":"anthropic/claude-4.8-opus","turn_range":"10-49-turns"}],"meta":{"as_of":"2026-05-12T02:00:00.000Z","version":"v1","window_days":30,"window_end_date":"2026-05-11"}}
-    """
+        {"data":[{"app_name":"Hermes Agent","app_slug":"hermes-agent","median_session_cost_usd":1.74,"model_permaslug":"anthropic/claude-4.8-opus","turn_range":"10-49-turns"}],"meta":{"as_of":"2026-05-12T02:00:00.000Z","version":"v1","window_days":30,"window_end_date":"2026-05-11"}}
+        """
 
     /// Every fixture, so tests can drive the whole inventory in loops.
     static var all: [(name: String, json: String)] {
@@ -147,13 +148,15 @@ struct ManagementContractTests {
         store: InMemoryCredentialStore? = nil
     ) -> (ManagementService, MockManagementTransport, InMemoryCredentialStore) {
         let mock = MockManagementTransport(responses: responses)
-        let store = store ?? {
-            let configured = InMemoryCredentialStore()
-            _ = configured.saveSecret(
-                "management-secret", forReference: CredentialRole.management.keychainAccount
-            )
-            return configured
-        }()
+        let store =
+            store
+            ?? {
+                let configured = InMemoryCredentialStore()
+                _ = configured.saveSecret(
+                    "management-secret", forReference: CredentialRole.management.keychainAccount
+                )
+                return configured
+            }()
         let service = ManagementService(
             profile: CredentialProfile(
                 managementKeyReference: CredentialRole.management.keychainAccount
@@ -536,12 +539,12 @@ struct ManagementContractTests {
     func matchByIDNotPosition() async throws {
         // Deliberately out of alphabetical/hash order.
         let fixture = """
-        {"data":[
-          {"hash":"aaaa","name":"Second","usage":2.0},
-          {"hash":"zzzz","name":"First","usage":1.0},
-          {"hash":"mmmm","name":"Third","usage":3.0}
-        ]}
-        """
+            {"data":[
+              {"hash":"aaaa","name":"Second","usage":2.0},
+              {"hash":"zzzz","name":"First","usage":1.0},
+              {"hash":"mmmm","name":"Third","usage":3.0}
+            ]}
+            """
         let (service, _, _) = makeService(responses: [.json(fixture)])
         let keys = try await service.getKeys()
         #expect(keys.data?.count == 3)
@@ -553,11 +556,11 @@ struct ManagementContractTests {
         #expect(keys.item(id: "missing", by: \.hash) == nil)
 
         let byokFixture = """
-        {"data":[
-          {"id":"b-2","provider":"anthropic"},
-          {"id":"b-1","provider":"openai"}
-        ],"total_count":2}
-        """
+            {"data":[
+              {"id":"b-2","provider":"anthropic"},
+              {"id":"b-1","provider":"openai"}
+            ],"total_count":2}
+            """
         let (service2, _, _) = makeService(responses: [.json(byokFixture)])
         let byok = try await service2.getByokCredentials()
         let openai = try #require(byok.item(id: "b-1", by: \.id))
@@ -570,18 +573,19 @@ struct ManagementContractTests {
     @Test("401 and 403 map to the typed management-key rejection with an actionable message")
     func credentialRejections() async {
         let (service401, _, _) = makeService(responses: [
-            .status(401, #"{"error":{"message":"Invalid management key"}}"#),
+            .status(401, #"{"error":{"message":"Invalid management key"}}"#)
         ])
         await #expect {
             _ = try await service401.getKeys()
         } throws: { error in
-            error as? ManagementServiceError == .managementKeyRejected(
-                status: 401, message: "Invalid management key"
-            )
+            error as? ManagementServiceError
+                == .managementKeyRejected(
+                    status: 401, message: "Invalid management key"
+                )
         }
 
         let (service403, _, _) = makeService(responses: [
-            .status(403, #"{"error":{"message":"Key lacks the required scope"}}"#),
+            .status(403, #"{"error":{"message":"Key lacks the required scope"}}"#)
         ])
         do {
             _ = try await service403.getGuardrails()
@@ -598,7 +602,7 @@ struct ManagementContractTests {
 
         // Other statuses stay generic typed HTTP failures.
         let (service500, _, _) = makeService(responses: [
-            .status(500, #"{"error":{"message":"boom"}}"#),
+            .status(500, #"{"error":{"message":"boom"}}"#)
         ])
         await #expect {
             _ = try await service500.getWorkspaces()
@@ -612,12 +616,12 @@ struct ManagementContractTests {
     @Test("unknown forward-compatible fields decode and survive in raw")
     func unknownFieldsTolerated() async throws {
         let fixture = """
-        {"data":[{
-          "hash":"h1","name":"Future Key","usage":1.5,
-          "unknown_future_field":{"nested":[1,2,3],"flag":true},
-          "another_new_string":"x","yet_a_new_number":42
-        }],"total_count":1,"unknown_envelope_field":"kept"}
-        """
+            {"data":[{
+              "hash":"h1","name":"Future Key","usage":1.5,
+              "unknown_future_field":{"nested":[1,2,3],"flag":true},
+              "another_new_string":"x","yet_a_new_number":42
+            }],"total_count":1,"unknown_envelope_field":"kept"}
+            """
         let (service, _, _) = makeService(responses: [.json(fixture)])
         let keys = try await service.getKeys()
         let key = try #require(keys.data?.first)
@@ -631,8 +635,8 @@ struct ManagementContractTests {
         // Same tolerance on the observability destination's oneOf variants:
         // a destination type ORB has never seen still decodes.
         let unknownDestination = """
-        {"data":[{"id":"d1","type":"brand-new-vendor","name":"New","workspace_id":"w1"}],"total_count":1}
-        """
+            {"data":[{"id":"d1","type":"brand-new-vendor","name":"New","workspace_id":"w1"}],"total_count":1}
+            """
         let (service2, _, _) = makeService(responses: [.json(unknownDestination)])
         let destinations = try await service2.getObservabilityDestinations()
         #expect(destinations.data?.first?.type == "brand-new-vendor")

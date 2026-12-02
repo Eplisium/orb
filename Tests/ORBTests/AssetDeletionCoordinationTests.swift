@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -22,8 +23,9 @@ struct AssetDeletionCoordinationTests {
         let original: AssetRecord
         do {
             let db = DatabaseManager(path: path)
-            let store = AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: db,
-                                   unlink: { _ in throw CocoaError(.fileWriteNoPermission) })
+            let store = AssetStore(
+                baseDirectory: root.appendingPathComponent("Assets"), database: db,
+                unlink: { _ in throw CocoaError(.fileWriteNoPermission) })
             original = try await store.store(bytes)
             #expect(throws: Error.self) { try store.removeUnattached(checksum: original.checksum) }
             #expect(try db.loadAssetRecordsChecked(checksum: original.checksum).isEmpty)
@@ -80,8 +82,9 @@ struct AssetDeletionCoordinationTests {
         let db = DatabaseManager(path: path)
         let base = root.appendingPathComponent("Assets")
         let bytes = Data("cleanup then failed replacement".utf8)
-        let blocked = AssetStore(baseDirectory: base, database: db,
-                                 unlink: { _ in throw CocoaError(.fileWriteNoPermission) })
+        let blocked = AssetStore(
+            baseDirectory: base, database: db,
+            unlink: { _ in throw CocoaError(.fileWriteNoPermission) })
         let original = try await blocked.store(bytes)
         #expect(throws: Error.self) { try blocked.removeUnattached(checksum: original.checksum) }
         try db.execChecked("CREATE TRIGGER reject_replacement BEFORE INSERT ON assets BEGIN SELECT RAISE(ABORT, 'replacement rejected'); END;")
@@ -94,8 +97,9 @@ struct AssetDeletionCoordinationTests {
             await #expect(throws: Error.self) { try await store.store(bytes) }
         }
         #expect(try Data(contentsOf: source) == bytes)
-        #expect(try db.loadAssetDeletionInventory().isEmpty,
-                "A failed metadata insert must not restore the prior generation's tombstone")
+        #expect(
+            try db.loadAssetDeletionInventory().isEmpty,
+            "A failed metadata insert must not restore the prior generation's tombstone")
         #expect(try db.loadAssetRecordsChecked(checksum: original.checksum).isEmpty)
         try store.recoverPendingDeletions()
         #expect(try Data(contentsOf: base.appendingPathComponent(original.relativePath)) == bytes)
@@ -112,8 +116,9 @@ struct AssetDeletionCoordinationTests {
         let root = try root()
         defer { try? FileManager.default.removeItem(at: root) }
         let db = DatabaseManager(path: root.appendingPathComponent("db.sqlite3").path)
-        let store = AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: db,
-                               unlink: { _ in throw CocoaError(.fileWriteNoPermission) })
+        let store = AssetStore(
+            baseDirectory: root.appendingPathComponent("Assets"), database: db,
+            unlink: { _ in throw CocoaError(.fileWriteNoPermission) })
         let bytes = Data("valid entry first".utf8)
         let original = try await store.store(bytes)
         #expect(throws: Error.self) { try store.removeUnattached(checksum: original.checksum) }
@@ -210,18 +215,22 @@ struct AssetDeletionCoordinationTests {
             original = try await store.store(bytes)
             let fault = AssetDeletionCommitFault(table: table)
             let context = Unmanaged.passUnretained(fault).toOpaque()
-            sqlite3_update_hook(db.db, { context, operation, _, table, _ in
-                guard let context, operation == SQLITE_DELETE, let table else { return }
-                let fault = Unmanaged<AssetDeletionCommitFault>.fromOpaque(context).takeUnretainedValue()
-                if String(cString: table) == fault.table { fault.armed = true }
-            }, context)
-            sqlite3_commit_hook(db.db, { context in
-                guard let context else { return 0 }
-                let fault = Unmanaged<AssetDeletionCommitFault>.fromOpaque(context).takeUnretainedValue()
-                guard fault.armed, !fault.rejected else { return 0 }
-                fault.rejected = true
-                return 1
-            }, context)
+            sqlite3_update_hook(
+                db.db,
+                { context, operation, _, table, _ in
+                    guard let context, operation == SQLITE_DELETE, let table else { return }
+                    let fault = Unmanaged<AssetDeletionCommitFault>.fromOpaque(context).takeUnretainedValue()
+                    if String(cString: table) == fault.table { fault.armed = true }
+                }, context)
+            sqlite3_commit_hook(
+                db.db,
+                { context in
+                    guard let context else { return 0 }
+                    let fault = Unmanaged<AssetDeletionCommitFault>.fromOpaque(context).takeUnretainedValue()
+                    guard fault.armed, !fault.rejected else { return 0 }
+                    fault.rejected = true
+                    return 1
+                }, context)
             #expect(throws: Error.self) { try store.removeUnattached(checksum: original.checksum) }
             sqlite3_commit_hook(db.db, nil, nil)
             sqlite3_update_hook(db.db, nil, nil)
@@ -261,12 +270,15 @@ struct AssetDeletionCoordinationTests {
         attachment.messageID = UUID()
         var attempted = false
         var committed = false
-        let deleting = AssetStore(baseDirectory: base, database: deletingDB, unlink: { url in
-            attempted = true
-            do { try attachingDB.saveAssetRecordChecked(attachment); committed = true }
-            catch { #expect(sqlite3_errcode(attachingDB.db) == SQLITE_BUSY || sqlite3_errcode(attachingDB.db) == SQLITE_LOCKED) }
-            try FileManager.default.removeItem(at: url)
-        })
+        let deleting = AssetStore(
+            baseDirectory: base, database: deletingDB,
+            unlink: { url in
+                attempted = true
+                do { try attachingDB.saveAssetRecordChecked(attachment); committed = true } catch {
+                    #expect(sqlite3_errcode(attachingDB.db) == SQLITE_BUSY || sqlite3_errcode(attachingDB.db) == SQLITE_LOCKED)
+                }
+                try FileManager.default.removeItem(at: url)
+            })
         #expect(try deleting.removeUnattached(checksum: original.checksum))
         #expect(attempted && !committed)
         // A stale raw metadata retry is rejected even after cleanup is finished.
@@ -290,13 +302,16 @@ struct AssetDeletionCoordinationTests {
         let original = try await store.store(bytes)
         let gate = AssetDedupeDeletionGate(store: AssetStore(baseDirectory: base, database: deletingDB), checksum: original.checksum)
         let context = Unmanaged.passUnretained(gate).toOpaque()
-        sqlite3_set_authorizer(writerDB.db, { context, action, table, column, _, _ in
-            guard let context, action == SQLITE_READ,
-                  let table, String(cString: table) == "assets",
-                  let column, String(cString: column) == "relative_path" else { return SQLITE_OK }
-            Unmanaged<AssetDedupeDeletionGate>.fromOpaque(context).takeUnretainedValue().attempt()
-            return SQLITE_OK
-        }, context)
+        sqlite3_set_authorizer(
+            writerDB.db,
+            { context, action, table, column, _, _ in
+                guard let context, action == SQLITE_READ,
+                    let table, String(cString: table) == "assets",
+                    let column, String(cString: column) == "relative_path"
+                else { return SQLITE_OK }
+                Unmanaged<AssetDedupeDeletionGate>.fromOpaque(context).takeUnretainedValue().attempt()
+                return SQLITE_OK
+            }, context)
         defer { sqlite3_set_authorizer(writerDB.db, nil, nil) }
         let owner = UUID()
         let saved: AssetRecord
@@ -347,8 +362,9 @@ struct AssetDeletionCoordinationTests {
         #expect(try await assets.data(atRelativePath: newer.assetPath) == bytes)
         let reopened = try SavedCreationsStore(assetStore: assets, indexURL: index)
         #expect(reopened.creations.map(\.id) == [newer.id])
-        #expect(try assets.removeUnattached(checksum: newer.checksum) == false,
-                "New Library references are durably pinned, independently of in-memory manifests")
+        #expect(
+            try assets.removeUnattached(checksum: newer.checksum) == false,
+            "New Library references are durably pinned, independently of in-memory manifests")
     }
 }
 
@@ -365,8 +381,7 @@ private final class AssetDedupeDeletionGate {
     func attempt() {
         guard !attempted else { return }
         attempted = true
-        do { removed = try store.removeUnattached(checksum: checksum) }
-        catch { failed = true }
+        do { removed = try store.removeUnattached(checksum: checksum) } catch { failed = true }
     }
 }
 

@@ -60,7 +60,8 @@ package final class GenerateModelCatalog {
     /// /embeddings/models; omit pagination to receive the full catalog.
     package func fetch(outputModalities: [String]) async throws -> [GenerateCatalogModel] {
         guard !outputModalities.isEmpty,
-              outputModalities.allSatisfy({ ["speech", "transcription", "rerank", "embeddings"].contains($0) }) else {
+            outputModalities.allSatisfy({ ["speech", "transcription", "rerank", "embeddings"].contains($0) })
+        else {
             throw MediaServiceError.invalidPath("output_modalities")
         }
         struct List: Decodable { let data: [GenerateCatalogModel] }
@@ -200,7 +201,8 @@ package final class EmbeddingService {
 
     package func embed(_ request: EmbeddingRequest) async throws -> EmbeddingResponse {
         guard request.dimensions.map({ $0 > 0 }) ?? true,
-              request.encodingFormat == nil || request.encodingFormat == "float" else {
+            request.encodingFormat == nil || request.encodingFormat == "float"
+        else {
             throw MediaServiceError.invalidUpload("Embeddings require positive dimensions and float encoding for vector decoding.")
         }
         embedsInFlight += 1
@@ -208,9 +210,10 @@ package final class EmbeddingService {
         let body = try JSONEncoder().encode(request)
         let urlRequest = try transport.request(path: "embeddings", method: "POST", body: body)
         let response: EmbeddingResponse = try await transport.send(urlRequest)
-        UsageLedger.shared.record(.embeddings, model: request.model, cost: response.usage?.cost,
-                                  promptTokens: response.usage?.promptTokens,
-                                  totalTokens: response.usage?.totalTokens)
+        UsageLedger.shared.record(
+            .embeddings, model: request.model, cost: response.usage?.cost,
+            promptTokens: response.usage?.promptTokens,
+            totalTokens: response.usage?.totalTokens)
         return response
     }
 
@@ -223,8 +226,9 @@ package final class EmbeddingService {
         let body = try JSONEncoder().encode(request)
         let urlRequest = try transport.request(path: "rerank", method: "POST", body: body)
         let response: RerankResponse = try await transport.send(urlRequest)
-        UsageLedger.shared.record(.rerank, model: request.model, cost: response.usage?.cost,
-                                  totalTokens: response.usage?.totalTokens)
+        UsageLedger.shared.record(
+            .rerank, model: request.model, cost: response.usage?.cost,
+            totalTokens: response.usage?.totalTokens)
         return response
     }
 }

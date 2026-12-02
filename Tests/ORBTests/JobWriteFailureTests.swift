@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -53,12 +54,14 @@ struct JobWriteFailureTests {
         // The existing-row case reaches the upsert's UPDATE branch. Reject
         // inserts separately for the new-row case, plus the legacy extras write.
         if !existing {
-            try database.execChecked("""
+            try database.execChecked(
+                """
                 CREATE TRIGGER reject_job_insert BEFORE INSERT ON jobs WHEN NEW.prompt IS NOT NULL
                 BEGIN SELECT RAISE(ABORT, 'injected recovery field failure'); END;
                 """)
         }
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_job_media BEFORE UPDATE OF prompt ON jobs
             BEGIN SELECT RAISE(ABORT, 'injected recovery field failure'); END;
             """)

@@ -83,9 +83,13 @@ enum ModelSearchRanker {
             let value = Double(tier) * 1000 - Double(min(text.count, 400)) - Double(min(offset, 400)) * 0.5
             best = max(best, value)
         }
-        if f.id == q { consider(exact, f.id, at: 0) }
+        if f.id == q {
+            consider(exact, f.id, at: 0)
+        }
         // "openai/gpt" is a prefix of the id itself.
-        else if q.contains("/"), f.id.hasPrefix(q) { consider(prefix, f.id, at: 0) }
+        else if q.contains("/"), f.id.hasPrefix(q) {
+            consider(prefix, f.id, at: 0)
+        }
         for text in primary where !text.isEmpty {
             if text == q { consider(exact, text, at: 0); continue }
             if text.hasPrefix(q) { consider(prefix, text, at: 0); continue }

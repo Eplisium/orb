@@ -1,7 +1,7 @@
-import Foundation
-import Observation
 import AppKit
+import Foundation
 import ORBCore
+import Observation
 
 // MARK: - Storage & Diagnostics (Settings → Advanced)
 //
@@ -60,15 +60,17 @@ struct StorageReport: Equatable, Sendable {
         report.assetsBytes = assets.bytes
         report.assetFileCount = assets.files
         report.recoveryBackupBytes = directoryUsage(locations.recoveryBackups, fileManager).bytes
-        report.recoveryBackupCount = ((try? fileManager.contentsOfDirectory(
-            at: locations.recoveryBackups, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
-        )) ?? []).filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }.count
+        report.recoveryBackupCount =
+            ((try? fileManager.contentsOfDirectory(
+                at: locations.recoveryBackups, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
+            )) ?? []).filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }.count
         return report
     }
 
     private static func fileSize(_ url: URL, _ fileManager: FileManager) -> Int64 {
         guard let attributes = try? fileManager.attributesOfItem(atPath: url.path),
-              (attributes[.type] as? FileAttributeType) == .typeRegular else { return 0 }
+            (attributes[.type] as? FileAttributeType) == .typeRegular
+        else { return 0 }
         return (attributes[.size] as? NSNumber)?.int64Value ?? 0
     }
 
@@ -81,7 +83,8 @@ struct StorageReport: Equatable, Sendable {
         var files = 0
         for case let item as URL in walker {
             guard let values = try? item.resourceValues(forKeys: Set(keys)),
-                  values.isSymbolicLink != true, values.isRegularFile == true else { continue }
+                values.isSymbolicLink != true, values.isRegularFile == true
+            else { continue }
             bytes += Int64(values.fileSize ?? 0)
             files += 1
         }
@@ -112,9 +115,9 @@ enum DiagnosticsSummary {
             let info = Bundle.main.infoDictionary ?? [:]
             let os = ProcessInfo.processInfo.operatingSystemVersion
             #if arch(arm64)
-            let arch = "arm64"
+                let arch = "arm64"
             #else
-            let arch = "x86_64"
+                let arch = "x86_64"
             #endif
             return Environment(
                 appVersion: info["CFBundleShortVersionString"] as? String ?? "unknown",
@@ -218,7 +221,8 @@ final class StorageDiagnosticsModel {
     }
 
     func revealInFinder() {
-        let target = FileManager.default.fileExists(atPath: locations.database.path)
+        let target =
+            FileManager.default.fileExists(atPath: locations.database.path)
             ? locations.database : locations.supportDirectory
         NSWorkspace.shared.activateFileViewerSelecting([target])
     }

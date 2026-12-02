@@ -70,9 +70,10 @@ package enum JSONValue: Codable, Sendable, Equatable, Hashable {
     /// Parses a JSON string into a value, or nil when malformed.
     package static func parse(_ text: String) -> JSONValue? {
         guard let data = text.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(
+            let object = try? JSONSerialization.jsonObject(
                 with: data, options: [.fragmentsAllowed]
-              ) else { return nil }
+            )
+        else { return nil }
         return JSONValue(any: object)
     }
 
@@ -117,10 +118,12 @@ package enum JSONValue: Codable, Sendable, Equatable, Hashable {
     /// strings are escaped like any other string, and NaN/±Infinity (which
     /// JSON cannot represent) become `null` wherever they appear.
     package var jsonText: String {
-        guard let data = try? JSONSerialization.data(
-            withJSONObject: Self.jsonSafe(self).anyValue,
-            options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes]
-        ) else { return "null" }
+        guard
+            let data = try? JSONSerialization.data(
+                withJSONObject: Self.jsonSafe(self).anyValue,
+                options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes]
+            )
+        else { return "null" }
         return String(decoding: data, as: UTF8.self)
     }
 

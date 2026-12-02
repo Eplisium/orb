@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -25,25 +26,25 @@ struct DurableJobMigrationTests {
         var handle: OpaquePointer?
         #expect(sqlite3_open(url.path, &handle) == SQLITE_OK)
         let legacySQL = """
-        CREATE TABLE favorites (
-            model_id TEXT PRIMARY KEY,
-            added_at REAL NOT NULL,
-            notes TEXT DEFAULT ''
-        );
-        INSERT INTO favorites (model_id, added_at, notes)
-        VALUES ('legacy/model', 0, 'legacy note');
-        CREATE TABLE conversations (
-            id TEXT PRIMARY KEY, mode TEXT NOT NULL, model_id TEXT NOT NULL,
-            title TEXT NOT NULL, system_prompt TEXT DEFAULT '', total_cost REAL DEFAULT 0,
-            total_tokens INTEGER DEFAULT 0, agent_history_json TEXT DEFAULT '[]', created_at REAL NOT NULL
-        );
-        CREATE TABLE messages (
-            id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
-            content TEXT NOT NULL, tool_calls_json TEXT, tool_call_id TEXT, tool_name TEXT,
-            sort_order INTEGER NOT NULL, created_at REAL NOT NULL,
-            FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
-        );
-        """
+            CREATE TABLE favorites (
+                model_id TEXT PRIMARY KEY,
+                added_at REAL NOT NULL,
+                notes TEXT DEFAULT ''
+            );
+            INSERT INTO favorites (model_id, added_at, notes)
+            VALUES ('legacy/model', 0, 'legacy note');
+            CREATE TABLE conversations (
+                id TEXT PRIMARY KEY, mode TEXT NOT NULL, model_id TEXT NOT NULL,
+                title TEXT NOT NULL, system_prompt TEXT DEFAULT '', total_cost REAL DEFAULT 0,
+                total_tokens INTEGER DEFAULT 0, agent_history_json TEXT DEFAULT '[]', created_at REAL NOT NULL
+            );
+            CREATE TABLE messages (
+                id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
+                content TEXT NOT NULL, tool_calls_json TEXT, tool_call_id TEXT, tool_name TEXT,
+                sort_order INTEGER NOT NULL, created_at REAL NOT NULL,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+            );
+            """
         #expect(sqlite3_exec(handle, legacySQL, nil, nil, nil) == SQLITE_OK)
         sqlite3_close(handle)
         handle = nil
@@ -93,7 +94,7 @@ struct JobRecoveryTests {
         let controller = JobController(database: database)
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-restore","status":"queued"}"#), // submit
-            .hang                                              // poll hangs in flight
+            .hang, // poll hangs in flight
         ])
         let service = VideoGenService(transport: transport, jobController: controller)
         let run = Task {
@@ -128,11 +129,12 @@ struct JobRecoveryTests {
         // the job from durable storage.
         let revived = JobController(database: database)
         let resumable = revived.resumableJobs()
-        #expect(resumable.contains {
-            $0.remoteID == "job-restore"
-                && $0.pollingState == .stoppedLocally
-                && $0.lastRemoteStatus == "queued"
-        })
+        #expect(
+            resumable.contains {
+                $0.remoteID == "job-restore"
+                    && $0.pollingState == .stoppedLocally
+                    && $0.lastRemoteStatus == "queued"
+            })
         // The stopped job is explicitly NOT a remote cancellation and NOT a
         // remote failure.
         let stopped = revived.record(remoteID: "job-restore")
@@ -198,9 +200,10 @@ struct JobRecoveryTests {
     func unknownSubmissionOutcomeIsDurable() throws {
         let database = DatabaseManager()
         let controller = JobController(database: database)
-        let record = try #require(controller.recordUnknownSubmission(
-            kind: "video", modelID: "m", error: "Submission outcome unknown: request timed out."
-        ))
+        let record = try #require(
+            controller.recordUnknownSubmission(
+                kind: "video", modelID: "m", error: "Submission outcome unknown: request timed out."
+            ))
         #expect(record.submissionState == .outcomeUnknown)
         #expect(record.remoteID == nil)
         #expect(record.recoverableError != nil)
@@ -220,7 +223,7 @@ struct JobRecoveryTests {
         let controller = JobController(database: database)
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-cost","status":"queued"}"#),
-            .json(#"{"id":"job-cost","status":"completed","usage":{"cost":0.07}}"#)
+            .json(#"{"id":"job-cost","status":"completed","usage":{"cost":0.07}}"#),
         ])
         let service = VideoGenService(transport: transport, jobController: controller)
         let finished = try await service.submitAndPoll(
@@ -266,7 +269,7 @@ struct JobRecoveryTests {
         let controller = JobController(database: database)
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-quit","status":"queued"}"#), // submit
-            .hang                                           // poll in flight when ORB quits
+            .hang, // poll in flight when ORB quits
         ])
         let service = VideoGenService(transport: transport, jobController: controller)
         let run = Task {

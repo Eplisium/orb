@@ -1,6 +1,7 @@
-import Testing
-import SwiftUI
 import Foundation
+import SwiftUI
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -114,7 +115,8 @@ struct TestResultsRenderTests {
     @Test("Legend renders in light and dark")
     func legend() {
         for scheme in [ColorScheme.light, .dark] {
-            let r = ImageRenderer(content: TestVerdictLegend().environment(\.colorScheme, scheme).background(scheme == .dark ? Color.black : Color.white).frame(width: 520))
+            let r = ImageRenderer(
+                content: TestVerdictLegend().environment(\.colorScheme, scheme).background(scheme == .dark ? Color.black : Color.white).frame(width: 520))
             r.scale = 1
             #expect(r.nsImage != nil)
         }

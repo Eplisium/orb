@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -145,7 +146,7 @@ struct ResponsesContractTests {
         let request = ResponsesAPIRequest(
             model: "openai/o4-mini",
             input: .messages([
-                ResponsesInputItem(role: .assistant, content: [.outputText(text: "hi", annotations: nil)]),
+                ResponsesInputItem(role: .assistant, content: [.outputText(text: "hi", annotations: nil)])
             ])
         )
         #expect(throws: AdapterServiceError.self) {
@@ -178,44 +179,44 @@ struct ResponsesContractTests {
     @Test("documented non-streaming fixture decodes")
     func nonStreamingFixtureDecodes() async throws {
         let fixture = """
-        {
-          "completed_at": 1704067210,
-          "created_at": 1704067200,
-          "error": null,
-          "id": "resp-abc123",
-          "incomplete_details": null,
-          "instructions": null,
-          "max_output_tokens": null,
-          "metadata": null,
-          "model": "gpt-4",
-          "object": "response",
-          "output": [
             {
-              "content": [
-                {"annotations": [], "text": "Hello! How can I help you today?", "type": "output_text"}
+              "completed_at": 1704067210,
+              "created_at": 1704067200,
+              "error": null,
+              "id": "resp-abc123",
+              "incomplete_details": null,
+              "instructions": null,
+              "max_output_tokens": null,
+              "metadata": null,
+              "model": "gpt-4",
+              "object": "response",
+              "output": [
+                {
+                  "content": [
+                    {"annotations": [], "text": "Hello! How can I help you today?", "type": "output_text"}
+                  ],
+                  "id": "msg-abc123",
+                  "role": "assistant",
+                  "status": "completed",
+                  "type": "message"
+                }
               ],
-              "id": "msg-abc123",
-              "role": "assistant",
+              "parallel_tool_calls": true,
+              "presence_penalty": null,
               "status": "completed",
-              "type": "message"
+              "temperature": null,
+              "tool_choice": "auto",
+              "tools": [],
+              "top_p": null,
+              "usage": {
+                "input_tokens": 10,
+                "input_tokens_details": {"cached_tokens": 0},
+                "output_tokens": 25,
+                "output_tokens_details": {"reasoning_tokens": 0},
+                "total_tokens": 35
+              }
             }
-          ],
-          "parallel_tool_calls": true,
-          "presence_penalty": null,
-          "status": "completed",
-          "temperature": null,
-          "tool_choice": "auto",
-          "tools": [],
-          "top_p": null,
-          "usage": {
-            "input_tokens": 10,
-            "input_tokens_details": {"cached_tokens": 0},
-            "output_tokens": 25,
-            "output_tokens_details": {"reasoning_tokens": 0},
-            "total_tokens": 35
-          }
-        }
-        """
+            """
         let (adapter, _, _) = makeAdapter(jsonResponses: [.json(fixture)])
         let response = try await adapter.send(ResponsesAPIRequest(model: "openai/o4-mini", input: .text("Hi")))
         #expect(response.id == "resp-abc123")
@@ -233,12 +234,15 @@ struct ResponsesContractTests {
     @Test("documented streaming event sequence decodes and terminates on [DONE]")
     func documentedStreamSequence() async throws {
         let created = #"{"type":"response.created","response":{"id":"resp_1234567890","object":"response","status":"in_progress"}}"#
-        let itemAdded = #"{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_abc123","role":"assistant","status":"in_progress","content":[]}}"#
+        let itemAdded =
+            #"{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_abc123","role":"assistant","status":"in_progress","content":[]}}"#
         let partAdded = #"{"type":"response.content_part.added","output_index":0,"content_index":0,"part":{"type":"output_text","text":""}}"#
         let delta2 = #"{"type":"response.output_text.delta","output_index":0,"content_index":0,"item_id":"msg_abc123","delta":" world"}"#
         let textDone = #"{"type":"response.output_text.done","output_index":0,"content_index":0,"item_id":"msg_abc123","text":"héllo world"}"#
-        let itemDone = #"{"type":"response.output_item.done","output_index":0,"item":{"type":"message","id":"msg_abc123","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Hello world"}]}}"#
-        let completed = #"{"type":"response.completed","response":{"id":"resp_1234567890","object":"response","status":"completed","usage":{"input_tokens":12,"output_tokens":45,"total_tokens":57}}}"#
+        let itemDone =
+            #"{"type":"response.output_item.done","output_index":0,"item":{"type":"message","id":"msg_abc123","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Hello world"}]}}"#
+        let completed =
+            #"{"type":"response.completed","response":{"id":"resp_1234567890","object":"response","status":"completed","usage":{"input_tokens":12,"output_tokens":45,"total_tokens":57}}}"#
 
         let (adapter, _, stream) = makeAdapter(streamReplies: [
             .init(chunks: [
@@ -253,7 +257,7 @@ struct ResponsesContractTests {
                 sse(delta2) + sse(textDone) + sse(itemDone),
                 sse(completed),
                 sse("[DONE]"),
-            ]),
+            ])
         ])
 
         let request = ResponsesAPIRequest(model: "openai/o4-mini", input: .text("Hi"))
@@ -266,7 +270,10 @@ struct ResponsesContractTests {
         #expect(events.contains(.textDelta(outputIndex: 0, contentIndex: 0, itemID: "msg_abc123", text: "héllo")))
         #expect(events.contains(.textDelta(outputIndex: 0, contentIndex: 0, itemID: "msg_abc123", text: " world")))
         #expect(events.contains(.textDone(outputIndex: 0, contentIndex: 0, itemID: "msg_abc123", text: "héllo world")))
-        #expect(events.contains { if case .outputItemDone = $0 { return true }; return false })
+        #expect(
+            events.contains {
+                if case .outputItemDone = $0 { return true }; return false
+            })
         // The stream ends at the first terminal event: `response.completed`
         // closes it without waiting for the trailing [DONE] sentinel.
         guard case .completed(let finalResponse)? = events.last else {
@@ -295,7 +302,7 @@ struct ResponsesContractTests {
         let delta = #"{"type":"response.output_text.delta","output_index":0,"content_index":0,"delta":"Hi"}"#
         let completed = #"{"type":"response.completed","response":{"id":"resp_1","status":"completed"}}"#
         let (adapter, _, _) = makeAdapter(streamReplies: [
-            .init(chunks: [sse(unknown1), sse(delta), sse(unknown2), sse(completed), sse("[DONE]")]),
+            .init(chunks: [sse(unknown1), sse(delta), sse(unknown2), sse(completed), sse("[DONE]")])
         ])
         let events = try await collect(adapter.stream(ResponsesAPIRequest(model: "openai/o4-mini", input: .text("Hi"))))
         #expect(events.contains(.unknown(type: "response.done")))
@@ -310,7 +317,7 @@ struct ResponsesContractTests {
     func streamErrorEvent() async throws {
         let error = #"{"code":"rate_limit_exceeded","message":"Rate limit exceeded. Please try again later.","param":null,"sequence_number":2,"type":"error"}"#
         let (adapter, _, _) = makeAdapter(streamReplies: [
-            .init(chunks: [sse(error), sse(#"{"type":"response.completed","response":{}}"#)]),
+            .init(chunks: [sse(error), sse(#"{"type":"response.completed","response":{}}"#)])
         ])
         let events = try await collect(adapter.stream(ResponsesAPIRequest(model: "openai/o4-mini", input: .text("Hi"))))
         #expect(events.first == .streamError(code: "rate_limit_exceeded", message: "Rate limit exceeded. Please try again later."))
@@ -320,17 +327,18 @@ struct ResponsesContractTests {
     @Test("non-2xx stream responses map into typed errors with the envelope code")
     func streamHTTPErrorMapping() async {
         let (adapter, _, _) = makeAdapter(streamReplies: [
-            .init(status: 400, chunks: [Data(#"{"error":{"code":"invalid_prompt","message":"Missing required parameter: 'model'."},"metadata":null}"#.utf8)]),
+            .init(status: 400, chunks: [Data(#"{"error":{"code":"invalid_prompt","message":"Missing required parameter: 'model'."},"metadata":null}"#.utf8)])
         ])
         await #expect {
             _ = try await adapter.stream(ResponsesAPIRequest(model: "openai/o4-mini", input: .text("Hi")))
         } throws: { error in
-            error as? AdapterStreamError == .http(
-                status: 400,
-                code: "invalid_prompt",
-                errorType: nil,
-                message: "Missing required parameter: 'model'."
-            )
+            error as? AdapterStreamError
+                == .http(
+                    status: 400,
+                    code: "invalid_prompt",
+                    errorType: nil,
+                    message: "Missing required parameter: 'model'."
+                )
         }
     }
 
@@ -351,7 +359,7 @@ struct ResponsesContractTests {
     @Test("non-streaming 4xx maps into a typed service error")
     func jsonHTTPErrorMapping() async {
         let (adapter, _, _) = makeAdapter(jsonResponses: [
-            .status(400, #"{"error":{"code":"invalid_prompt","message":"Missing required parameter: 'model'."}}"#),
+            .status(400, #"{"error":{"code":"invalid_prompt","message":"Missing required parameter: 'model'."}}"#)
         ])
         await #expect {
             _ = try await adapter.send(ResponsesAPIRequest(model: "openai/o4-mini", input: .text("Hi")))

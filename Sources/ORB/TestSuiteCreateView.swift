@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // Split out of TestSuiteView.swift for readability.
 
@@ -41,7 +41,8 @@ struct CustomTestDraft: Equatable {
     mutating func setMode(_ newMode: TestEvaluationMode) {
         guard newMode != mode else { return }
         if systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines) == CustomTest.defaultSystemPrompt(for: mode)
-            || systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            || systemPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
             systemPrompt = CustomTest.defaultSystemPrompt(for: newMode)
         }
         mode = newMode
@@ -80,7 +81,10 @@ struct CreateTestView: View {
     @State private var loadedExisting = false
     @Environment(\.dismiss) private var dismiss
 
-    private let icons = ["hammer", "safari", "gamecontroller", "macwindow", "network", "cylinder", "building.2", "brain", "chart.bar", "cloud", "shield.lefthalf.filled", "wrench.and.screwdriver", "lightbulb", "star"]
+    private let icons = [
+        "hammer", "safari", "gamecontroller", "macwindow", "network", "cylinder", "building.2", "brain", "chart.bar", "cloud", "shield.lefthalf.filled",
+        "wrench.and.screwdriver", "lightbulb", "star",
+    ]
 
     private var modeBinding: Binding<TestEvaluationMode> {
         Binding(get: { draft.mode }, set: { draft.setMode($0) })
@@ -102,11 +106,13 @@ struct CreateTestView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(existing == nil ? "Create Custom Test" : "Edit Custom Test")
                         .orbFont(size: 15, weight: .semibold)
-                    Text(draft.mode == .textResponse
-                         ? "Each model gets one streamed answer — no tools, no approvals"
-                         : "Tool-capable models build a real project in their own folder; text-only models answer in text")
-                        .orbFont(size: 11)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        draft.mode == .textResponse
+                            ? "Each model gets one streamed answer — no tools, no approvals"
+                            : "Tool-capable models build a real project in their own folder; text-only models answer in text"
+                    )
+                    .orbFont(size: 11)
+                    .foregroundStyle(.secondary)
                 }
                 Spacer()
             }
@@ -187,11 +193,13 @@ struct CreateTestView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Task Prompt")
                             .orbFont(size: 11, weight: .semibold)
-                        Text(draft.mode == .textResponse
-                             ? "Ask for exactly the answer you want to compare across models."
-                             : "Describe what the AI should build. It writes files in its own project folder; commands need your approval.")
-                            .orbFont(size: 11)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            draft.mode == .textResponse
+                                ? "Ask for exactly the answer you want to compare across models."
+                                : "Describe what the AI should build. It writes files in its own project folder; commands need your approval."
+                        )
+                        .orbFont(size: 11)
+                        .foregroundStyle(.secondary)
                         TextEditor(text: $draft.userPrompt)
                             .orbFont(size: 12)
                             .frame(minHeight: 80)
@@ -225,9 +233,11 @@ struct CreateTestView: View {
                             .pickerStyle(.menu)
                             .labelsHidden()
                             .fixedSize()
-                            TextField(draft.expectationKind == .exactJSON ? #"{"answer": 42}"# : "Expected text or pattern",
-                                      text: $draft.expectationValue)
-                                .textFieldStyle(.roundedBorder)
+                            TextField(
+                                draft.expectationKind == .exactJSON ? #"{"answer": 42}"# : "Expected text or pattern",
+                                text: $draft.expectationValue
+                            )
+                            .textFieldStyle(.roundedBorder)
                         }
                     }
 
@@ -275,4 +285,3 @@ struct CreateTestView: View {
         }
     }
 }
-

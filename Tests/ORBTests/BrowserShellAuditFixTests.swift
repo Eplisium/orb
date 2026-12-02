@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 @testable import ORBDesign
@@ -133,10 +134,12 @@ struct BrowserViewModelAuditTests {
         #expect(reached1)
 
         loader.enqueue(endpointsURL("openai/gpt-a"), json: oneEndpoint("Second"))
-        loader.enqueue(catalogURL, json: #"""
-        {"data":[{"id":"openai/gpt-a","name":"New Name","context_length":200000,
-                  "pricing":{"prompt":"0.000009","completion":"0.00001"}}]}
-        """#)
+        loader.enqueue(
+            catalogURL,
+            json: #"""
+                {"data":[{"id":"openai/gpt-a","name":"New Name","context_length":200000,
+                          "pricing":{"prompt":"0.000009","completion":"0.00001"}}]}
+                """#)
         await vm.refresh()
 
         #expect(vm.selectedModel?.name == "New Name")
@@ -326,13 +329,13 @@ struct BrowserFactsAuditTests {
     @MainActor
     func zeroPriceRanksFirst() async throws {
         let json = #"""
-        {"data":{"id":"a/b","endpoints":[
-          {"provider_name":"Paid","pricing":{"prompt":"0.000001","completion":"0.000002"}},
-          {"provider_name":"Variable","pricing":{"prompt":"-1","completion":"-1"}},
-          {"provider_name":"Free","pricing":{"prompt":"0","completion":"0"}},
-          {"provider_name":"Unknown"}
-        ]}}
-        """#
+            {"data":{"id":"a/b","endpoints":[
+              {"provider_name":"Paid","pricing":{"prompt":"0.000001","completion":"0.000002"}},
+              {"provider_name":"Variable","pricing":{"prompt":"-1","completion":"-1"}},
+              {"provider_name":"Free","pricing":{"prompt":"0","completion":"0"}},
+              {"provider_name":"Unknown"}
+            ]}}
+            """#
         let api = APIService(
             cacheURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         ) { url in
@@ -406,9 +409,11 @@ struct JSONSchemaDraftTests {
         var draft = JSONSchemaDraft()
         draft.name = "   "
         #expect(draft.error == "Give the schema a name.")
-        #expect(draft.responseFormat(keeping: nil) == .jsonSchema(
-            name: JSONSchemaDraft.defaultName, schema: draft.parsedSchema ?? .null, strict: true
-        ))
+        #expect(
+            draft.responseFormat(keeping: nil)
+                == .jsonSchema(
+                    name: JSONSchemaDraft.defaultName, schema: draft.parsedSchema ?? .null, strict: true
+                ))
     }
 
     @Test("Reopening the sheet shows the stored schema, and seeding changes nothing")

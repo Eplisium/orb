@@ -41,10 +41,12 @@ package struct ORBSkeletonRow: View {
     @ViewBuilder private var shimmer: some View {
         if Self.shimmers(reduceMotion: reduceMotion) {
             GeometryReader { geo in
-                LinearGradient(colors: [.clear, Color.primary.opacity(0.08), .clear],
-                               startPoint: .leading, endPoint: .trailing)
-                    .frame(width: geo.size.width * 0.5)
-                    .offset(x: geo.size.width * phase)
+                LinearGradient(
+                    colors: [.clear, Color.primary.opacity(0.08), .clear],
+                    startPoint: .leading, endPoint: .trailing
+                )
+                .frame(width: geo.size.width * 0.5)
+                .offset(x: geo.size.width * phase)
             }
             .allowsHitTesting(false)
         }

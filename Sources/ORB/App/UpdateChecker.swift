@@ -1,7 +1,7 @@
 import Foundation
-import Observation
-import ORBDesign
 import ORBCore
+import ORBDesign
+import Observation
 
 // MARK: - Update check (public GitHub releases, no credentials)
 //
@@ -61,7 +61,7 @@ struct SemanticVersion: Comparable, Equatable, CustomStringConvertible, Sendable
         switch (a.prerelease, b.prerelease) {
         case (nil, nil), (nil, _?): return false
         case (_?, nil): return true
-        case let (x?, y?): return comparePrerelease(x, y)
+        case (let x?, let y?): return comparePrerelease(x, y)
         }
     }
 
@@ -71,7 +71,7 @@ struct SemanticVersion: Comparable, Equatable, CustomStringConvertible, Sendable
         let x = a.split(separator: "."), y = b.split(separator: ".")
         for (l, r) in zip(x, y) where l != r {
             switch (Int(l), Int(r)) {
-            case let (li?, ri?): return li < ri
+            case (let li?, let ri?): return li < ri
             case (_?, nil): return true
             case (nil, _?): return false
             default: return l < r
@@ -197,7 +197,8 @@ final class UpdateChecker {
         guard isDue(at: now()) else { return nil }
         let result = await check()
         if case .available(let release) = result,
-           defaults.string(forKey: Self.announcedKey) != release.version.description {
+            defaults.string(forKey: Self.announcedKey) != release.version.description
+        {
             defaults.set(release.version.description, forKey: Self.announcedKey)
             announce(release)
         }
@@ -262,7 +263,8 @@ final class UpdateChecker {
     /// Reads `tag_name`, `name` and `html_url`; the page must be on github.com.
     nonisolated static func parse(_ data: Data) throws -> ReleaseInfo {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = object["tag_name"] as? String else {
+            let tag = object["tag_name"] as? String
+        else {
             throw UpdateParseError(message: "GitHub's reply was not understood.")
         }
         guard let version = SemanticVersion(tag) else {
@@ -271,7 +273,8 @@ final class UpdateChecker {
         let fallback = ORBProjectLinks.releases.appendingPathComponent("tag").appendingPathComponent(tag)
         var page = fallback
         if let raw = object["html_url"] as? String, let url = URL(string: raw),
-           url.scheme == "https", url.host == "github.com" {
+            url.scheme == "https", url.host == "github.com"
+        {
             page = url
         }
         let name = (object["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? tag

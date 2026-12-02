@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -126,9 +127,11 @@ struct W1AgentFilePolicyTests {
     func sensitiveReads() throws {
         let workspace = try agentW1TempDir()
         defer { try? FileManager.default.removeItem(at: workspace) }
-        for path in ["~/.ssh/id_ed25519", "~/.aws/credentials", "~/.gnupg/secring.gpg",
-                     "~/Library/Keychains/login.keychain-db", "~/Library/Application Support/ORB/orb.sqlite",
-                     "~/Library/Application Support/Google/Chrome/Default/Cookies"] {
+        for path in [
+            "~/.ssh/id_ed25519", "~/.aws/credentials", "~/.gnupg/secring.gpg",
+            "~/Library/Keychains/login.keychain-db", "~/Library/Application Support/ORB/orb.sqlite",
+            "~/Library/Application Support/Google/Chrome/Default/Cookies",
+        ] {
             let result = requirement("read_file", ["path": path], workspace: workspace.path)
             #expect(result != nil, "\(path) should ask")
             #expect(result?.reason?.contains("credentials") == true)
@@ -154,9 +157,10 @@ struct W1AgentFilePolicyTests {
     func constrainedModes() throws {
         let workspace = try agentW1TempDir()
         defer { try? FileManager.default.removeItem(at: workspace) }
-        #expect(ToolPolicy.projectBuild.approvalRequirement(
-            name: "write_file", argumentsJSON: agentW1Args(["path": "a.txt", "content": ""]), workspace: workspace.path
-        ) == nil)
+        #expect(
+            ToolPolicy.projectBuild.approvalRequirement(
+                name: "write_file", argumentsJSON: agentW1Args(["path": "a.txt", "content": ""]), workspace: workspace.path
+            ) == nil)
     }
 
     @Test("run_command session approvals are scoped to one working directory")
@@ -189,7 +193,9 @@ struct W1AgentRunnerApprovalTests {
         let result = try await NativeAgentRunner.run(
             prompt: "go", modelId: "m", apiKey: "k", workspace: workspace.path, fullComputerAccess: true,
             history: [], client: client,
-            toolExecutor: { call in await counter.record(call); return .init(content: "ran", isError: false) },
+            toolExecutor: { call in
+                await counter.record(call); return .init(content: "ran", isError: false)
+            },
             policy: .computerControl, approvals: approvals, onEvent: { await counter.event($0) }
         )
         #expect(await counter.calls.isEmpty)
@@ -200,8 +206,14 @@ struct W1AgentRunnerApprovalTests {
         #expect(result.toolCallDisplays.first?.isError == true)
         #expect(!FileManager.default.fileExists(atPath: target))
         let events = await counter.events
-        #expect(events.contains { if case .awaitingApproval = $0 { return true }; return false })
-        #expect(!events.contains { if case .toolExecutionStarted = $0 { return true }; return false })
+        #expect(
+            events.contains {
+                if case .awaitingApproval = $0 { return true }; return false
+            })
+        #expect(
+            !events.contains {
+                if case .toolExecutionStarted = $0 { return true }; return false
+            })
     }
 
     @Test("with no approval UI a sensitive read is denied, an ordinary read runs unprompted")
@@ -216,7 +228,9 @@ struct W1AgentRunnerApprovalTests {
         _ = try await NativeAgentRunner.run(
             prompt: "go", modelId: "m", apiKey: "k", workspace: workspace.path, fullComputerAccess: true,
             history: [], client: client,
-            toolExecutor: { call in await counter.record(call); return .init(content: "ok", isError: false) },
+            toolExecutor: { call in
+                await counter.record(call); return .init(content: "ok", isError: false)
+            },
             policy: .computerControl, approvals: nil, missingApproval: .deny, onEvent: { _ in }
         )
         #expect(await counter.calls.map(\.id) == ["plain"])
@@ -233,12 +247,18 @@ struct W1AgentRunnerApprovalTests {
         _ = try await NativeAgentRunner.run(
             prompt: "go", modelId: "m", apiKey: "k", workspace: workspace.path, fullComputerAccess: true,
             history: [], client: client,
-            toolExecutor: { call in await counter.record(call); return .init(content: "ok", isError: false) },
+            toolExecutor: { call in
+                await counter.record(call); return .init(content: "ok", isError: false)
+            },
             policy: .computerControl, approvals: approvals, onEvent: { await counter.event($0) }
         )
         let events = await counter.events
-        let waiting = events.firstIndex { if case .awaitingApproval = $0 { return true }; return false }
-        let started = events.firstIndex { if case .toolExecutionStarted = $0 { return true }; return false }
+        let waiting = events.firstIndex {
+            if case .awaitingApproval = $0 { return true }; return false
+        }
+        let started = events.firstIndex {
+            if case .toolExecutionStarted = $0 { return true }; return false
+        }
         #expect(waiting != nil && started != nil && waiting! < started!)
         #expect(await counter.calls.count == 1)
     }
@@ -261,7 +281,9 @@ struct W1AgentRunnerApprovalTests {
         _ = try await NativeAgentRunner.run(
             prompt: "go", modelId: "m", apiKey: "k", workspace: a.path, fullComputerAccess: true,
             history: [], client: client,
-            toolExecutor: { call in await counter.record(call); return .init(content: "ok", isError: false) },
+            toolExecutor: { call in
+                await counter.record(call); return .init(content: "ok", isError: false)
+            },
             policy: .computerControl, approvals: approvals, onEvent: { _ in }
         )
         #expect(await counter.calls.count == 3)
@@ -336,8 +358,10 @@ struct W1AgentApprovalDetailTests {
 
     @Test("run_command shows the command and where it runs")
     func runCommand() {
-        let details = ApprovalDetails.make(request("run_command", ["command": "rm -rf build", "working_directory": "/tmp/x"],
-                                                   path: "/private/tmp/x", scope: "every command in /private/tmp/x"))
+        let details = ApprovalDetails.make(
+            request(
+                "run_command", ["command": "rm -rf build", "working_directory": "/tmp/x"],
+                path: "/private/tmp/x", scope: "every command in /private/tmp/x"))
         #expect(value(details, "Command") == "rm -rf build")
         #expect(value(details, "Runs in") == "/private/tmp/x")
         #expect(details.sessionButtonTitle == "Allow every command in /private/tmp/x this run")

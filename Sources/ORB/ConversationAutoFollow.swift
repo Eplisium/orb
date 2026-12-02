@@ -1,5 +1,5 @@
-import SwiftUI
 import ORBCore
+import SwiftUI
 
 // MARK: - Transcript auto-follow (shared by Chat and Agent)
 //
@@ -32,8 +32,9 @@ struct ConversationScrollMetrics: Equatable {
     /// the content origin sits at its negation in the scroll view's space
     /// (content insets included: at rest the offset is `-inset.top`).
     init(_ geometry: ScrollGeometry, bottomPadding: CGFloat) {
-        self.init(top: -geometry.contentOffset.y, contentHeight: geometry.contentSize.height,
-                  viewportHeight: geometry.containerSize.height, bottomPadding: bottomPadding)
+        self.init(
+            top: -geometry.contentOffset.y, contentHeight: geometry.contentSize.height,
+            viewportHeight: geometry.containerSize.height, bottomPadding: bottomPadding)
     }
 }
 
@@ -57,7 +58,8 @@ struct MessageScrollIntent {
         // At the bottom, collapsing a panel or expanding the window clamps
         // the content origin upward without any wheel input. Discount that
         // layout-driven movement before accumulating manual upward travel.
-        let layoutShift = max(0, previousContentHeight - contentHeight)
+        let layoutShift =
+            max(0, previousContentHeight - contentHeight)
             + max(0, viewportHeight - previousViewportHeight)
         let upwardStep = max(0, top - previousTop - layoutShift)
         // Automatic follow-scrolls move the origin back down between wheel
@@ -102,8 +104,10 @@ struct ConversationAutoFollow {
         if metrics.top != lastTop || metrics.contentHeight != lastContentHeight {
             lastTop = metrics.top
             lastContentHeight = metrics.contentHeight
-            if intent.observe(top: metrics.top, contentHeight: metrics.contentHeight,
-                              viewportHeight: metrics.viewportHeight, threshold: Self.unfollowThreshold) {
+            if intent.observe(
+                top: metrics.top, contentHeight: metrics.contentHeight,
+                viewportHeight: metrics.viewportHeight, threshold: Self.unfollowThreshold)
+            {
                 followsLatest = false
                 stoppedFollowing = true
             }
@@ -155,8 +159,10 @@ enum FollowScrollThrottle {
         case alreadyQueued
     }
 
-    static func decide(now: ContinuousClock.Instant, lastScroll: ContinuousClock.Instant?,
-                       hasPendingScroll: Bool) -> Decision {
+    static func decide(
+        now: ContinuousClock.Instant, lastScroll: ContinuousClock.Instant?,
+        hasPendingScroll: Bool
+    ) -> Decision {
         guard let lastScroll, now - lastScroll < interval else { return .scrollNow }
         return hasPendingScroll ? .alreadyQueued : .scrollAfter(interval - (now - lastScroll))
     }

@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -8,7 +9,8 @@ import Testing
 struct DatabaseContentionRecoveryTests {
     private func tempPath(_ label: String) throws -> String {
         let fm = FileManager.default
-        let scratch = ProcessInfo.processInfo.environment["TMPDIR"]
+        let scratch =
+            ProcessInfo.processInfo.environment["TMPDIR"]
             .map { URL(fileURLWithPath: $0, isDirectory: true) } ?? fm.temporaryDirectory
         let root = scratch.appendingPathComponent("ORB-\(label)-\(UUID().uuidString)", isDirectory: true)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -55,9 +57,11 @@ struct DatabaseContentionRecoveryTests {
 
         // The startup migration's INSERT OR IGNORE needs the write lock held by B.
         var attemptedBackup = false
-        let manager = DatabaseManager(path: path, recoveryBackup: DatabaseRecoveryBackup(faultHook: { _, _, _ in
-            attemptedBackup = true
-        }))
+        let manager = DatabaseManager(
+            path: path,
+            recoveryBackup: DatabaseRecoveryBackup(faultHook: { _, _, _ in
+                attemptedBackup = true
+            }))
 
         #expect(FileManager.default.fileExists(atPath: path))
         #expect(fileSize(path + "-wal") > 0)
@@ -91,7 +95,7 @@ struct DatabaseContentionRecoveryTests {
             ("", Data("this is definitely not a sqlite database".utf8)),
             ("-wal", Data("wal-bytes".utf8)),
             ("-shm", Data("shm-bytes".utf8)),
-            ("-journal", Data("\u{0000}non-hot-journal-bytes".utf8))
+            ("-journal", Data("\u{0000}non-hot-journal-bytes".utf8)),
         ]
         for (suffix, bytes) in members {
             try bytes.write(to: URL(fileURLWithPath: path + suffix))
@@ -154,9 +158,11 @@ struct DatabaseContentionRecoveryTests {
         defer { DatabaseManager.lastLaunchFailure = savedFailure }
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
         var attemptedBackup = false
-        let manager = DatabaseManager(path: path, recoveryBackup: DatabaseRecoveryBackup(faultHook: { _, _, _ in
-            attemptedBackup = true
-        }))
+        let manager = DatabaseManager(
+            path: path,
+            recoveryBackup: DatabaseRecoveryBackup(faultHook: { _, _, _ in
+                attemptedBackup = true
+            }))
         #expect(manager.launchFailure?.title == "Database Unavailable")
         #expect(manager.launchFailure?.backupPath == nil)
         #expect(!attemptedBackup)

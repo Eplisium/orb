@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -36,19 +37,21 @@ private final class M03ConnectProbe: @unchecked Sendable {
     }
 }
 
-private extension MCPConnection {
+extension MCPConnection {
     /// This wrapper and connect() share the SAME actor executor. After enter(),
     /// execution cannot leave this actor until connect suspends or returns.
     /// A later m03OutcomeBarrier call therefore observes a genuinely entered
     /// connect, not a Task that merely announced it was about to hop actors.
-    func m03RunConnect(_ probe: M03ConnectProbe) async {
+    fileprivate func m03RunConnect(_ probe: M03ConnectProbe) async {
         probe.enter()
         do {
             try await connect()
-            probe.finish(.ready(M03ReadySnapshot(
-                server: serverInfo, tools: tools.map(\.toolName),
-                resources: resources.map(\.uri), prompts: prompts.map(\.name)
-            )))
+            probe.finish(
+                .ready(
+                    M03ReadySnapshot(
+                        server: serverInfo, tools: tools.map(\.toolName),
+                        resources: resources.map(\.uri), prompts: prompts.map(\.name)
+                    )))
         } catch is CancellationError {
             probe.finish(.cancelled)
         } catch let error as MCPError {
@@ -58,13 +61,13 @@ private extension MCPConnection {
         }
     }
 
-    func m03OutcomeBarrier(_ probe: M03ConnectProbe) -> M03ConnectOutcome? {
+    fileprivate func m03OutcomeBarrier(_ probe: M03ConnectProbe) -> M03ConnectOutcome? {
         probe.result
     }
 
     /// Replace the transport before the old owner's continuation can resume on
     /// this actor. Its eventual catch/cancellation callback must not close ours.
-    func m03Restart(_ probe: M03ConnectProbe) async {
+    fileprivate func m03Restart(_ probe: M03ConnectProbe) async {
         shutdown()
         await m03RunConnect(probe)
     }
@@ -97,8 +100,7 @@ private final class M03ConnectHarness {
         let probe = M03ConnectProbe()
         let connection = connection
         let task = Task {
-            if restarting { await connection.m03Restart(probe) }
-            else { await connection.m03RunConnect(probe) }
+            if restarting { await connection.m03Restart(probe) } else { await connection.m03RunConnect(probe) }
         }
         callers.append((task, probe))
         return (task, probe)
@@ -154,7 +156,8 @@ struct MCPConcurrentConnectTests {
     private static var node: String? {
         // Explicit opt-in path; do not depend on GUI/login-shell PATH or nvm.
         guard let path = ProcessInfo.processInfo.environment["NODE_BINARY"],
-              FileManager.default.isExecutableFile(atPath: path) else { return nil }
+            FileManager.default.isExecutableFile(atPath: path)
+        else { return nil }
         return path
     }
 
@@ -162,9 +165,10 @@ struct MCPConcurrentConnectTests {
         holding method: String = "initialize",
         _ body: (M03ConnectHarness) async throws -> Void
     ) async throws {
-        let script = try #require(Bundle.module.url(
-            forResource: "orb-mcp-concurrent-connect-fixture", withExtension: "mjs", subdirectory: "Fixtures"
-        ))
+        let script = try #require(
+            Bundle.module.url(
+                forResource: "orb-mcp-concurrent-connect-fixture", withExtension: "mjs", subdirectory: "Fixtures"
+            ))
         let harness = M03ConnectHarness(node: try #require(Self.node), script: script, method: method)
         do {
             try await body(harness)
@@ -175,9 +179,10 @@ struct MCPConcurrentConnectTests {
         }
     }
 
-    @Test("Second direct caller waits for all startup discovery, not merely a running process",
-          .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
-          arguments: ["initialize", "tools/list", "resources/list", "prompts/list"])
+    @Test(
+        "Second direct caller waits for all startup discovery, not merely a running process",
+        .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
+        arguments: ["initialize", "tools/list", "resources/list", "prompts/list"])
     func joinsActualReadiness(method: String) async throws {
         try await withHarness(holding: method) { harness in
             let first = harness.start()
@@ -187,8 +192,9 @@ struct MCPConcurrentConnectTests {
             #expect(await harness.connection.m03OutcomeBarrier(first.probe) == nil)
             #expect(await harness.connection.isRunning)
             #expect(await harness.connection.isReady == false)
-            #expect(await harness.connection.m03OutcomeBarrier(second.probe) == nil,
-                    "A running subprocess is not a completed connect")
+            #expect(
+                await harness.connection.m03OutcomeBarrier(second.probe) == nil,
+                "A running subprocess is not a completed connect")
             let held = try await harness.state()
             #expect(held["held"]?.stringValue == method)
             #expect(held["initializeCount"] == .number(1))
@@ -207,9 +213,10 @@ struct MCPConcurrentConnectTests {
         }
     }
 
-    @Test("All direct callers receive the held mandatory startup error; same actor can retry",
-          .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
-          arguments: ["initialize", "tools/list"])
+    @Test(
+        "All direct callers receive the held mandatory startup error; same actor can retry",
+        .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
+        arguments: ["initialize", "tools/list"])
     func sharesFailureAndRetries(method: String) async throws {
         try await withHarness(holding: method) { harness in
             let first = harness.start()
@@ -221,8 +228,9 @@ struct MCPConcurrentConnectTests {
             let expected = M03ConnectOutcome.mcp(.server(code: -32603, message: "m03 held startup failure"))
             #expect(try await harness.result(first.probe) == expected)
             #expect(try await harness.result(second.probe) == expected)
-            #expect(await harness.connection.isRunning == false,
-                    "A failed startup must not leave process != nil as false readiness")
+            #expect(
+                await harness.connection.isRunning == false,
+                "A failed startup must not leave process != nil as false readiness")
             #expect(await harness.connection.tools.isEmpty)
             // No explicit shutdown to repair production state before retry.
             let retry = harness.start()
@@ -233,9 +241,10 @@ struct MCPConcurrentConnectTests {
         }
     }
 
-    @Test("Cancelling a joined caller detaches promptly without cancelling the startup owner",
-          .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
-          arguments: ["initialize", "tools/list", "resources/list", "prompts/list"])
+    @Test(
+        "Cancelling a joined caller detaches promptly without cancelling the startup owner",
+        .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
+        arguments: ["initialize", "tools/list", "resources/list", "prompts/list"])
     func cancelledJoinerDoesNotOwnStartup(method: String) async throws {
         try await withHarness(holding: method) { harness in
             let first = harness.start()
@@ -257,9 +266,10 @@ struct MCPConcurrentConnectTests {
         }
     }
 
-    @Test("Cancelling the original startup owner fails its joiners and permits a fresh attempt",
-          .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
-          arguments: ["initialize", "tools/list", "resources/list", "prompts/list"])
+    @Test(
+        "Cancelling the original startup owner fails its joiners and permits a fresh attempt",
+        .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
+        arguments: ["initialize", "tools/list", "resources/list", "prompts/list"])
     func cancelledOwnerUnwindsAttempt(method: String) async throws {
         // Preserve current initiating-caller cancellation semantics; joining
         // callers do not gain authority to cancel the transport they joined.
@@ -285,9 +295,10 @@ struct MCPConcurrentConnectTests {
         }
     }
 
-    @Test("Obsolete startup cleanup cannot close an immediately restarted transport",
-          .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
-          arguments: ["initialize", "resources/list", "prompts/list"])
+    @Test(
+        "Obsolete startup cleanup cannot close an immediately restarted transport",
+        .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
+        arguments: ["initialize", "resources/list", "prompts/list"])
     func immediateRestartKeepsProcessIdentity(method: String) async throws {
         try await withHarness(holding: method) { harness in
             let owner = harness.start()
@@ -309,9 +320,10 @@ struct MCPConcurrentConnectTests {
         }
     }
 
-    @Test("Shutdown fails both held callers and a new attempt on the same actor still initializes",
-          .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
-          arguments: ["initialize", "prompts/list"])
+    @Test(
+        "Shutdown fails both held callers and a new attempt on the same actor still initializes",
+        .enabled(if: Self.node != nil, "requires executable NODE_BINARY"),
+        arguments: ["initialize", "prompts/list"])
     func shutdownUnwindsJoiners(method: String) async throws {
         try await withHarness(holding: method) { harness in
             let first = harness.start()

@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -20,20 +21,20 @@ struct PopulatedJobMigrationTests {
         defer { if let handle { sqlite3_close(handle) } }
         let mediaColumns = hasMediaColumns ? ", prompt TEXT, saved_creation_id TEXT" : ""
         let sql = """
-        CREATE TABLE jobs (
-            id TEXT PRIMARY KEY, remote_id TEXT, kind TEXT NOT NULL,
-            submission_state TEXT NOT NULL, polling_state TEXT NOT NULL,
-            remote_status TEXT, conversation_id TEXT, message_id TEXT,
-            model_id TEXT, usage_cost REAL, recoverable_error TEXT,
-            created_at REAL NOT NULL, updated_at REAL NOT NULL\(mediaColumns)
-        );
-        INSERT INTO jobs (id, remote_id, kind, submission_state, polling_state,
-            remote_status, conversation_id, message_id, model_id, usage_cost,
-            recoverable_error, created_at, updated_at)
-        VALUES ('\(jobID)', 'legacy-remote', 'video', 'submitted', 'completed',
-            'completed', '\(conversationID)', '\(messageID)', 'legacy/model', 0.5,
-            NULL, 1000, 1001);
-        """
+            CREATE TABLE jobs (
+                id TEXT PRIMARY KEY, remote_id TEXT, kind TEXT NOT NULL,
+                submission_state TEXT NOT NULL, polling_state TEXT NOT NULL,
+                remote_status TEXT, conversation_id TEXT, message_id TEXT,
+                model_id TEXT, usage_cost REAL, recoverable_error TEXT,
+                created_at REAL NOT NULL, updated_at REAL NOT NULL\(mediaColumns)
+            );
+            INSERT INTO jobs (id, remote_id, kind, submission_state, polling_state,
+                remote_status, conversation_id, message_id, model_id, usage_cost,
+                recoverable_error, created_at, updated_at)
+            VALUES ('\(jobID)', 'legacy-remote', 'video', 'submitted', 'completed',
+                'completed', '\(conversationID)', '\(messageID)', 'legacy/model', 0.5,
+                NULL, 1000, 1001);
+            """
         #expect(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
         if hasMediaColumns {
             #expect(sqlite3_exec(handle, "UPDATE jobs SET prompt = 'legacy prompt', saved_creation_id = '\(savedID)';", nil, nil, nil) == SQLITE_OK)

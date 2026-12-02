@@ -1,12 +1,14 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 @Suite("Adapter SSE chunk boundary independence")
 struct AdapterSSEChunkTests {
-    @Test("coalesced and fragmented deliveries produce the same legal events",
-          arguments: [1, 7, 64, 4096])
+    @Test(
+        "coalesced and fragmented deliveries produce the same legal events",
+        arguments: [1, 7, 64, 4096])
     func chunkBoundaries(chunkSize: Int) throws {
         let frame = Data("event: fixture\r\ndata: héllo\r\ndata: world\r\n\r\n".utf8)
         let wire = Data((0..<20).flatMap { _ in frame })
@@ -19,8 +21,9 @@ struct AdapterSSEChunkTests {
         #expect(output == Array(repeating: Data("héllo\nworld".utf8), count: 20))
     }
 
-    @Test("near-limit lines reset their budgets before subsequent events",
-          arguments: ["\n", "\r\n"])
+    @Test(
+        "near-limit lines reset their budgets before subsequent events",
+        arguments: ["\n", "\r\n"])
     func nearLimit(lineEnding: String) throws {
         let prefix = "data: "
         // The inherited line allowance includes framing bytes, while the
@@ -50,15 +53,17 @@ struct AdapterSSEChunkTests {
         }
         let response = HTTPURLResponse(url: URL(string: "https://fixture.invalid/stream")!, statusCode: 200, httpVersion: nil, headerFields: nil)!
         let terminal = Data("done".utf8)
-        let stream = try await AdapterStreamPump.run(response: response, body: body,
+        let stream = try await AdapterStreamPump.run(
+            response: response, body: body,
             map: { [$0] }, isTerminal: { $0 == terminal })
         var output: [Data] = []
         for try await event in stream { output.append(event) }
         #expect(output == Array(repeating: payload, count: 300) + [terminal])
     }
 
-    @Test("an oversized event remains rejected across chunk boundaries",
-          arguments: [1, 8, 4096])
+    @Test(
+        "an oversized event remains rejected across chunk boundaries",
+        arguments: [1, 8, 4096])
     func oversizedEvent(chunkSize: Int) throws {
         // Each individual line fits, but the accumulated event does not.
         let wire = Data(String(repeating: "data: 1234567890\n", count: 7).utf8)
@@ -70,8 +75,9 @@ struct AdapterSSEChunkTests {
         }
     }
 
-    @Test("unterminated comments and unknown lines remain bounded",
-          arguments: [":", "event:", "data:"])
+    @Test(
+        "unterminated comments and unknown lines remain bounded",
+        arguments: [":", "event:", "data:"])
     func oversizedLine(prefix: String) throws {
         var framer = AdapterSSEFramer(maxEventBytes: 64)
         _ = try framer.consume(Data(prefix.utf8))

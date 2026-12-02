@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -72,10 +73,12 @@ final class MockMediaTransport: MediaTransport, @unchecked Sendable {
 
     init(responses: [MockResponse], rawResponses: [RawMockResponse] = []) {
         let counter = MockCallCounter()
-        super.init(session: URLSession(configuration: .ephemeral), apiKeyProvider: {
-            counter.increment()
-            return "test-key"
-        })
+        super.init(
+            session: URLSession(configuration: .ephemeral),
+            apiKeyProvider: {
+                counter.increment()
+                return "test-key"
+            })
         keyCounter = counter
         lock.lock()
         queue = responses
@@ -132,7 +135,8 @@ final class MockMediaTransport: MediaTransport, @unchecked Sendable {
             }
         case .status(let status, let body):
             if let value = JSONValue.parse(body),
-               let message = value.objectValue?["error"]?.objectValue?["message"]?.stringValue {
+                let message = value.objectValue?["error"]?.objectValue?["message"]?.stringValue
+            {
                 throw MediaServiceError.http(status: status, message: message)
             }
             throw MediaServiceError.http(status: status, message: body)

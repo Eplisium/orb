@@ -1,9 +1,9 @@
-import AppKit
 import AVFoundation
+import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // MARK: - Speech studio (TTS + STT)
 
@@ -36,7 +36,10 @@ struct SpeechView: View {
     @Environment(ShellController.self) private var shell
     private let promptHistory = StudioPromptHistory(studio: .speech)
 
-    enum Mode: String, CaseIterable { case tts = "Text → Speech", stt = "Speech → Text" }
+    enum Mode: String, CaseIterable {
+        case tts = "Text → Speech"
+        case stt = "Speech → Text"
+    }
 
     private let accent = ORBTheme.accent
     @StudioState("SpeechView.modelId") private var modelId = ""
@@ -68,15 +71,18 @@ struct SpeechView: View {
 
     private var headerBar: some View {
         HStack(spacing: 12) {
-            StudioHeader(title: "Speech", subtitle: "Synthesize voices · transcribe audio",
-                         icon: "speaker.wave.2.fill", accent: accent) {
+            StudioHeader(
+                title: "Speech", subtitle: "Synthesize voices · transcribe audio",
+                icon: "speaker.wave.2.fill", accent: accent
+            ) {
                 StudioPresetMenu(
                     studio: .speech,
                     isApplicable: { SpeechPresetValues($0).mode == (mode == .tts ? "tts" : "stt") },
                     snapshot: {
-                        StudioPreset.speechSettings(mode: mode == .tts ? "tts" : "stt", model: modelId, voice: voice,
-                                                    speed: speed, format: audioFormat, language: language,
-                                                    transcriptionFormat: transcriptionFormat, timestamps: timestampMode)
+                        StudioPreset.speechSettings(
+                            mode: mode == .tts ? "tts" : "stt", model: modelId, voice: voice,
+                            speed: speed, format: audioFormat, language: language,
+                            transcriptionFormat: transcriptionFormat, timestamps: timestampMode)
                     },
                     apply: { preset in
                         let v = SpeechPresetValues(preset)
@@ -107,18 +113,22 @@ struct SpeechView: View {
             PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
         }
         if mode == .tts {
-            StudioPrimaryButton(title: "Synthesize", busyTitle: service.isWorking ? "Synthesizing…" : "Saving…",
-                                isBusy: service.isWorking || isSaving,
-                                isEnabled: canSynthesize, accent: accent, action: synthesize)
-                .keyboardShortcut(.return, modifiers: .command)
+            StudioPrimaryButton(
+                title: "Synthesize", busyTitle: service.isWorking ? "Synthesizing…" : "Saving…",
+                isBusy: service.isWorking || isSaving,
+                isEnabled: canSynthesize, accent: accent, action: synthesize
+            )
+            .keyboardShortcut(.return, modifiers: .command)
             Text(speechCostLine)
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
-            StudioPrimaryButton(title: "Transcribe", busyTitle: service.isWorking ? "Transcribing…" : "Saving…",
-                                isBusy: service.isWorking || isSaving,
-                                isEnabled: canTranscribe, accent: accent, action: transcribe)
-                .keyboardShortcut(.return, modifiers: .command)
+            StudioPrimaryButton(
+                title: "Transcribe", busyTitle: service.isWorking ? "Transcribing…" : "Saving…",
+                isBusy: service.isWorking || isSaving,
+                isEnabled: canTranscribe, accent: accent, action: transcribe
+            )
+            .keyboardShortcut(.return, modifiers: .command)
             Text("Billed per request; the charge is shown with the transcript.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
@@ -141,11 +151,13 @@ struct SpeechView: View {
             HStack {
                 StudioLabel("Text")
                 Spacer(minLength: 0)
-                StudioPromptHistoryMenu(history: promptHistory, onPick: { text = $0 },
-                                        revision: promptHistoryRevision)
+                StudioPromptHistoryMenu(
+                    history: promptHistory, onPick: { text = $0 },
+                    revision: promptHistoryRevision)
             }
-            StudioPromptEditor(text: $text, placeholder: "Type what you want spoken…",
-                               accessibilityLabel: "Speech text", height: 150)
+            StudioPromptEditor(
+                text: $text, placeholder: "Type what you want spoken…",
+                accessibilityLabel: "Speech text", height: 150)
         }
         StudioCard(title: "Voice") {
             StudioGrid {
@@ -168,7 +180,8 @@ struct SpeechView: View {
                 StudioNotice(text: "Raw PCM has no header, so ORB can't play it. Export it to use in an audio editor.")
             }
             if selectedSpeechModel?.supportedVoices?.isEmpty != false,
-               CatalogCapability.voice(for: selectedSpeechModel) == .unknown {
+                CatalogCapability.voice(for: selectedSpeechModel) == .unknown
+            {
                 StudioNotice(text: "Voice support is unknown for this model; using provider default.")
             }
             if selectedSpeechModel?.id.hasPrefix("openai/") == true {
@@ -216,13 +229,16 @@ struct SpeechView: View {
         lastAudio = nil
         var request = SpeechRequest(model: modelId, input: text)
         let trimmedVoice = voice.trimmingCharacters(in: .whitespacesAndNewlines)
-        request.voice = CatalogCapability.voice(for: selectedSpeechModel) == .supported && selectedSpeechModel?.supportedVoices?.contains(trimmedVoice) == true ? trimmedVoice : nil
+        request.voice =
+            CatalogCapability.voice(for: selectedSpeechModel) == .supported && selectedSpeechModel?.supportedVoices?.contains(trimmedVoice) == true
+            ? trimmedVoice : nil
         request.responseFormat = audioFormat
         request.speed = selectedSpeechModel?.id.hasPrefix("openai/") == true && speed != 1.0 ? speed : nil
         Task {
             do {
                 let (data, contentType) = try await service.synthesize(request)
-                let mime = contentType?.components(separatedBy: ";").first?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let mime =
+                    contentType?.components(separatedBy: ";").first?.trimmingCharacters(in: .whitespacesAndNewlines)
                     ?? (request.responseFormat == "pcm" ? "audio/pcm" : "audio/mpeg")
                 pendingAudio = (data, mime, request.model, request.input)
                 promptHistory.record(request.input)
@@ -263,11 +279,13 @@ struct SpeechView: View {
                     .padding(20)
                 }
             } else {
-                StudioEmptyState(icon: mode == .tts ? "waveform" : "text.quote",
-                                 title: mode == .tts ? "No audio yet" : "No transcripts yet",
-                                 message: mode == .tts ? "Synthesized speech is saved here and in the Library."
-                                                       : "Choose or drop an audio file, then Transcribe.",
-                                 accent: accent)
+                StudioEmptyState(
+                    icon: mode == .tts ? "waveform" : "text.quote",
+                    title: mode == .tts ? "No audio yet" : "No transcripts yet",
+                    message: mode == .tts
+                        ? "Synthesized speech is saved here and in the Library."
+                        : "Choose or drop an audio file, then Transcribe.",
+                    accent: accent)
             }
         }
     }
@@ -281,8 +299,9 @@ struct SpeechView: View {
                         .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                 }
                 Spacer()
-                CreationActionsMenu(creation: creation, store: creations, onError: { errorMessage = $0 },
-                                    openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
+                CreationActionsMenu(
+                    creation: creation, store: creations, onError: { errorMessage = $0 },
+                    openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
                 Button("Export…") { export(creation) }.font(.caption)
             }
             if creation.kind == .audio {
@@ -411,7 +430,8 @@ struct SpeechView: View {
                 try LocalFilePreflight.check(url, limit: LocalFilePreflight.maxTranscriptionBytes, purpose: "transcription")
                 // Read off the main actor (STUDIO-10).
                 let data = try await LocalFileRead.data(at: url)
-                let mime = (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType?.preferredMIMEType)
+                let mime =
+                    (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType?.preferredMIMEType)
                     ?? "audio/wav"
                 var request = TranscriptionRequest(
                     model: modelId, filename: url.lastPathComponent,
@@ -420,7 +440,8 @@ struct SpeechView: View {
                 let trimmedLanguage = language.trimmingCharacters(in: .whitespacesAndNewlines)
                 request.language = trimmedLanguage.isEmpty ? nil : trimmedLanguage
                 request.responseFormat = transcriptionFormat
-                request.timestampGranularities = transcriptionFormat == "verbose_json" && timestampMode != "none"
+                request.timestampGranularities =
+                    transcriptionFormat == "verbose_json" && timestampMode != "none"
                     ? (timestampMode == "word" ? ["word", "segment"] : ["segment"]) : nil
                 let response = try await service.transcribe(request)
                 transcript = response.text
@@ -444,8 +465,10 @@ struct SpeechView: View {
                 }
                 if let segments = response.segments {
                     details["segments"] = segments.map { segment -> [String: Any] in
-                        var value: [String: Any] = ["id": segment.id, "start": segment.start,
-                                                     "end": segment.end, "text": segment.text]
+                        var value: [String: Any] = [
+                            "id": segment.id, "start": segment.start,
+                            "end": segment.end, "text": segment.text,
+                        ]
                         if let speaker = segment.speaker { value["speaker"] = speaker }
                         if let tokens = segment.tokens { value["tokens"] = tokens }
                         return value
@@ -459,9 +482,12 @@ struct SpeechView: View {
                         return value
                     }
                 }
-                let payload = structured ? try JSONSerialization.data(withJSONObject: details, options: [.prettyPrinted, .sortedKeys]) : Data(response.text.utf8)
-                let pending = (data: payload, mime: structured ? "application/json" : "text/plain",
-                               model: request.model, filename: url.lastPathComponent)
+                let payload =
+                    structured ? try JSONSerialization.data(withJSONObject: details, options: [.prettyPrinted, .sortedKeys]) : Data(response.text.utf8)
+                let pending = (
+                    data: payload, mime: structured ? "application/json" : "text/plain",
+                    model: request.model, filename: url.lastPathComponent
+                )
                 pendingTranscript = pending
                 await saveTranscript(pending)
                 StudioNotifier.shared.finished(section: SidebarSection.speech.rawValue, title: "Transcription ready", body: "Your transcript is done.")
@@ -478,8 +504,9 @@ struct SpeechView: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            _ = try await creations.save(pending.data, mimeType: pending.mime, kind: .transcript,
-                                         modelID: pending.model, prompt: pending.filename)
+            _ = try await creations.save(
+                pending.data, mimeType: pending.mime, kind: .transcript,
+                modelID: pending.model, prompt: pending.filename)
             pendingTranscript = nil
             errorMessage = nil
         } catch { errorMessage = "Transcript returned, but local save failed: \(error.localizedDescription)" }
@@ -490,7 +517,8 @@ struct SpeechView: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            lastAudio = try await creations.save(pendingAudio.data, mimeType: pendingAudio.mimeType,
+            lastAudio = try await creations.save(
+                pendingAudio.data, mimeType: pendingAudio.mimeType,
                 kind: .audio, modelID: pendingAudio.modelID, prompt: pendingAudio.prompt)
             self.pendingAudio = nil
             errorMessage = nil
@@ -502,12 +530,13 @@ struct SpeechView: View {
     private func exportPendingAudio(_ data: Data, mimeType: String) {
         let panel = NSSavePanel()
         panel.title = "Export Generated Audio"
-        let extensionName = creationExtension(SavedCreation(id: UUID(), kind: .audio, modelID: "",
-            prompt: nil, mimeType: mimeType, createdAt: Date(), assetPath: "", checksum: ""))
+        let extensionName = creationExtension(
+            SavedCreation(
+                id: UUID(), kind: .audio, modelID: "",
+                prompt: nil, mimeType: mimeType, createdAt: Date(), assetPath: "", checksum: ""))
         panel.nameFieldStringValue = "orb-speech.\(extensionName)"
         if panel.runModal() == .OK, let url = panel.url {
-            do { try creations.export(data: data, to: url) }
-            catch { errorMessage = "Audio export failed: \(error.localizedDescription)" }
+            do { try creations.export(data: data, to: url) } catch { errorMessage = "Audio export failed: \(error.localizedDescription)" }
         }
     }
 

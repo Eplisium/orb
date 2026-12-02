@@ -452,8 +452,8 @@ struct ComparisonColumn: Identifiable, Equatable {
     }
 }
 
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
+extension String {
+    fileprivate var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 /// Loads every compared model's endpoints concurrently. Each result is
@@ -594,14 +594,16 @@ struct ModelRowFacts: Equatable {
         if model.isFree {
             price = "Free"; compactPrice = "Free"
         } else if let input = PriceDisplay.perToken(model.pricing?.prompt), input > 0 {
-            let output = PriceDisplay.perToken(model.pricing?.completion)
+            let output =
+                PriceDisplay.perToken(model.pricing?.completion)
                 .map { PriceDisplay.amount(perToken: $0, unit: unit) } ?? ComparisonColumn.missing
             let suffix = unit == .perMillion ? "" : " /1K"
             let inputText = PriceDisplay.amount(perToken: input, unit: unit)
             price = "\(inputText) in · \(output) out\(suffix)"
             compactPrice = "\(inputText)/\(output)"
         } else if let perImage = PriceDisplay.perToken(model.pricing?.image), perImage > 0,
-                  model.outputModalities.contains("image") {
+            model.outputModalities.contains("image")
+        {
             let amount = PriceDisplay.flat(model.pricing?.image) ?? "—"
             price = "\(amount) per image"; compactPrice = "\(amount)/img"
         } else if let imageToken = PriceDisplay.perToken(model.pricing?.imageOutput), imageToken > 0 {
@@ -693,7 +695,8 @@ enum ModelDisplayName {
         let author = trimmed[..<range.lowerBound]
         let rest = trimmed[range.upperBound...].drop { $0.isWhitespace }
         guard !author.isEmpty, author.count <= maxAuthorLength, !rest.isEmpty,
-              !author.contains("("), !author.contains("[") else { return nil }
+            !author.contains("("), !author.contains("[")
+        else { return nil }
         return (author, rest)
     }
 
@@ -794,21 +797,21 @@ enum ModelSnippet {
     }
 
     private static let toolJSON = """
-    [
-        {
-          "type": "function",
-          "function": {
-            "name": "get_weather",
-            "description": "Get the current weather for a city",
-            "parameters": {
-              "type": "object",
-              "properties": {"city": {"type": "string"}},
-              "required": ["city"]
+        [
+            {
+              "type": "function",
+              "function": {
+                "name": "get_weather",
+                "description": "Get the current weather for a city",
+                "parameters": {
+                  "type": "object",
+                  "properties": {"city": {"type": "string"}},
+                  "required": ["city"]
+                }
+              }
             }
-          }
-        }
-      ]
-    """
+          ]
+        """
 
     private static func chatCurl(_ id: String, reasoning: Bool, tools: Bool) -> String {
         var fields = [
@@ -819,11 +822,11 @@ enum ModelSnippet {
         if tools { fields.append("  \"tools\": " + toolJSON) }
         let body = "{\n" + fields.joined(separator: ",\n") + "\n}"
         return """
-        curl \(baseURL)/chat/completions \\
-          -H "Authorization: Bearer $\(keyVariable)" \\
-          -H "Content-Type: application/json" \\
-          -d \(shellSingleQuoted(body))
-        """
+            curl \(baseURL)/chat/completions \\
+              -H "Authorization: Bearer $\(keyVariable)" \\
+              -H "Content-Type: application/json" \\
+              -d \(shellSingleQuoted(body))
+            """
     }
 
     private static func pythonClient() -> String {
@@ -844,20 +847,21 @@ enum ModelSnippet {
             "    messages=[{\"role\": \"user\", \"content\": \"Hello!\"}],",
         ]
         if tools {
-            args.append("""
-                tools=[{
-                    "type": "function",
-                    "function": {
-                        "name": "get_weather",
-                        "description": "Get the current weather for a city",
-                        "parameters": {
-                            "type": "object",
-                            "properties": {"city": {"type": "string"}},
-                            "required": ["city"],
+            args.append(
+                """
+                    tools=[{
+                        "type": "function",
+                        "function": {
+                            "name": "get_weather",
+                            "description": "Get the current weather for a city",
+                            "parameters": {
+                                "type": "object",
+                                "properties": {"city": {"type": "string"}},
+                                "required": ["city"],
+                            },
                         },
-                    },
-                }],
-            """)
+                    }],
+                """)
         }
         if reasoning { args.append("    extra_body={\"reasoning\": {\"effort\": \"medium\"}},") }
         return pythonClient() + "\n\ncompletion = client.chat.completions.create(\n" + args.joined(separator: "\n")
@@ -887,20 +891,21 @@ enum ModelSnippet {
         ]
         if reasoning { body.append("    reasoning: { effort: \"medium\" },") }
         if tools {
-            body.append("""
-                tools: [{
-                  type: "function",
-                  function: {
-                    name: "get_weather",
-                    description: "Get the current weather for a city",
-                    parameters: {
-                      type: "object",
-                      properties: { city: { type: "string" } },
-                      required: ["city"],
-                    },
-                  },
-                }],
-            """)
+            body.append(
+                """
+                    tools: [{
+                      type: "function",
+                      function: {
+                        name: "get_weather",
+                        description: "Get the current weather for a city",
+                        parameters: {
+                          type: "object",
+                          properties: { city: { type: "string" } },
+                          required: ["city"],
+                        },
+                      },
+                    }],
+                """)
         }
         return typeScriptRequest(path: "chat/completions", body: body) + "\nconsole.log(data.choices[0].message);\n"
     }
@@ -908,22 +913,25 @@ enum ModelSnippet {
     private static func embeddingsCurl(_ id: String) -> String {
         let body = "{\n  \"model\": \(literal(id)),\n  \"input\": \"The quick brown fox\"\n}"
         return """
-        curl \(baseURL)/embeddings \\
-          -H "Authorization: Bearer $\(keyVariable)" \\
-          -H "Content-Type: application/json" \\
-          -d \(shellSingleQuoted(body))
-        """
+            curl \(baseURL)/embeddings \\
+              -H "Authorization: Bearer $\(keyVariable)" \\
+              -H "Content-Type: application/json" \\
+              -d \(shellSingleQuoted(body))
+            """
     }
 
     private static func embeddingsPython(_ id: String) -> String {
-        pythonClient() + "\n\nresult = client.embeddings.create(\n    model=\(literal(id)),\n    input=\"The quick brown fox\",\n)\nprint(len(result.data[0].embedding))\n"
+        pythonClient()
+            + "\n\nresult = client.embeddings.create(\n    model=\(literal(id)),\n    input=\"The quick brown fox\",\n)\nprint(len(result.data[0].embedding))\n"
     }
 
     private static func embeddingsTypeScript(_ id: String) -> String {
-        typeScriptRequest(path: "embeddings", body: [
-            "    model: \(literal(id)),",
-            "    input: \"The quick brown fox\",",
-        ]) + "\nconsole.log(data.data[0].embedding.length);\n"
+        typeScriptRequest(
+            path: "embeddings",
+            body: [
+                "    model: \(literal(id)),",
+                "    input: \"The quick brown fox\",",
+            ]) + "\nconsole.log(data.data[0].embedding.length);\n"
     }
 }
 

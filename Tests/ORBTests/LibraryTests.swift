@@ -1,14 +1,18 @@
-import Testing
-import SwiftUI
 import Foundation
+import SwiftUI
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 @testable import ORBDesign
 
-private func item(_ kind: SavedCreation.Kind, model: String = "a/m", prompt: String? = nil,
-                  mime: String = "image/png", at: TimeInterval = 0) -> SavedCreation {
-    SavedCreation(id: UUID(), kind: kind, modelID: model, prompt: prompt, mimeType: mime,
-                  createdAt: Date(timeIntervalSince1970: at), assetPath: "ab/cd", checksum: "x")
+private func item(
+    _ kind: SavedCreation.Kind, model: String = "a/m", prompt: String? = nil,
+    mime: String = "image/png", at: TimeInterval = 0
+) -> SavedCreation {
+    SavedCreation(
+        id: UUID(), kind: kind, modelID: model, prompt: prompt, mimeType: mime,
+        createdAt: Date(timeIntervalSince1970: at), assetPath: "ab/cd", checksum: "x")
 }
 
 @Suite("Library: filtering and search")

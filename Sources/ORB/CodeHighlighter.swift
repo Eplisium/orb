@@ -1,8 +1,8 @@
 import Foundation
+import ORBCore
+import ORBDesign
 import SwiftUI
 import os
-import ORBDesign
-import ORBCore
 
 // MARK: - Dependency-free syntax highlighting for code blocks
 //
@@ -91,7 +91,8 @@ enum CodeHighlighter {
     /// plain). Cached by language plus a content hash.
     static func highlighted(_ source: String, language: String?) -> AttributedString? {
         guard let spec = spec(for: language), !source.isEmpty,
-              source.utf16.count <= maxHighlightedLength else { return nil }
+            source.utf16.count <= maxHighlightedLength
+        else { return nil }
         let key = cacheKey(source: source, language: spec.name)
         if let box = cache.object(forKey: key), box.source == source {
             stats.withLock { $0.hits += 1 }
@@ -241,7 +242,7 @@ enum CodeHighlighter {
                     let d = chars[i]
                     if isIdent(d) { i += 1; continue }
                     if d == 46, isDigit(at(i + 1)) { i += 1; continue }
-                    if (d == 43 || d == 45), (chars[i - 1] == 101 || chars[i - 1] == 69), isDigit(at(i + 1)) { i += 1; continue }
+                    if d == 43 || d == 45, chars[i - 1] == 101 || chars[i - 1] == 69, isDigit(at(i + 1)) { i += 1; continue }
                     break
                 }
                 emit(.number, start, i)
@@ -290,7 +291,8 @@ enum CodeHighlighter {
                 } else if spec.types.contains(lookup) {
                     emit(.type, start, i)
                 } else if spec.capitalizedAreTypes, let first = word.unicodeScalars.first,
-                          CharacterSet.uppercaseLetters.contains(first) {
+                    CharacterSet.uppercaseLetters.contains(first)
+                {
                     emit(.type, start, i)
                 }
                 previousSignificant = 97
@@ -355,8 +357,10 @@ enum CodeHighlighter {
             "shell": ["bash", "sh", "shell", "zsh", "console", "shellscript", "shell-session", "fish", "ksh"],
             "go": ["go", "golang"],
             "rust": ["rust", "rs"],
-            "c": ["c", "h", "cpp", "c++", "cc", "cxx", "hpp", "hh", "objc", "objective-c", "objectivec", "m", "mm",
-                  "java", "kotlin", "kt", "kts", "cs", "csharp", "c#", "dart", "scala"],
+            "c": [
+                "c", "h", "cpp", "c++", "cc", "cxx", "hpp", "hh", "objc", "objective-c", "objectivec", "m", "mm",
+                "java", "kotlin", "kt", "kts", "cs", "csharp", "c#", "dart", "scala",
+            ],
             "markup": ["html", "htm", "xml", "xhtml", "svg", "plist", "vue", "xaml"],
             "css": ["css", "scss", "less", "sass"],
             "sql": ["sql", "postgres", "postgresql", "psql", "mysql", "sqlite", "plsql", "tsql"],
@@ -372,38 +376,48 @@ enum CodeHighlighter {
     private static let specs: [String: CodeLanguageSpec] = [
         "swift": CodeLanguageSpec(
             name: "swift",
-            keywords: ["associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import", "init",
-                       "inout", "internal", "let", "open", "operator", "private", "precedencegroup", "protocol", "public",
-                       "rethrows", "static", "struct", "subscript", "typealias", "var", "break", "case", "catch", "continue",
-                       "default", "defer", "do", "else", "fallthrough", "for", "guard", "if", "in", "repeat", "return",
-                       "throw", "switch", "where", "while", "as", "is", "nil", "self", "Self", "super", "throws", "true",
-                       "false", "try", "async", "await", "actor", "some", "any", "mutating", "nonmutating", "override",
-                       "final", "lazy", "weak", "unowned", "convenience", "required", "dynamic", "indirect", "get", "set",
-                       "willSet", "didSet", "nonisolated", "isolated", "consuming", "borrowing", "macro", "package"],
+            keywords: [
+                "associatedtype", "class", "deinit", "enum", "extension", "fileprivate", "func", "import", "init",
+                "inout", "internal", "let", "open", "operator", "private", "precedencegroup", "protocol", "public",
+                "rethrows", "static", "struct", "subscript", "typealias", "var", "break", "case", "catch", "continue",
+                "default", "defer", "do", "else", "fallthrough", "for", "guard", "if", "in", "repeat", "return",
+                "throw", "switch", "where", "while", "as", "is", "nil", "self", "Self", "super", "throws", "true",
+                "false", "try", "async", "await", "actor", "some", "any", "mutating", "nonmutating", "override",
+                "final", "lazy", "weak", "unowned", "convenience", "required", "dynamic", "indirect", "get", "set",
+                "willSet", "didSet", "nonisolated", "isolated", "consuming", "borrowing", "macro", "package",
+            ],
             types: [],
             lineComments: ["//"], blockComment: ("/*", "*/"),
             quotes: ["\""], tripleQuotes: true, capitalizedAreTypes: true, atAttributes: true
         ),
         "python": CodeLanguageSpec(
             name: "python",
-            keywords: ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
-                       "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in",
-                       "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with",
-                       "yield", "match", "case", "self", "cls"],
-            types: ["int", "str", "float", "bool", "list", "dict", "set", "tuple", "bytes", "object", "type", "print",
-                    "len", "range", "open", "super", "isinstance", "enumerate", "zip", "map", "filter"],
+            keywords: [
+                "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
+                "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in",
+                "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with",
+                "yield", "match", "case", "self", "cls",
+            ],
+            types: [
+                "int", "str", "float", "bool", "list", "dict", "set", "tuple", "bytes", "object", "type", "print",
+                "len", "range", "open", "super", "isinstance", "enumerate", "zip", "map", "filter",
+            ],
             lineComments: ["#"], quotes: ["\"", "'"], tripleQuotes: true, capitalizedAreTypes: true, atAttributes: true
         ),
         "javascript": CodeLanguageSpec(
             name: "javascript",
-            keywords: ["abstract", "as", "async", "await", "break", "case", "catch", "class", "const", "continue",
-                       "debugger", "declare", "default", "delete", "do", "else", "enum", "export", "extends", "false",
-                       "finally", "for", "from", "function", "get", "if", "implements", "import", "in", "instanceof",
-                       "interface", "keyof", "let", "namespace", "new", "null", "of", "private", "protected", "public",
-                       "readonly", "return", "satisfies", "set", "static", "super", "switch", "this", "throw", "true",
-                       "try", "type", "typeof", "undefined", "var", "void", "while", "with", "yield"],
-            types: ["string", "number", "boolean", "any", "unknown", "never", "object", "symbol", "bigint", "console",
-                    "window", "document", "Promise", "Array", "Object", "Map", "Set", "JSON", "Math"],
+            keywords: [
+                "abstract", "as", "async", "await", "break", "case", "catch", "class", "const", "continue",
+                "debugger", "declare", "default", "delete", "do", "else", "enum", "export", "extends", "false",
+                "finally", "for", "from", "function", "get", "if", "implements", "import", "in", "instanceof",
+                "interface", "keyof", "let", "namespace", "new", "null", "of", "private", "protected", "public",
+                "readonly", "return", "satisfies", "set", "static", "super", "switch", "this", "throw", "true",
+                "try", "type", "typeof", "undefined", "var", "void", "while", "with", "yield",
+            ],
+            types: [
+                "string", "number", "boolean", "any", "unknown", "never", "object", "symbol", "bigint", "console",
+                "window", "document", "Promise", "Array", "Object", "Map", "Set", "JSON", "Math",
+            ],
             lineComments: ["//"], blockComment: ("/*", "*/"),
             quotes: ["\"", "'", "`"], capitalizedAreTypes: true, atAttributes: true, identifierExtras: ["_", "$"]
         ),
@@ -413,49 +427,65 @@ enum CodeHighlighter {
         ),
         "shell": CodeLanguageSpec(
             name: "shell",
-            keywords: ["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in",
-                       "function", "return", "export", "local", "readonly", "declare", "unset", "source", "alias",
-                       "set", "shift", "exit", "break", "continue", "select", "time", "trap", "eval", "exec"],
-            types: ["echo", "printf", "cd", "ls", "grep", "sed", "awk", "cat", "curl", "git", "sudo", "brew", "npm",
-                    "swift", "make", "docker", "python3", "pip", "mkdir", "rm", "cp", "mv", "chmod", "test", "read"],
+            keywords: [
+                "if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in",
+                "function", "return", "export", "local", "readonly", "declare", "unset", "source", "alias",
+                "set", "shift", "exit", "break", "continue", "select", "time", "trap", "eval", "exec",
+            ],
+            types: [
+                "echo", "printf", "cd", "ls", "grep", "sed", "awk", "cat", "curl", "git", "sudo", "brew", "npm",
+                "swift", "make", "docker", "python3", "pip", "mkdir", "rm", "cp", "mv", "chmod", "test", "read",
+            ],
             lineComments: ["#"], quotes: ["\"", "'", "`"], hashCommentNeedsBoundary: true,
             dollarVariables: true, identifierExtras: ["_"]
         ),
         "go": CodeLanguageSpec(
             name: "go",
-            keywords: ["break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for",
-                       "func", "go", "goto", "if", "import", "interface", "map", "package", "range", "return", "select",
-                       "struct", "switch", "type", "var", "nil", "true", "false", "iota"],
-            types: ["bool", "byte", "complex64", "complex128", "error", "float32", "float64", "int", "int8", "int16",
-                    "int32", "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
-                    "any", "make", "new", "len", "cap", "append", "panic", "recover"],
+            keywords: [
+                "break", "case", "chan", "const", "continue", "default", "defer", "else", "fallthrough", "for",
+                "func", "go", "goto", "if", "import", "interface", "map", "package", "range", "return", "select",
+                "struct", "switch", "type", "var", "nil", "true", "false", "iota",
+            ],
+            types: [
+                "bool", "byte", "complex64", "complex128", "error", "float32", "float64", "int", "int8", "int16",
+                "int32", "int64", "rune", "string", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
+                "any", "make", "new", "len", "cap", "append", "panic", "recover",
+            ],
             lineComments: ["//"], blockComment: ("/*", "*/"), quotes: ["\"", "'", "`"], capitalizedAreTypes: true
         ),
         "rust": CodeLanguageSpec(
             name: "rust",
-            keywords: ["as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
-                       "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
-                       "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
-                       "use", "where", "while", "macro_rules"],
-            types: ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32",
-                    "f64", "bool", "char", "str", "String", "Vec", "Option", "Result", "Box", "Some", "None", "Ok", "Err"],
+            keywords: [
+                "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
+                "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
+                "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type", "unsafe",
+                "use", "where", "while", "macro_rules",
+            ],
+            types: [
+                "i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32",
+                "f64", "bool", "char", "str", "String", "Vec", "Option", "Result", "Box", "Some", "None", "Ok", "Err",
+            ],
             // `'` is a lifetime as often as a char literal; leave it plain.
             lineComments: ["//"], blockComment: ("/*", "*/"), quotes: ["\""], capitalizedAreTypes: true
         ),
         "c": CodeLanguageSpec(
             name: "c",
-            keywords: ["auto", "break", "case", "catch", "class", "const", "constexpr", "continue", "default", "delete",
-                       "do", "else", "enum", "explicit", "extern", "false", "final", "finally", "for", "friend", "goto",
-                       "if", "import", "inline", "interface", "namespace", "new", "noexcept", "nullptr", "null",
-                       "operator", "override", "package", "private", "protected", "public", "register", "return",
-                       "sizeof", "static", "struct", "super", "switch", "template", "this", "throw", "throws", "true",
-                       "try", "typedef", "typename", "union", "using", "virtual", "volatile", "while", "extends",
-                       "implements", "instanceof", "abstract", "synchronized", "transient", "fun", "val", "var",
-                       "when", "object", "companion", "data", "sealed", "is", "in", "out", "suspend", "lateinit",
-                       "nil", "YES", "NO", "self", "async", "await", "readonly", "record", "yield", "let"],
-            types: ["void", "int", "char", "short", "long", "float", "double", "signed", "unsigned", "bool", "boolean",
-                    "byte", "size_t", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t",
-                    "uint64_t", "std", "string", "id", "instancetype", "BOOL", "Unit", "Any"],
+            keywords: [
+                "auto", "break", "case", "catch", "class", "const", "constexpr", "continue", "default", "delete",
+                "do", "else", "enum", "explicit", "extern", "false", "final", "finally", "for", "friend", "goto",
+                "if", "import", "inline", "interface", "namespace", "new", "noexcept", "nullptr", "null",
+                "operator", "override", "package", "private", "protected", "public", "register", "return",
+                "sizeof", "static", "struct", "super", "switch", "template", "this", "throw", "throws", "true",
+                "try", "typedef", "typename", "union", "using", "virtual", "volatile", "while", "extends",
+                "implements", "instanceof", "abstract", "synchronized", "transient", "fun", "val", "var",
+                "when", "object", "companion", "data", "sealed", "is", "in", "out", "suspend", "lateinit",
+                "nil", "YES", "NO", "self", "async", "await", "readonly", "record", "yield", "let",
+            ],
+            types: [
+                "void", "int", "char", "short", "long", "float", "double", "signed", "unsigned", "bool", "boolean",
+                "byte", "size_t", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t",
+                "uint64_t", "std", "string", "id", "instancetype", "BOOL", "Unit", "Any",
+            ],
             lineComments: ["//"], blockComment: ("/*", "*/"), quotes: ["\"", "'"],
             capitalizedAreTypes: true, atAttributes: true
         ),
@@ -465,24 +495,30 @@ enum CodeHighlighter {
         ),
         "css": CodeLanguageSpec(
             name: "css",
-            keywords: ["important", "media", "import", "keyframes", "supports", "font-face", "from", "to", "and",
-                       "not", "only", "root", "hover", "focus", "active", "before", "after", "inherit", "initial",
-                       "unset", "none", "auto"],
+            keywords: [
+                "important", "media", "import", "keyframes", "supports", "font-face", "from", "to", "and",
+                "not", "only", "root", "hover", "focus", "active", "before", "after", "inherit", "initial",
+                "unset", "none", "auto",
+            ],
             lineComments: [], blockComment: ("/*", "*/"), quotes: ["\"", "'"], identifierExtras: ["_", "-"]
         ),
         "sql": CodeLanguageSpec(
             name: "sql",
-            keywords: ["select", "from", "where", "and", "or", "not", "insert", "into", "values", "update", "set",
-                       "delete", "create", "table", "index", "view", "drop", "alter", "add", "column", "primary", "key",
-                       "foreign", "references", "join", "inner", "left", "right", "outer", "full", "on", "as", "group",
-                       "by", "order", "having", "limit", "offset", "union", "all", "distinct", "null", "is", "in",
-                       "like", "between", "exists", "case", "when", "then", "else", "end", "default", "unique",
-                       "check", "constraint", "if", "begin", "commit", "rollback", "transaction", "with", "returning",
-                       "asc", "desc", "true", "false", "cascade", "pragma", "trigger", "replace", "conflict", "do",
-                       "nothing", "count", "sum", "avg", "min", "max", "coalesce"],
-            types: ["int", "integer", "bigint", "smallint", "text", "varchar", "char", "real", "float", "double",
-                    "numeric", "decimal", "boolean", "bool", "date", "timestamp", "timestamptz", "blob", "json",
-                    "jsonb", "uuid", "serial"],
+            keywords: [
+                "select", "from", "where", "and", "or", "not", "insert", "into", "values", "update", "set",
+                "delete", "create", "table", "index", "view", "drop", "alter", "add", "column", "primary", "key",
+                "foreign", "references", "join", "inner", "left", "right", "outer", "full", "on", "as", "group",
+                "by", "order", "having", "limit", "offset", "union", "all", "distinct", "null", "is", "in",
+                "like", "between", "exists", "case", "when", "then", "else", "end", "default", "unique",
+                "check", "constraint", "if", "begin", "commit", "rollback", "transaction", "with", "returning",
+                "asc", "desc", "true", "false", "cascade", "pragma", "trigger", "replace", "conflict", "do",
+                "nothing", "count", "sum", "avg", "min", "max", "coalesce",
+            ],
+            types: [
+                "int", "integer", "bigint", "smallint", "text", "varchar", "char", "real", "float", "double",
+                "numeric", "decimal", "boolean", "bool", "date", "timestamp", "timestamptz", "blob", "json",
+                "jsonb", "uuid", "serial",
+            ],
             lineComments: ["--"], blockComment: ("/*", "*/"), quotes: ["'", "\"", "`"], caseInsensitive: true
         ),
         "yaml": CodeLanguageSpec(
@@ -498,20 +534,24 @@ enum CodeHighlighter {
         ),
         "ruby": CodeLanguageSpec(
             name: "ruby",
-            keywords: ["alias", "and", "begin", "break", "case", "class", "def", "defined?", "do", "else", "elsif",
-                       "end", "ensure", "false", "for", "if", "in", "module", "next", "nil", "not", "or", "redo",
-                       "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless", "until",
-                       "when", "while", "yield", "require", "attr_accessor", "attr_reader", "puts"],
+            keywords: [
+                "alias", "and", "begin", "break", "case", "class", "def", "defined?", "do", "else", "elsif",
+                "end", "ensure", "false", "for", "if", "in", "module", "next", "nil", "not", "or", "redo",
+                "rescue", "retry", "return", "self", "super", "then", "true", "undef", "unless", "until",
+                "when", "while", "yield", "require", "attr_accessor", "attr_reader", "puts",
+            ],
             lineComments: ["#"], quotes: ["\"", "'", "`"], capitalizedAreTypes: true
         ),
         "php": CodeLanguageSpec(
             name: "php",
-            keywords: ["abstract", "and", "array", "as", "break", "case", "catch", "class", "clone", "const",
-                       "continue", "declare", "default", "do", "echo", "else", "elseif", "empty", "enum", "extends",
-                       "false", "final", "finally", "fn", "for", "foreach", "function", "global", "if", "implements",
-                       "include", "instanceof", "interface", "isset", "match", "namespace", "new", "null", "or",
-                       "print", "private", "protected", "public", "readonly", "require", "require_once", "return",
-                       "static", "switch", "throw", "trait", "true", "try", "unset", "use", "while", "yield"],
+            keywords: [
+                "abstract", "and", "array", "as", "break", "case", "catch", "class", "clone", "const",
+                "continue", "declare", "default", "do", "echo", "else", "elseif", "empty", "enum", "extends",
+                "false", "final", "finally", "fn", "for", "foreach", "function", "global", "if", "implements",
+                "include", "instanceof", "interface", "isset", "match", "namespace", "new", "null", "or",
+                "print", "private", "protected", "public", "readonly", "require", "require_once", "return",
+                "static", "switch", "throw", "trait", "true", "try", "unset", "use", "while", "yield",
+            ],
             types: ["int", "string", "bool", "float", "void", "mixed", "self", "parent"],
             lineComments: ["//", "#"], blockComment: ("/*", "*/"), quotes: ["\"", "'"],
             capitalizedAreTypes: true, dollarVariables: true

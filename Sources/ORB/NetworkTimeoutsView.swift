@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// Settings section for network timeouts (Settings → Advanced).
 ///
@@ -71,7 +71,7 @@ struct NetworkTimeoutsView: View {
 
             Text(
                 "Fetch tool: how long the agent's web-page fetch waits before giving up. "
-                + "API request: how long OpenRouter calls (including stream setup) may take."
+                    + "API request: how long OpenRouter calls (including stream setup) may take."
             )
             .orbFont(.caption)
             .foregroundStyle(.secondary)

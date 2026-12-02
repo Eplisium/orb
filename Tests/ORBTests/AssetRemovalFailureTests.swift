@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -40,7 +41,9 @@ struct AssetRemovalFailureTests {
         duplicate.remoteReference = "fault"
         try db.saveAssetRecordChecked(duplicate)
         try db.execChecked("ALTER TABLE assets RENAME TO stored_assets;")
-        try db.execChecked("CREATE VIEW assets AS SELECT id, CASE WHEN remote_reference = 'fault' THEN abs(-9223372036854775808) ELSE relative_path END AS relative_path, remote_reference, mime_type, size_bytes, checksum, job_id, message_id, retention, created_at FROM stored_assets;")
+        try db.execChecked(
+            "CREATE VIEW assets AS SELECT id, CASE WHEN remote_reference = 'fault' THEN abs(-9223372036854775808) ELSE relative_path END AS relative_path, remote_reference, mime_type, size_bytes, checksum, job_id, message_id, retention, created_at FROM stored_assets;"
+        )
         let probe = try #require(db.prepare("SELECT relative_path FROM assets;"))
         #expect(sqlite3_step(probe) == SQLITE_ROW)
         #expect(sqlite3_step(probe) == SQLITE_ERROR)
@@ -62,17 +65,20 @@ struct AssetRemovalFailureTests {
         let record = try await assets.store(bytes, mimeType: "text/plain")
         var denied = false
         withUnsafeMutablePointer(to: &denied) { flag in
-            sqlite3_set_authorizer(db.db, { context, action, table, column, _, _ in
-                guard let context else { return SQLITE_OK }
-                let flag = context.assumingMemoryBound(to: Bool.self)
-                if !flag.pointee, action == SQLITE_READ,
-                   let table, String(cString: table) == "assets",
-                   let column, String(cString: column) == "relative_path" {
-                    flag.pointee = true
-                    return SQLITE_DENY
-                }
-                return SQLITE_OK
-            }, flag)
+            sqlite3_set_authorizer(
+                db.db,
+                { context, action, table, column, _, _ in
+                    guard let context else { return SQLITE_OK }
+                    let flag = context.assumingMemoryBound(to: Bool.self)
+                    if !flag.pointee, action == SQLITE_READ,
+                        let table, String(cString: table) == "assets",
+                        let column, String(cString: column) == "relative_path"
+                    {
+                        flag.pointee = true
+                        return SQLITE_DENY
+                    }
+                    return SQLITE_OK
+                }, flag)
             defer { sqlite3_set_authorizer(db.db, nil, nil) }
             #expect(throws: Error.self) { try assets.removeUnattached(checksum: record.checksum) }
         }

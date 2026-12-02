@@ -52,10 +52,12 @@ struct AppLockTests {
     @Test("the evaluator receives the allow-all-access reason")
     func evaluatorReceivesReason() async {
         var seenReasons: [String] = []
-        let lock = AppLock(defaults: freshDefaults(), evaluate: { reason in
-            seenReasons.append(reason)
-            return true
-        })
+        let lock = AppLock(
+            defaults: freshDefaults(),
+            evaluate: { reason in
+                seenReasons.append(reason)
+                return true
+            })
         await lock.unlock()
         #expect(seenReasons == [AppLock.unlockReason])
     }

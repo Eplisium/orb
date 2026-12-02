@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// Manages MCP server configurations: add, enable/disable, test, and import
 /// from a standard `mcpServers` JSON blob.
@@ -167,11 +167,13 @@ struct MCPSettingsView: View {
                     .foregroundStyle(ORBTheme.warning)
             }
 
-            Label(MCPAgentAvailability.status(isEnabled: config.wrappedValue.isEnabled),
-                  systemImage: config.wrappedValue.isEnabled ? "checkmark.shield" : "minus.circle")
-                .orbFont(size: 11)
-                .foregroundStyle(.secondary)
-                .help(MCPAgentAvailability.header)
+            Label(
+                MCPAgentAvailability.status(isEnabled: config.wrappedValue.isEnabled),
+                systemImage: config.wrappedValue.isEnabled ? "checkmark.shield" : "minus.circle"
+            )
+            .orbFont(size: 11)
+            .foregroundStyle(.secondary)
+            .help(MCPAgentAvailability.header)
 
             if config.wrappedValue.isRemote {
                 MCPRemoteServerEditor(config: config)
@@ -182,10 +184,13 @@ struct MCPSettingsView: View {
 
                 MCPArgumentsField(args: config.args)
 
-                TextField("Working folder (optional)", text: Binding(
-                    get: { config.wrappedValue.workingDirectory ?? "" },
-                    set: { config.wrappedValue.workingDirectory = $0.isEmpty ? nil : $0 }
-                ))
+                TextField(
+                    "Working folder (optional)",
+                    text: Binding(
+                        get: { config.wrappedValue.workingDirectory ?? "" },
+                        set: { config.wrappedValue.workingDirectory = $0.isEmpty ? nil : $0 }
+                    )
+                )
                 .textFieldStyle(.roundedBorder)
                 .orbFont(size: 11, design: .monospaced)
 
@@ -196,10 +201,12 @@ struct MCPSettingsView: View {
 
             if needsApply.contains(id), config.wrappedValue.isEnabled {
                 HStack(spacing: 8) {
-                    Label("Changes not applied — the agent can't use this server until you apply them.",
-                          systemImage: "arrow.triangle.2.circlepath")
-                        .orbFont(size: 11)
-                        .foregroundStyle(ORBTheme.warning)
+                    Label(
+                        "Changes not applied — the agent can't use this server until you apply them.",
+                        systemImage: "arrow.triangle.2.circlepath"
+                    )
+                    .orbFont(size: 11)
+                    .foregroundStyle(ORBTheme.warning)
                     Spacer()
                     Button("Apply") { apply(config.wrappedValue) }
                         .controlSize(.small)
@@ -385,7 +392,8 @@ struct MCPSettingsView: View {
         Binding<Bool>(
             get: { effectiveSelection(config).contains(variable) },
             set: { on in
-                var current = secretSelection[config.id]
+                var current =
+                    secretSelection[config.id]
                     ?? Set(config.env.keys.filter { MCPServerConfig.looksLikeSecret($0) })
                 if on { current.insert(variable) } else { current.remove(variable) }
                 secretSelection[config.id] = current
@@ -568,15 +576,22 @@ private struct MCPEnvironmentEditor: View {
             ForEach(config.env.keys.sorted(), id: \.self) { key in
                 HStack(spacing: 6) {
                     Text(key).orbFont(size: 11, design: .monospaced)
-                    TextField("Value", text: Binding(
-                        get: { config.env[key] ?? "" },
-                        set: { config.env[key] = $0 }
-                    ))
+                    TextField(
+                        "Value",
+                        text: Binding(
+                            get: { config.env[key] ?? "" },
+                            set: { config.env[key] = $0 }
+                        )
+                    )
                     .textFieldStyle(.roundedBorder)
                     .orbFont(size: 11, design: .monospaced)
-                    Button { config.env[key] = nil } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove \(key)")
+                    Button {
+                        config.env[key] = nil
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(key)")
                 }
             }
             ForEach((config.secretEnv ?? [:]).keys.sorted(), id: \.self) { key in
@@ -587,9 +602,11 @@ private struct MCPEnvironmentEditor: View {
                     Spacer()
                     Button {
                         config = MCPRegistry.removingSecretEnv(key, from: config, store: KeychainCredentialStore())
-                    } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove \(key)")
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(key)")
                 }
             }
             HStack(spacing: 6) {
@@ -647,10 +664,13 @@ private struct MCPRemoteServerEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("Server URL (e.g. https://example.com/mcp)", text: Binding(
-                get: { config.url ?? "" },
-                set: { config.url = $0 }
-            ))
+            TextField(
+                "Server URL (e.g. https://example.com/mcp)",
+                text: Binding(
+                    get: { config.url ?? "" },
+                    set: { config.url = $0 }
+                )
+            )
             .textFieldStyle(.roundedBorder)
             .orbFont(size: 11, design: .monospaced)
             Text("Remote server over Streamable HTTP. Use https://; plain http:// works only for servers on this Mac.")
@@ -670,9 +690,11 @@ private struct MCPRemoteServerEditor: View {
                     Button {
                         config = MCPRegistry.removingBearerToken(from: config, store: KeychainCredentialStore())
                         message = nil
-                    } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Remove bearer token")
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove bearer token")
                 }
             }
             HStack(spacing: 6) {
@@ -791,11 +813,14 @@ enum MCPArguments {
     }
 
     private static func quoted(_ argument: String) -> String {
-        let needsQuoting = argument.isEmpty || argument.contains { character in
-            character.isWhitespace || character == "\"" || character == "'" || character == "\\"
-        }
+        let needsQuoting =
+            argument.isEmpty
+            || argument.contains { character in
+                character.isWhitespace || character == "\"" || character == "'" || character == "\\"
+            }
         guard needsQuoting else { return argument }
-        let escaped = argument
+        let escaped =
+            argument
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
         return "\"" + escaped + "\""
@@ -807,7 +832,8 @@ enum MCPArguments {
 /// tools are offered only with the Agent's Computer Access capability, and
 /// every call still goes through the approval prompt (unless OP Mode).
 enum MCPAgentAvailability {
-    static let header = "Enabled servers' tools are offered to the Agent only when Computer Access is on. Each tool call asks for your approval first (OP Mode skips the prompt). Web Only never uses MCP."
+    static let header =
+        "Enabled servers' tools are offered to the Agent only when Computer Access is on. Each tool call asks for your approval first (OP Mode skips the prompt). Web Only never uses MCP."
 
     static func status(isEnabled: Bool) -> String {
         isEnabled

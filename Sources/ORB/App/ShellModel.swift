@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - App shell model (Phase 2)
 //
@@ -85,20 +85,29 @@ enum ShellShortcuts {
             (ConversationShortcuts.searchSessions, "Search sessions"),
         ]
         return [
-            EntryGroup(title: "General", entries: [
-                entry(.palette), entry(.find), entry(.refresh), entry(.settings),
-                entry(.shortcuts), entry(.lockNow),
-            ]),
-            EntryGroup(title: "Go", entries:
-                [Entry(keys: "⌘1…9", title: "Jump to section (sidebar order)"),
-                 entry(.sectionEmbeddings), entry(.sectionTestSuite), entry(.toggleSidebar)]),
+            EntryGroup(
+                title: "General",
+                entries: [
+                    entry(.palette), entry(.find), entry(.refresh), entry(.settings),
+                    entry(.shortcuts), entry(.lockNow),
+                ]),
+            EntryGroup(
+                title: "Go",
+                entries: [
+                    Entry(keys: "⌘1…9", title: "Jump to section (sidebar order)"),
+                    entry(.sectionEmbeddings), entry(.sectionTestSuite), entry(.toggleSidebar),
+                ]),
             EntryGroup(title: "File", entries: [entry(.newChat), entry(.newAgent)]),
-            EntryGroup(title: "Conversation", entries: conversation.map {
-                Entry(keys: KeyCombo($0.0).display, title: $0.1)
-            }),
-            EntryGroup(title: "Model", entries: [
-                entry(.toggleFavorite), entry(.copyModelID), entry(.chatWithModel), entry(.openCompare),
-            ]),
+            EntryGroup(
+                title: "Conversation",
+                entries: conversation.map {
+                    Entry(keys: KeyCombo($0.0).display, title: $0.1)
+                }),
+            EntryGroup(
+                title: "Model",
+                entries: [
+                    entry(.toggleFavorite), entry(.copyModelID), entry(.chatWithModel), entry(.openCompare),
+                ]),
         ]
     }
 
@@ -182,7 +191,8 @@ enum ShellAction: Equatable, Hashable {
         case .openConversation(_, let mode): return mode == .chat ? .chat : .agent
         case .openCompare, .openCompareWith: return .allModels
         case .refreshModels, .toggleSidebar, .openSettings, .showShortcuts, .showPalette,
-             .toggleFavorite, .toggleCompare, .copyModelID, .openOnOpenRouter, .exportModels: return nil
+            .toggleFavorite, .toggleCompare, .copyModelID, .openOnOpenRouter, .exportModels:
+            return nil
         }
     }
 }

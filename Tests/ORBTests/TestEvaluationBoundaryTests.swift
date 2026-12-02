@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -14,18 +15,22 @@ struct TestEvaluationBoundaryTests {
     }
 
     private func scenario(category: TestCategory = .apiDesign, paths: [String] = []) -> TestScenario {
-        TestScenario(id: "boundary", category: category, title: "Boundary", subtitle: "", icon: "doc",
-                     difficulty: .foundational, estimatedSeconds: 1, systemPrompt: "", userPrompt: "",
-                     evaluationCriteria: ["Requires human review"], expectedArtifacts: paths)
+        TestScenario(
+            id: "boundary", category: category, title: "Boundary", subtitle: "", icon: "doc",
+            difficulty: .foundational, estimatedSeconds: 1, systemPrompt: "", userPrompt: "",
+            evaluationCriteria: ["Requires human review"], expectedArtifacts: paths)
     }
 
-    private func record(_ scenario: TestScenario, dir: URL?, response: String = "Finished.",
-                        mode: TestEvaluationMode = .projectBuild) -> ExperimentRunRecord {
-        ExperimentEvaluation.record(scenario: scenario, modelID: "offline", policy: .projectBuild,
-                                    projectDirectory: dir, response: response, usage: nil,
-                                    completionStatus: .completed, startedAt: Date(timeIntervalSince1970: 1),
-                                    finishedAt: Date(timeIntervalSince1970: 2), errorMessage: nil,
-                                    evaluationMode: mode)
+    private func record(
+        _ scenario: TestScenario, dir: URL?, response: String = "Finished.",
+        mode: TestEvaluationMode = .projectBuild
+    ) -> ExperimentRunRecord {
+        ExperimentEvaluation.record(
+            scenario: scenario, modelID: "offline", policy: .projectBuild,
+            projectDirectory: dir, response: response, usage: nil,
+            completionStatus: .completed, startedAt: Date(timeIntervalSince1970: 1),
+            finishedAt: Date(timeIntervalSince1970: 2), errorMessage: nil,
+            evaluationMode: mode)
     }
 
     @Test("project mode rejects nil or nonexistent directories; text mode is unverified")
@@ -86,7 +91,8 @@ struct TestEvaluationBoundaryTests {
         let s = scenario(category: .webDevelopment, paths: ["index.html"])
         #expect(record(s, dir: dir).artifactChecks.first(where: { $0.name == "webIndexHTMLPresent" })?.passed == false)
         #expect(record(s, dir: dir).verdict == .failed)
-        let page = "<!doctype html><html><head><title>Demo</title></head><body><nav>Home</nav><main><h1>Example application</h1><p>Useful instructions for the visitor. Explore the dashboard, review your projects, and select a task to get started.</p><button>Start</button></main></body></html>"
+        let page =
+            "<!doctype html><html><head><title>Demo</title></head><body><nav>Home</nav><main><h1>Example application</h1><p>Useful instructions for the visitor. Explore the dashboard, review your projects, and select a task to get started.</p><button>Start</button></main></body></html>"
         try Data(page.utf8).write(to: index)
         #expect(record(s, dir: dir).verdict == .passed)
     }
@@ -99,10 +105,12 @@ struct TestEvaluationBoundaryTests {
         // TESTS-7: the exact check covers this probe's whole rubric, so it passes.
         #expect(validJSON.verdict == .passed)
         #expect(validJSON.assertions.first(where: { $0.name == "exactStructuredJSON" })?.passed == true)
-        for response in ["```json\n{\"name\":\"A\\\"B\",\"count\":2}\n```",
-                         "{\"name\":\"A\\\"B\",\"count\":\"2\"}",
-                         "{\"name\":\"A\\\"B\",\"count\":true}",
-                         "{\"name\":\"A\\\"B\",\"count\":2,\"extra\":0}"] {
+        for response in [
+            "```json\n{\"name\":\"A\\\"B\",\"count\":2}\n```",
+            "{\"name\":\"A\\\"B\",\"count\":\"2\"}",
+            "{\"name\":\"A\\\"B\",\"count\":true}",
+            "{\"name\":\"A\\\"B\",\"count\":2,\"extra\":0}",
+        ] {
             let result = record(json, dir: nil, response: response, mode: .textResponse)
             #expect(result.verdict == .failed)
             #expect(result.assertions.first(where: { $0.name == "exactStructuredJSON" })?.passed == false)

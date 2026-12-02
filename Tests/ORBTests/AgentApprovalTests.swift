@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -86,9 +87,12 @@ struct ApprovalPresenterTests {
 struct AgentRunApprovalTests {
     private func runCommandScript() -> [[OpenRouterStreamEvent]] {
         [
-            [.toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "t1", type: "function", name: "run_command",
-                               arguments: #"{"command":"touch approval-must-not-exist"}"#),
-             .finishReason(choiceIndex: 0, reason: "tool_calls"), .done],
+            [
+                .toolCallFragment(
+                    choiceIndex: 0, toolIndex: 0, id: "t1", type: "function", name: "run_command",
+                    arguments: #"{"command":"touch approval-must-not-exist"}"#),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
+            ],
             [.contentDelta(choiceIndex: 0, text: "Done."), .done],
         ]
     }
@@ -146,7 +150,9 @@ struct ApproveForRunTests {
     func remembered() async {
         let approvals = ApprovalCoordinator()
         let prompts = PromptCounter()
-        await approvals.setHandler { _ in await prompts.hit(); return .approvedForSession }
+        await approvals.setHandler { _ in
+            await prompts.hit(); return .approvedForSession
+        }
         #expect(await approvals.requestApproval(toolName: "run_command", summary: "a"))
         #expect(await approvals.requestApproval(toolName: "run_command", summary: "b"))
         #expect(await prompts.count == 1)
@@ -159,7 +165,9 @@ struct ApproveForRunTests {
     func once() async {
         let approvals = ApprovalCoordinator()
         let prompts = PromptCounter()
-        await approvals.setHandler { _ in await prompts.hit(); return .approved }
+        await approvals.setHandler { _ in
+            await prompts.hit(); return .approved
+        }
         _ = await approvals.requestApproval(toolName: "run_command", summary: "a")
         _ = await approvals.requestApproval(toolName: "run_command", summary: "b")
         #expect(await prompts.count == 2)

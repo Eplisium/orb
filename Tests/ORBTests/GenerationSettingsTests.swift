@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -31,9 +32,11 @@ struct GenerationSettingsEncodingTests {
 
         // Only the required fields plus streaming controls should be present.
         // Sending defaults ORB invented would override provider tuning.
-        for key in ["top_p", "top_k", "min_p", "top_a", "seed", "stop",
-                    "frequency_penalty", "presence_penalty", "repetition_penalty",
-                    "reasoning", "provider", "plugins", "transforms", "models"] {
+        for key in [
+            "top_p", "top_k", "min_p", "top_a", "seed", "stop",
+            "frequency_penalty", "presence_penalty", "repetition_penalty",
+            "reasoning", "provider", "plugins", "transforms", "models",
+        ] {
             #expect(body[key] == nil, "expected \(key) to be omitted by default")
         }
         #expect(body["model"] as? String == "test/model")
@@ -187,15 +190,15 @@ struct ChatUsageDecodingTests {
     @Test("cached and reasoning token details decode from nested objects")
     func nestedDetails() throws {
         let json = """
-        {
-          "prompt_tokens": 1200,
-          "completion_tokens": 340,
-          "total_tokens": 1540,
-          "cost": 0.00123,
-          "prompt_tokens_details": { "cached_tokens": 900 },
-          "completion_tokens_details": { "reasoning_tokens": 210 }
-        }
-        """.data(using: .utf8)!
+            {
+              "prompt_tokens": 1200,
+              "completion_tokens": 340,
+              "total_tokens": 1540,
+              "cost": 0.00123,
+              "prompt_tokens_details": { "cached_tokens": 900 },
+              "completion_tokens_details": { "reasoning_tokens": 210 }
+            }
+            """.data(using: .utf8)!
 
         let usage = try JSONDecoder().decode(ChatUsage.self, from: json)
         #expect(usage.promptTokens == 1200)
@@ -207,8 +210,8 @@ struct ChatUsageDecodingTests {
     @Test("missing detail objects decode as nil rather than failing")
     func missingDetails() throws {
         let json = """
-        { "prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15 }
-        """.data(using: .utf8)!
+            { "prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15 }
+            """.data(using: .utf8)!
 
         let usage = try JSONDecoder().decode(ChatUsage.self, from: json)
         #expect(usage.cachedTokens == nil)

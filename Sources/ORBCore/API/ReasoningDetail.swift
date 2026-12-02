@@ -123,15 +123,17 @@ package struct ReasoningDetail: Codable, Sendable, Equatable {
 
         var extra: [String: JSONValue] = [:]
         if let whole = try? decoder.singleValueContainer().decode(JSONValue.self),
-           case .object(let object) = whole {
+            case .object(let object) = whole
+        {
             // Exclude only fields successfully represented by typed storage.
             // Unexpected shapes and explicit nulls need their original value.
-            let represented: Set<String> = Set([
-                id == nil ? nil : "id", type == nil ? nil : "type",
-                format == nil ? nil : "format", text == nil ? nil : "text",
-                summary == nil ? nil : "summary", signature == nil ? nil : "signature",
-                data == nil ? nil : "data", index == nil ? nil : "index"
-            ].compactMap { $0 })
+            let represented: Set<String> = Set(
+                [
+                    id == nil ? nil : "id", type == nil ? nil : "type",
+                    format == nil ? nil : "format", text == nil ? nil : "text",
+                    summary == nil ? nil : "summary", signature == nil ? nil : "signature",
+                    data == nil ? nil : "data", index == nil ? nil : "index",
+                ].compactMap { $0 })
             extra = object.filter { !represented.contains($0.key) }
         }
         self.extra = extra

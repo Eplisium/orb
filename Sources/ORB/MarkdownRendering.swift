@@ -1,5 +1,5 @@
-import SwiftUI
 import ORBDesign
+import SwiftUI
 
 /// Block-level Markdown model.
 ///
@@ -103,11 +103,12 @@ enum MarkdownParser {
                     source.append(lines[index])
                     index += 1
                 }
-                blocks.append(.code(
-                    language: fence.info.isEmpty ? nil : fence.info,
-                    source: source.joined(separator: "\n"),
-                    isClosed: closed
-                ))
+                blocks.append(
+                    .code(
+                        language: fence.info.isEmpty ? nil : fence.info,
+                        source: source.joined(separator: "\n"),
+                        isClosed: closed
+                    ))
                 continue
             }
 
@@ -141,7 +142,8 @@ enum MarkdownParser {
 
             // Table: header row followed by a delimiter row.
             if trimmed.contains("|"), index + 1 < lines.count,
-               let alignments = tableAlignments(lines[index + 1]) {
+                let alignments = tableAlignments(lines[index + 1])
+            {
                 flushAll()
                 let header = tableCells(trimmed)
                 var rows: [[String]] = []
@@ -159,7 +161,8 @@ enum MarkdownParser {
             if let item = listItem(line) {
                 flushParagraph(); flushQuote()
                 if let first = listRun.first, let top = listRun.map(\.indent).min(),
-                   item.indent <= top, item.ordered != first.ordered {
+                    item.indent <= top, item.ordered != first.ordered
+                {
                     flushList()
                 }
                 listRun.append(item)
@@ -261,8 +264,11 @@ enum MarkdownParser {
             text = String(tail.dropFirst(2))
         }
         var checked: Bool?
-        if text.hasPrefix("[ ] ") { checked = false; text = String(text.dropFirst(4)) }
-        else if text.hasPrefix("[x] ") || text.hasPrefix("[X] ") { checked = true; text = String(text.dropFirst(4)) }
+        if text.hasPrefix("[ ] ") {
+            checked = false; text = String(text.dropFirst(4))
+        } else if text.hasPrefix("[x] ") || text.hasPrefix("[X] ") {
+            checked = true; text = String(text.dropFirst(4))
+        }
         return RawListItem(indent: indent, ordered: ordered, number: number, text: text, checked: checked)
     }
 
@@ -329,14 +335,15 @@ enum MarkdownParser {
     static func inline(_ text: String) -> AttributedString {
         let key = text as NSString
         if let hit = inlineCache.object(forKey: key) { return hit.value }
-        var attributed = (try? AttributedString(
-            markdown: text,
-            options: .init(
-                allowsExtendedAttributes: true,
-                interpretedSyntax: .inlineOnlyPreservingWhitespace,
-                failurePolicy: .returnPartiallyParsedIfPossible
-            )
-        )) ?? AttributedString(text)
+        var attributed =
+            (try? AttributedString(
+                markdown: text,
+                options: .init(
+                    allowsExtendedAttributes: true,
+                    interpretedSyntax: .inlineOnlyPreservingWhitespace,
+                    failurePolicy: .returnPartiallyParsedIfPossible
+                )
+            )) ?? AttributedString(text)
         for run in attributed.runs {
             if run.inlinePresentationIntent?.contains(.code) == true {
                 attributed[run.range].font = .system(size: 12, design: .monospaced)
@@ -517,21 +524,21 @@ private struct MarkdownTableView: View {
 
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow {
+                ForEach(Array(table.header.enumerated()), id: \.offset) { column, cell in
+                    cellView(cell, column: column, isHeader: true)
+                }
+            }
+            .background(accent.opacity(0.10))
+            ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIndex, row in
+                Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
-                    ForEach(Array(table.header.enumerated()), id: \.offset) { column, cell in
-                        cellView(cell, column: column, isHeader: true)
+                    ForEach(0..<table.header.count, id: \.self) { column in
+                        cellView(column < row.count ? row[column] : "", column: column, isHeader: false)
                     }
                 }
-                .background(accent.opacity(0.10))
-                ForEach(Array(table.rows.enumerated()), id: \.offset) { rowIndex, row in
-                    Divider().gridCellUnsizedAxes(.horizontal)
-                    GridRow {
-                        ForEach(0..<table.header.count, id: \.self) { column in
-                            cellView(column < row.count ? row[column] : "", column: column, isHeader: false)
-                        }
-                    }
-                    .background(rowIndex.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.035))
-                }
+                .background(rowIndex.isMultiple(of: 2) ? Color.clear : Color.primary.opacity(0.035))
+            }
         }
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay { RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.10), lineWidth: 0.5) }
@@ -564,9 +571,11 @@ struct MarkdownText: View {
         let blocks = renderCache.blocks(for: content)
         return VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                MarkdownBlockView(block: block, accent: accent,
-                                  cursor: showsCursor && index == blocks.count - 1)
-                    .equatable()
+                MarkdownBlockView(
+                    block: block, accent: accent,
+                    cursor: showsCursor && index == blocks.count - 1
+                )
+                .equatable()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -634,8 +643,9 @@ struct CodeBlockView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background {
                         GeometryReader { content in
-                            Color.clear.preference(key: CodeContentFrameKey.self,
-                                                   value: content.frame(in: .named(scrollSpace)))
+                            Color.clear.preference(
+                                key: CodeContentFrameKey.self,
+                                value: content.frame(in: .named(scrollSpace)))
                         }
                     }
             }
@@ -679,13 +689,17 @@ struct CodeBlockView: View {
     /// "continues" rather than "cut off".
     private var edgeFadeMask: some View {
         HStack(spacing: 0) {
-            LinearGradient(colors: [.black.opacity(scroll.showsLeadingFade ? 0.15 : 1), .black],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: 24)
+            LinearGradient(
+                colors: [.black.opacity(scroll.showsLeadingFade ? 0.15 : 1), .black],
+                startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: 24)
             Color.black
-            LinearGradient(colors: [.black, .black.opacity(scroll.showsTrailingFade ? 0.15 : 1)],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: 32)
+            LinearGradient(
+                colors: [.black, .black.opacity(scroll.showsTrailingFade ? 0.15 : 1)],
+                startPoint: .leading, endPoint: .trailing
+            )
+            .frame(width: 32)
         }
     }
 

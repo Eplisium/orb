@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -50,7 +51,8 @@ struct HConversationLayoutTests {
 
     @Test("Everything the policy keeps on screen fits beside the inspector")
     func keptLayoutFits() {
-        let parts = ConversationLayout.sessionSidebarWidth + ConversationLayout.dividerWidth
+        let parts =
+            ConversationLayout.sessionSidebarWidth + ConversationLayout.dividerWidth
             + ConversationLayout.mainColumnMinWidth + ConversationLayout.inspectorIdealWidth
         #expect(parts <= ConversationLayout.sessionSidebarWithInspectorMinWidth)
         #expect(ConversationLayout.inspectorMinWidth <= ConversationLayout.inspectorIdealWidth)
@@ -74,11 +76,13 @@ struct HConversationLayoutTests {
                     .navigationSplitViewColumnWidth(min: 196, ideal: sidebarWidth, max: 250)
             } detail: {
                 if agent {
-                    ConversationScreen(mode: AgentConversationMode(), viewModel: viewModel, chatService: service,
-                                       hasAPIKey: { true }, settingsInitiallyShown: settingsShown)
+                    ConversationScreen(
+                        mode: AgentConversationMode(), viewModel: viewModel, chatService: service,
+                        hasAPIKey: { true }, settingsInitiallyShown: settingsShown)
                 } else {
-                    ConversationScreen(mode: ChatConversationMode(), viewModel: viewModel, chatService: service,
-                                       hasAPIKey: { true }, settingsInitiallyShown: settingsShown)
+                    ConversationScreen(
+                        mode: ChatConversationMode(), viewModel: viewModel, chatService: service,
+                        hasAPIKey: { true }, settingsInitiallyShown: settingsShown)
                 }
             }
             .navigationSplitViewStyle(.balanced)
@@ -93,25 +97,30 @@ struct HConversationLayoutTests {
 
     /// Lays the shell out in an off-screen 960-pt window (never ordered in) and
     /// returns the app split view's frame in window coordinates.
-    private func appSplitFrame(agent: Bool, modelId: String, sidebarWidth: CGFloat = 208,
-                               settingsShown: Bool) async throws -> (frame: CGRect, windowWidth: CGFloat) {
-        let service = ChatService(client: WaveScriptedClient([]), store: CountingConversationStore(),
-                                  apiKeyProvider: { "fixture" })
+    private func appSplitFrame(
+        agent: Bool, modelId: String, sidebarWidth: CGFloat = 208,
+        settingsShown: Bool
+    ) async throws -> (frame: CGRect, windowWidth: CGFloat) {
+        let service = ChatService(
+            client: WaveScriptedClient([]), store: CountingConversationStore(),
+            apiKeyProvider: { "fixture" })
         _ = service.newConversation(modelId: modelId, mode: agent ? .agent : .chat)
         let viewModel = BrowserViewModel(db: DatabaseManager(), defaults: nil)
         let size = ORBShell.minimumWindowSize
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                              styleMask: [.titled, .resizable, .closable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .resizable, .closable, .fullSizeContentView],
+            backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         defer {
             window.contentViewController = nil
             window.close()
         }
-        window.contentViewController = NSHostingController(rootView: Shell(
-            viewModel: viewModel, service: service, agent: agent,
-            sidebarWidth: sidebarWidth, settingsShown: settingsShown
-        ))
+        window.contentViewController = NSHostingController(
+            rootView: Shell(
+                viewModel: viewModel, service: service, agent: agent,
+                sidebarWidth: sidebarWidth, settingsShown: settingsShown
+            ))
         window.setContentSize(size)
         // Several passes: the screen measures its width, then applies the
         // policy. Sleeping (not spinning the run loop) keeps the main actor
@@ -136,11 +145,13 @@ struct HConversationLayoutTests {
     /// app behaviour (verified in a real window at 960 pt). Run locally.
     nonisolated private static let hostedWindowsAllowed = ProcessInfo.processInfo.environment["CI"] != "true"
 
-    @Test("Agent: opening Session settings at 960 pt keeps the app sidebar on screen",
-          .enabled(if: hostedWindowsAllowed))
+    @Test(
+        "Agent: opening Session settings at 960 pt keeps the app sidebar on screen",
+        .enabled(if: hostedWindowsAllowed))
     func agentInspectorFits() async throws {
-        let (frame, windowWidth) = try await appSplitFrame(agent: true, modelId: "anthropic/claude-sonnet-4.5",
-                                                           settingsShown: true)
+        let (frame, windowWidth) = try await appSplitFrame(
+            agent: true, modelId: "anthropic/claude-sonnet-4.5",
+            settingsShown: true)
         #expect(frame.minX >= -0.5, "app sidebar pushed \(-frame.minX) pt off the left edge")
         #expect(frame.width <= windowWidth + 0.5)
     }
@@ -153,8 +164,9 @@ struct HConversationLayoutTests {
         #expect(frame.width <= windowWidth + 0.5)
     }
 
-    @Test("Chat: Session settings with a long model name and a widened app sidebar fits at 960 pt",
-          .enabled(if: layoutMatrix && hostedWindowsAllowed))
+    @Test(
+        "Chat: Session settings with a long model name and a widened app sidebar fits at 960 pt",
+        .enabled(if: layoutMatrix && hostedWindowsAllowed))
     func chatInspectorFits() async throws {
         let (frame, windowWidth) = try await appSplitFrame(
             agent: false, modelId: "google/gemini-2.5-flash-preview-09-2025", sidebarWidth: 250, settingsShown: true
@@ -163,8 +175,9 @@ struct HConversationLayoutTests {
         #expect(frame.width <= windowWidth + 0.5)
     }
 
-    @Test("A long model name truncates instead of widening the window (inspector closed)",
-          .enabled(if: layoutMatrix && hostedWindowsAllowed))
+    @Test(
+        "A long model name truncates instead of widening the window (inspector closed)",
+        .enabled(if: layoutMatrix && hostedWindowsAllowed))
     func longModelNameFits() async throws {
         let (frame, windowWidth) = try await appSplitFrame(
             agent: true, modelId: "google/gemini-2.5-flash-preview-09-2025", sidebarWidth: 250, settingsShown: false

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -163,8 +164,10 @@ private enum PKCETestSupport {
         store: InMemoryCredentialStore = InMemoryCredentialStore()
     ) -> PKCECoordinator {
         let profile = CredentialProfile(name: "Test profile")
-        let transport = exchange ?? MockPKCEExchange(
-            returns: PKCEKeyExchangeResult(key: PKCEFixture.exchangedKey, userID: "user_fixture"))
+        let transport =
+            exchange
+            ?? MockPKCEExchange(
+                returns: PKCEKeyExchangeResult(key: PKCEFixture.exchangedKey, userID: "user_fixture"))
         return PKCECoordinator(
             store: store,
             profile: profile,
@@ -211,8 +214,9 @@ struct PKCEMaterialTests {
         for verifier in ["a", "orb", PKCEFixture.verifier] {
             let challenge = PKCEMaterial.s256Challenge(forVerifier: verifier)
             #expect(!challenge.isEmpty)
-            #expect(challenge.allSatisfy { base64URLCharacters.contains($0) },
-                    "challenge must be base64url (no '+', '/', or '=')")
+            #expect(
+                challenge.allSatisfy { base64URLCharacters.contains($0) },
+                "challenge must be base64url (no '+', '/', or '=')")
         }
     }
 

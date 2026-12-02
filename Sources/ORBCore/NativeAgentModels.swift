@@ -22,7 +22,8 @@ package enum AgentModelCatalog {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let filtered = models.filter { model in
             let supportsRequestedMode = !toolCapableOnly || model.supportsTools
-            let matchesSearch = query.isEmpty
+            let matchesSearch =
+                query.isEmpty
                 || model.name.lowercased().contains(query)
                 || model.id.lowercased().contains(query)
                 || model.provider.lowercased().contains(query)
@@ -41,7 +42,8 @@ package enum AgentModelCatalog {
         var recents: [ModelInfo] = []
         for id in recentIds {
             guard !claimed.contains(id),
-                  let model = filtered.first(where: { $0.id == id }) else { continue }
+                let model = filtered.first(where: { $0.id == id })
+            else { continue }
             claimed.insert(id)
             recents.append(model)
         }
@@ -59,10 +61,11 @@ package enum AgentModelCatalog {
             sections.append(AgentModelSection(title: "Recents", models: recents))
         }
         if !remaining.isEmpty {
-            sections.append(AgentModelSection(
-                title: toolCapableOnly ? "Tool-capable models" : "All models",
-                models: remaining
-            ))
+            sections.append(
+                AgentModelSection(
+                    title: toolCapableOnly ? "Tool-capable models" : "All models",
+                    models: remaining
+                ))
         }
         return sections
     }
@@ -445,7 +448,8 @@ package struct NativeAgentRunResult: Sendable {
     /// model or helper charges keep this nil; never use the subtotal as a cap.
     package var reportedTotalCost: Double? {
         guard let cost = usage?.cost, cost.isFinite, cost >= 0,
-              usage?.unpricedRequests == 0, helperUsage.isComplete else { return nil }
+            usage?.unpricedRequests == 0, helperUsage.isComplete
+        else { return nil }
         let total = cost + helperUsage.knownCostSubtotal
         return total.isFinite ? total : nil
     }
@@ -504,7 +508,6 @@ package enum NativeAgentError: LocalizedError {
         }
     }
 }
-
 
 /// Where a running tool sends live output. The runner binds it around each
 /// tool execution; tools read it with `ToolOutputRelay.current`.

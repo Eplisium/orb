@@ -1,8 +1,8 @@
 import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 /// A polished native agent playground — ORB's own function-calling
 /// agent that can browse the web, work with files, run commands, automate Mac
@@ -81,10 +81,11 @@ struct AgentConversationMode: ConversationScreenMode {
         Button {
             fullComputerAccess.toggle()
         } label: {
-            HeaderPill(title: fullComputerAccess ? "Computer Access" : "Web Only",
-                       systemImage: fullComputerAccess ? "desktopcomputer.and.macbook" : "network",
-                       tint: fullComputerAccess ? Color.orange : Color.gray,
-                       foreground: fullComputerAccess ? Color.orange : Color.secondary)
+            HeaderPill(
+                title: fullComputerAccess ? "Computer Access" : "Web Only",
+                systemImage: fullComputerAccess ? "desktopcomputer.and.macbook" : "network",
+                tint: fullComputerAccess ? Color.orange : Color.gray,
+                foreground: fullComputerAccess ? Color.orange : Color.secondary)
         }
         .buttonStyle(.plain)
         .help(AgentAccessCopy.help(fullComputerAccess: fullComputerAccess))
@@ -92,7 +93,9 @@ struct AgentConversationMode: ConversationScreenMode {
 
         if opMode {
             HeaderPill(title: "OP Mode", systemImage: "bolt.shield.fill", tint: ORBTheme.warning)
-                .help("OP Mode is on: risky tools run without asking, and the agent can inspect and manage ORB itself (sessions, usage, settings, MCP). Change it in Settings → General → Security.")
+                .help(
+                    "OP Mode is on: risky tools run without asking, and the agent can inspect and manage ORB itself (sessions, usage, settings, MCP). Change it in Settings → General → Security."
+                )
         }
     }
 
@@ -103,9 +106,10 @@ struct AgentConversationMode: ConversationScreenMode {
         Divider()
         samplingSection
         Divider()
-        ConversationSystemPromptSection(chatService: screen.chatService,
-                                        caption: "Supplements the built-in agent system prompt.",
-                                        disabledWithoutConversation: true)
+        ConversationSystemPromptSection(
+            chatService: screen.chatService,
+            caption: "Supplements the built-in agent system prompt.",
+            disabledWithoutConversation: true)
         Divider()
         extensionsSection(screen)
     }
@@ -199,8 +203,9 @@ struct AgentConversationMode: ConversationScreenMode {
     func runBanner(_ screen: ConversationScreenContext) -> some View {
         let chatService = screen.chatService
         if let conversation = chatService.activeConversation,
-           chatService.isRunning(conversationID: conversation.id),
-           let context = chatService.runState.context {
+            chatService.isRunning(conversationID: conversation.id),
+            let context = chatService.runState.context
+        {
             AgentRunStatusStrip(
                 messages: conversation.messages,
                 startedAt: context.startedAt,
@@ -251,8 +256,9 @@ struct AgentConversationMode: ConversationScreenMode {
 
     private func activeToolCount(_ chatService: ChatService) -> Int? {
         guard let conversation = chatService.activeConversation,
-              let messageID = chatService.runState.context?.assistantMessageID,
-              let message = conversation.messages.first(where: { $0.id == messageID }) else { return nil }
+            let messageID = chatService.runState.context?.assistantMessageID,
+            let message = conversation.messages.first(where: { $0.id == messageID })
+        else { return nil }
         return message.toolCalls?.count
     }
 
@@ -260,7 +266,8 @@ struct AgentConversationMode: ConversationScreenMode {
         PlaygroundWelcome(
             icon: "wand.and.stars.inverse",
             title: "What should we accomplish?",
-            message: "ORB runs its own agent loop and native functions. It can browse the web, work with files, run commands, automate Mac apps, and control your computer.",
+            message:
+                "ORB runs its own agent loop and native functions. It can browse the web, work with files, run commands, automate Mac apps, and control your computer.",
             pills: [
                 .init(title: "Files", icon: "doc.text"),
                 .init(title: "Terminal", icon: "terminal"),
@@ -277,10 +284,18 @@ struct AgentConversationMode: ConversationScreenMode {
 
     private var suggestions: [PlaygroundSuggestion] {
         [
-            .init(title: "Build something", subtitle: "Create and verify a working project", icon: "hammer", prompt: "Build a polished project in my current workspace and verify that it works."),
-            .init(title: "Organize my Mac", subtitle: "Inspect files and clean up a folder", icon: "folder.badge.gearshape", prompt: "Help me organize the files in my current workspace. Inspect first, then propose and carry out a safe cleanup."),
-            .init(title: "Research deeply", subtitle: "Browse, compare, and cite sources", icon: "globe.americas.fill", prompt: "Research a topic for me thoroughly, compare credible sources, and give me a cited brief."),
-            .init(title: "Use an application", subtitle: "Operate a Mac app in the background", icon: "macwindow", prompt: "Use the appropriate Mac application to help me complete a task. Ask only if a genuinely necessary detail is missing."),
+            .init(
+                title: "Build something", subtitle: "Create and verify a working project", icon: "hammer",
+                prompt: "Build a polished project in my current workspace and verify that it works."),
+            .init(
+                title: "Organize my Mac", subtitle: "Inspect files and clean up a folder", icon: "folder.badge.gearshape",
+                prompt: "Help me organize the files in my current workspace. Inspect first, then propose and carry out a safe cleanup."),
+            .init(
+                title: "Research deeply", subtitle: "Browse, compare, and cite sources", icon: "globe.americas.fill",
+                prompt: "Research a topic for me thoroughly, compare credible sources, and give me a cited brief."),
+            .init(
+                title: "Use an application", subtitle: "Operate a Mac app in the background", icon: "macwindow",
+                prompt: "Use the appropriate Mac application to help me complete a task. Ask only if a genuinely necessary detail is missing."),
         ]
     }
 
@@ -353,10 +368,12 @@ struct AgentConversationMode: ConversationScreenMode {
     }
 
     func composerFootnote() -> (text: String, color: Color) {
-        (fullComputerAccess
-            ? "Full access is on — this app can run commands, edit files, and control this Mac."
-            : "AI can make mistakes. Review important output and actions.",
-         fullComputerAccess ? Color.orange.opacity(0.85) : Color.secondary)
+        (
+            fullComputerAccess
+                ? "Full access is on — this app can run commands, edit files, and control this Mac."
+                : "AI can make mistakes. Review important output and actions.",
+            fullComputerAccess ? Color.orange.opacity(0.85) : Color.secondary
+        )
     }
 
     // MARK: - Behaviour
@@ -443,8 +460,10 @@ struct AgentConversationMode: ConversationScreenMode {
     }
 
     /// Agent runs have side effects, so they are never silently replayed.
-    func regenerateAction(for message: ChatMessage, in conversation: ChatConversation, running: Bool,
-                          _ screen: ConversationScreenContext) -> (() -> Void)? { nil }
+    func regenerateAction(
+        for message: ChatMessage, in conversation: ChatConversation, running: Bool,
+        _ screen: ConversationScreenContext
+    ) -> (() -> Void)? { nil }
 
     /// Agent attachments are inlined into the prompt text, so the edited
     /// text already carries them.
@@ -542,7 +561,8 @@ struct AgentConversationMode: ConversationScreenMode {
         if estimatedTokens >= (contextLength * 3) / 4 {
             attachmentWarnings.append("Attachments may consume most of this model's context window.")
         }
-        attachmentContextSummary = "\(result.includedFiles.count) readable file\(result.includedFiles.count == 1 ? "" : "s") · ~\(estimatedTokens.formatted()) tokens of \(contextLength.formatted())"
+        attachmentContextSummary =
+            "\(result.includedFiles.count) readable file\(result.includedFiles.count == 1 ? "" : "s") · ~\(estimatedTokens.formatted()) tokens of \(contextLength.formatted())"
     }
 }
 
@@ -556,5 +576,6 @@ enum AgentAccessCopy {
 
     /// Shown under the workspace picker. The workspace is one setting shared
     /// by every Agent session, so changing it affects all of them.
-    static let workspaceNote = "Relative paths and commands start in this folder. It applies to every Agent session; with Computer Access the agent can still reach other folders, asking first before writing there."
+    static let workspaceNote =
+        "Relative paths and commands start in this folder. It applies to every Agent session; with Computer Access the agent can still reach other folders, asking first before writing there."
 }

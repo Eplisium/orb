@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -11,16 +12,18 @@ struct JobInitialPersistenceTests {
     func laterUpdateRecoversInitialInsert() throws {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_initial_job BEFORE INSERT ON jobs
             BEGIN SELECT RAISE(ABORT, 'injected initial job persistence failure'); END;
             """)
 
-        let original = try #require(controller.recordVideoSubmission(
-            remoteID: "initial-insert-job", modelID: "test/video",
-            conversationID: UUID(), messageID: UUID(), remoteStatus: "queued",
-            cost: 0.25, prompt: "Keep this original prompt 🧪"
-        ))
+        let original = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "initial-insert-job", modelID: "test/video",
+                conversationID: UUID(), messageID: UUID(), remoteStatus: "queued",
+                cost: 0.25, prompt: "Keep this original prompt 🧪"
+            ))
         #expect(controller.lastPersistenceError != nil)
         #expect(try database.loadJobRecordsChecked().isEmpty)
 
@@ -59,11 +62,13 @@ struct JobInitialPersistenceTests {
     func failedUpdateKeepsLatestSnapshot() throws {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
-        let original = try #require(controller.recordVideoSubmission(
-            remoteID: "update-job", modelID: "test/video", conversationID: UUID(),
-            messageID: UUID(), remoteStatus: "queued", cost: 0.25, prompt: "original"
-        ))
-        try database.execChecked("""
+        let original = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "update-job", modelID: "test/video", conversationID: UUID(),
+                messageID: UUID(), remoteStatus: "queued", cost: 0.25, prompt: "original"
+            ))
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_job_update BEFORE UPDATE ON jobs
             BEGIN SELECT RAISE(ABORT, 'injected update failure'); END;
             """)
@@ -110,7 +115,8 @@ struct JobInitialPersistenceTests {
         #expect(stored == expected)
         #expect(stored.updatedAt.timeIntervalSince1970 == pending.updatedAt.timeIntervalSince1970)
         // An empty retry makes no write, not even a harmless upsert.
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_noop BEFORE INSERT ON jobs
             BEGIN SELECT RAISE(ABORT, 'must not write'); END;
             """)
@@ -122,7 +128,8 @@ struct JobInitialPersistenceTests {
     func multiplePendingErrors() throws {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_first BEFORE INSERT ON jobs WHEN NEW.remote_id = 'first'
             BEGIN SELECT RAISE(ABORT, 'first failure'); END;
             CREATE TRIGGER reject_second BEFORE INSERT ON jobs WHEN NEW.remote_id = 'second'
@@ -156,7 +163,8 @@ struct JobInitialPersistenceTests {
         let controller = JobController(database: database)
         let transport = InitialPersistenceTransport()
         let service = VideoGenService(transport: transport, jobController: controller)
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_unknown BEFORE INSERT ON jobs
             BEGIN SELECT RAISE(ABORT, 'unknown write failure'); END;
             """)
@@ -165,7 +173,7 @@ struct JobInitialPersistenceTests {
             do {
                 _ = try await service.submitAndPoll(VideoGenRequest(model: model, prompt: "unknown"))
                 Issue.record("Expected an unknown submission outcome")
-            } catch is URLError { }
+            } catch is URLError {}
         }
         let pending = controller.pendingRecords
         #expect(Set(pending.map(\.id)).count == 2)
@@ -197,12 +205,15 @@ struct JobInitialPersistenceTests {
         let controller = JobController(database: database)
         let remoteID = UUID().uuidString
         let model = "pending-paid-\(UUID().uuidString)"
-        let transport = InitialPersistenceTransport(response: Data("""
-            {"id":"\(remoteID)","status":"completed","usage":{"cost":0.75}}
-            """.utf8))
+        let transport = InitialPersistenceTransport(
+            response: Data(
+                """
+                {"id":"\(remoteID)","status":"completed","usage":{"cost":0.75}}
+                """.utf8))
         let service = VideoGenService(transport: transport, jobController: controller)
         let secondService = VideoGenService(transport: transport, jobController: controller)
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_paid BEFORE INSERT ON jobs
             BEGIN SELECT RAISE(ABORT, 'paid record write failure'); END;
             """)
@@ -234,17 +245,20 @@ struct JobInitialPersistenceTests {
     func repeatedPendingSubmission() throws {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_repeat BEFORE INSERT ON jobs
             BEGIN SELECT RAISE(ABORT, 'repeat write failure'); END;
             """)
-        let original = try #require(controller.recordVideoSubmission(
-            remoteID: "repeat-pending", modelID: "original-model", conversationID: UUID(),
-            messageID: UUID(), remoteStatus: "queued", cost: 0.5, prompt: "original prompt"
-        ))
-        let repeated = try #require(controller.recordVideoSubmission(
-            remoteID: "repeat-pending", modelID: "replacement", remoteStatus: "running"
-        ))
+        let original = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "repeat-pending", modelID: "original-model", conversationID: UUID(),
+                messageID: UUID(), remoteStatus: "queued", cost: 0.5, prompt: "original prompt"
+            ))
+        let repeated = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "repeat-pending", modelID: "replacement", remoteStatus: "running"
+            ))
         #expect(repeated.id == original.id)
         #expect(repeated.createdAt == original.createdAt)
         #expect(repeated.modelID == original.modelID)
@@ -261,15 +275,18 @@ struct JobInitialPersistenceTests {
     func pendingLookupDuringReadFailure() throws {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_pending BEFORE INSERT ON jobs
             BEGIN SELECT RAISE(ABORT, 'pending write failure'); END;
             """)
         let original = try #require(controller.recordVideoSubmission(remoteID: "owned", modelID: "test/video", remoteStatus: "queued"))
-        sqlite3_set_authorizer(database.db, { _, operation, table, _, _, _ in
-            if operation == SQLITE_READ, let table, String(cString: table) == "jobs" { return SQLITE_DENY }
-            return SQLITE_OK
-        }, nil)
+        sqlite3_set_authorizer(
+            database.db,
+            { _, operation, table, _, _, _ in
+                if operation == SQLITE_READ, let table, String(cString: table) == "jobs" { return SQLITE_DENY }
+                return SQLITE_OK
+            }, nil)
         defer { sqlite3_set_authorizer(database.db, nil, nil) }
         #expect(controller.record(id: original.id) == original)
         #expect(controller.record(remoteID: "owned") == original)

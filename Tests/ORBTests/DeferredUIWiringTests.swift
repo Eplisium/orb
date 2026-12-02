@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -215,7 +216,7 @@ struct VideoResumeAffordanceTests {
         let controller = JobController(database: DatabaseManager())
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-guard","status":"queued"}"#),
-            .hang
+            .hang,
         ])
         let service = VideoGenService(transport: transport, jobController: controller)
         _ = controller.recordVideoSubmission(
@@ -251,15 +252,15 @@ struct VideoResumeAffordanceTests {
 @Suite("MCP config keychain reference compatibility")
 struct MCPConfigReferenceShapeTests {
     private let legacyJSON = """
-    {
-      "id": "11111111-1111-1111-1111-111111111111",
-      "name": "Legacy Server",
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-github"],
-      "env": { "GITHUB_TOKEN": "fake-legacy-token", "DEBUG": "1" },
-      "isEnabled": true
-    }
-    """
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "name": "Legacy Server",
+          "command": "npx",
+          "args": ["-y", "@modelcontextprotocol/server-github"],
+          "env": { "GITHUB_TOKEN": "fake-legacy-token", "DEBUG": "1" },
+          "isEnabled": true
+        }
+        """
 
     @Test("a config persisted before references decodes identically")
     func legacyConfigDecodesIdentically() throws {
@@ -370,18 +371,22 @@ struct MCPEnvironmentResolutionTests {
         let emptyStore = InMemoryCredentialStore()
         let config = makeConfig(secretEnv: ["API_KEY": reference])
 
-        #expect(throws: MCPEnvironmentError.missingSecret(
-            server: "Exa MCP", variable: "API_KEY", reference: reference
-        )) {
+        #expect(
+            throws: MCPEnvironmentError.missingSecret(
+                server: "Exa MCP", variable: "API_KEY", reference: reference
+            )
+        ) {
             _ = try MCPConnection.resolvedEnvironment(base: [:], config: config, store: emptyStore)
         }
 
         // An empty stored value is just as unusable as a missing one.
         let blankStore = InMemoryCredentialStore()
         _ = blankStore.saveSecret("", forReference: reference)
-        #expect(throws: MCPEnvironmentError.missingSecret(
-            server: "Exa MCP", variable: "API_KEY", reference: reference
-        )) {
+        #expect(
+            throws: MCPEnvironmentError.missingSecret(
+                server: "Exa MCP", variable: "API_KEY", reference: reference
+            )
+        ) {
             _ = try MCPConnection.resolvedEnvironment(base: [:], config: config, store: blankStore)
         }
     }

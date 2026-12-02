@@ -46,7 +46,8 @@ struct DatabaseRecoveryBackup {
                 let copy = destination.appendingPathComponent(source.lastPathComponent)
                 try faultHook?(.beforeVerification, source, copy)
                 guard try fingerprint(source) == fingerprints[index],
-                      try fingerprint(copy) == fingerprints[index] else {
+                    try fingerprint(copy) == fingerprints[index]
+                else {
                     throw failure("Bytes changed or did not copy completely: \(source.lastPathComponent)")
                 }
             }
@@ -60,8 +61,9 @@ struct DatabaseRecoveryBackup {
     }
 
     private func failure(_ reason: String) -> NSError {
-        NSError(domain: "ORB.DatabaseRecoveryBackup", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: reason])
+        NSError(
+            domain: "ORB.DatabaseRecoveryBackup", code: 1,
+            userInfo: [NSLocalizedDescriptionKey: reason])
     }
 
     private func inventory(_ databaseURL: URL) throws -> [URL] {
@@ -99,12 +101,13 @@ struct DatabaseRecoveryBackup {
         var after = stat()
         var named = stat()
         guard fstat(fd, &after) == 0, lstat(url.path, &named) == 0,
-              before.st_dev == named.st_dev, before.st_ino == named.st_ino,
-              before.st_size == after.st_size,
-              before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
-              before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec,
-              before.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec,
-              before.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec else {
+            before.st_dev == named.st_dev, before.st_ino == named.st_ino,
+            before.st_size == after.st_size,
+            before.st_mtimespec.tv_sec == after.st_mtimespec.tv_sec,
+            before.st_mtimespec.tv_nsec == after.st_mtimespec.tv_nsec,
+            before.st_ctimespec.tv_sec == after.st_ctimespec.tv_sec,
+            before.st_ctimespec.tv_nsec == after.st_ctimespec.tv_nsec
+        else {
             throw failure("File changed while verifying \(url.lastPathComponent)")
         }
         return hash.finalize()

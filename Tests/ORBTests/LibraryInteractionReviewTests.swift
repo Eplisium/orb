@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -46,8 +47,9 @@ struct LibraryInteractionReviewTests {
     }
 
     private func save(_ f: LibraryReviewFixture, text: String = "owned") async throws -> SavedCreation {
-        try await f.store.save(Data(text.utf8), mimeType: "text/plain", kind: .transcript,
-                               modelID: "offline/review", prompt: nil)
+        try await f.store.save(
+            Data(text.utf8), mimeType: "text/plain", kind: .transcript,
+            modelID: "offline/review", prompt: nil)
     }
 
     @Test("Undo restore failure leaves the original token available for retry")
@@ -66,8 +68,9 @@ struct LibraryInteractionReviewTests {
         } catch {
             state.completeUndo(attempted.token, error: error)
         }
-        #expect(state.current?.token == removed.token,
-                "A failed restore must not consume the only UI handle to a live durable Undo")
+        #expect(
+            state.current?.token == removed.token,
+            "A failed restore must not consume the only UI handle to a live durable Undo")
         #expect(state.errorMessage != nil)
         #expect(try f.db.libraryRows("SELECT token FROM library_undo;") == [[removed.token.id.uuidString]])
         try f.db.execChecked("DROP TRIGGER review_reject_restore;")
@@ -141,10 +144,12 @@ struct LibraryInteractionReviewTests {
         if cached { await f.store.retryMaintenance() }
         #expect(f.store.creations.contains { $0.id == creation.id } == cached)
         let (jobs, service, transport) = try f.videoService(remoteID: remote, savedID: creation.id)
-        sqlite3_set_authorizer(f.db.db, { _, operation, table, _, _, _ in
-            if operation == SQLITE_READ, let table, String(cString: table) == "library_creations" { return SQLITE_DENY }
-            return SQLITE_OK
-        }, nil)
+        sqlite3_set_authorizer(
+            f.db.db,
+            { _, operation, table, _, _, _ in
+                if operation == SQLITE_READ, let table, String(cString: table) == "library_creations" { return SQLITE_DENY }
+                return SQLITE_OK
+            }, nil)
         defer { sqlite3_set_authorizer(f.db.db, nil, nil) }
         await #expect(throws: Error.self) {
             _ = try await service.downloadAndSave(remoteID: remote, store: f.store)
@@ -192,8 +197,9 @@ struct LibraryInteractionReviewTests {
         #expect(f.store.creations.isEmpty)
         let (jobs, service, transport) = try f.videoService(remoteID: remote, savedID: linked ? creation.id : nil)
         var recovered: SavedCreation?
-        do { recovered = try await service.downloadAndSave(remoteID: remote, store: f.store) }
-        catch { Issue.record("Authoritative creation should be reused without download: \(error)") }
+        do { recovered = try await service.downloadAndSave(remoteID: remote, store: f.store) } catch {
+            Issue.record("Authoritative creation should be reused without download: \(error)")
+        }
         #expect(recovered?.id == creation.id)
         #expect(transport.downloadCount == 0)
         #expect(transport.otherRequestCount == 0)
@@ -260,7 +266,9 @@ struct LibraryInteractionReviewTests {
         #expect(try await f.store.data(for: item) == Data("owned".utf8))
     }
 
-    @Test("Bulk rejects absent registered metadata and aliases, not just existing files", arguments: ["manifest", "binding", "journal", "manifest-alias", "case-alias"])
+    @Test(
+        "Bulk rejects absent registered metadata and aliases, not just existing files",
+        arguments: ["manifest", "binding", "journal", "manifest-alias", "case-alias"])
     func bulkRejectsManagedMetadata(kind: String) async throws {
         let f = try fixture(); defer { f.cleanUp() }
         let item = try await save(f)
@@ -334,8 +342,9 @@ struct LibraryInteractionReviewTests {
     @Test("Toast duration uses the durable deadline and preserves legacy defaults")
     func toastUsesDurableDeadline() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let toast = UndoToastView(message: "Deleted", token: UUID(), expiresAt: now.addingTimeInterval(1),
-                                  undo: {}, dismiss: {})
+        let toast = UndoToastView(
+            message: "Deleted", token: UUID(), expiresAt: now.addingTimeInterval(1),
+            undo: {}, dismiss: {})
         #expect(toast.remainingDuration(at: now) == 1)
         #expect(toast.remainingDuration(at: now.addingTimeInterval(1)) == 0)
         #expect(toast.remainingDuration(at: now.addingTimeInterval(60)) == 0)
@@ -432,10 +441,12 @@ struct LibraryInteractionReviewTests {
         let remote = "review-remote-read-\(UUID())"
         _ = try await f.saveVideo(in: f.secondStore(), remoteID: remote)
         let (_, service, transport) = try f.videoService(remoteID: remote, savedID: nil)
-        sqlite3_set_authorizer(f.db.db, { _, operation, table, _, _, _ in
-            if operation == SQLITE_READ, let table, String(cString: table) == "library_creations" { return SQLITE_DENY }
-            return SQLITE_OK
-        }, nil)
+        sqlite3_set_authorizer(
+            f.db.db,
+            { _, operation, table, _, _, _ in
+                if operation == SQLITE_READ, let table, String(cString: table) == "library_creations" { return SQLITE_DENY }
+                return SQLITE_OK
+            }, nil)
         defer { sqlite3_set_authorizer(f.db.db, nil, nil) }
         await #expect(throws: Error.self) { _ = try await service.downloadAndSave(remoteID: remote, store: f.store) }
         #expect(transport.downloadCount == 0)
@@ -518,8 +529,10 @@ struct LibraryInteractionReviewTests {
         await f.store.retryMaintenance()
     }
 
-    private func reviewBulkCopy(_ plan: [LibraryExport.Entry], to folder: URL,
-                                store: SavedCreationsStore) -> (written: Int, failed: [String]) {
+    private func reviewBulkCopy(
+        _ plan: [LibraryExport.Entry], to folder: URL,
+        store: SavedCreationsStore
+    ) -> (written: Int, failed: [String]) {
         LibraryExport.copy(plan, to: folder, store: store)
     }
 }
@@ -570,8 +583,9 @@ private final class LibraryReviewFixture {
         assets = AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: db)
         let clock = LibraryReviewClock(), faults = LibraryReviewFaults()
         self.clock = clock; self.faults = faults
-        store = try SavedCreationsStore(assetStore: assets, indexURL: index,
-                                        now: { clock.date }, failpoint: { try faults.hit($0) })
+        store = try SavedCreationsStore(
+            assetStore: assets, indexURL: index,
+            now: { clock.date }, failpoint: { try faults.hit($0) })
     }
     func cleanUp() { try? FileManager.default.removeItem(at: root) }
     func secondStore() throws -> SavedCreationsStore {
@@ -580,17 +594,20 @@ private final class LibraryReviewFixture {
     func saveVideo(in store: SavedCreationsStore, remoteID: String) async throws -> SavedCreation {
         let file = root.appendingPathComponent("download-\(UUID()).mp4")
         try Data("offline-video-\(remoteID)".utf8).write(to: file)
-        return try await store.save(fileAt: file, mimeType: "video/mp4", kind: .video,
-                                    modelID: "offline/video", prompt: nil, videoRemoteID: remoteID)
+        return try await store.save(
+            fileAt: file, mimeType: "video/mp4", kind: .video,
+            modelID: "offline/video", prompt: nil, videoRemoteID: remoteID)
     }
     func videoService(remoteID: String, savedID: UUID?) throws -> (JobController, VideoGenService, LibraryReviewOfflineTransport) {
         let jobs = JobController(database: db)
         try #require(jobs.recordVideoSubmission(remoteID: remoteID, modelID: "offline/video", remoteStatus: "completed") != nil)
         if let savedID { jobs.recordSavedCreation(remoteID: remoteID, creationID: savedID) }
         let transport = LibraryReviewOfflineTransport()
-        let service = VideoGenService(transport: transport, jobController: jobs,
-                                      retryPolicy: PollRetryPolicy(maxConsecutiveFailures: 0,
-                                                                   baseDelay: .milliseconds(1), maxDelay: .milliseconds(1)))
+        let service = VideoGenService(
+            transport: transport, jobController: jobs,
+            retryPolicy: PollRetryPolicy(
+                maxConsecutiveFailures: 0,
+                baseDelay: .milliseconds(1), maxDelay: .milliseconds(1)))
         return (jobs, service, transport)
     }
 }

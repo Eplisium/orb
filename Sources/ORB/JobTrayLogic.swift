@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Job tray (Phase 6)
 //
@@ -29,7 +29,9 @@ struct JobPresentation: Equatable {
         if job.submissionState == .outcomeUnknown {
             return JobPresentation(
                 label: "Submission unconfirmed",
-                detail: "The request may or may not have reached the provider. Submitting again could create a duplicate and bill twice, so ORB never does it for you." + error,
+                detail:
+                    "The request may or may not have reached the provider. Submitting again could create a duplicate and bill twice, so ORB never does it for you."
+                    + error,
                 symbol: "questionmark.diamond", status: .interrupted, actions: [.dismiss], costText: cost)
         }
         if job.submissionState == .failed {
@@ -42,14 +44,17 @@ struct JobPresentation: Equatable {
         case .polling where !hasLiveRun:
             return JobPresentation(
                 label: "Stopped checking",
-                detail: "ORB is not checking this job right now, but it is probably still running at the provider and may still bill. Resume to pick it up." + error,
+                detail: "ORB is not checking this job right now, but it is probably still running at the provider and may still bill. Resume to pick it up."
+                    + error,
                 symbol: "pause.circle", status: .interrupted, actions: job.isResumable ? [.resume] : [.dismiss], costText: cost)
         case .polling:
-            return JobPresentation(label: "Running", detail: job.lastRemoteStatus.map { "Provider status: \($0)." } ?? "Waiting for the provider.",
-                                   symbol: "arrow.triangle.2.circlepath", status: .running, actions: [.stop], costText: cost)
+            return JobPresentation(
+                label: "Running", detail: job.lastRemoteStatus.map { "Provider status: \($0)." } ?? "Waiting for the provider.",
+                symbol: "arrow.triangle.2.circlepath", status: .running, actions: [.stop], costText: cost)
         case .idle:
-            return JobPresentation(label: "Queued", detail: "Not being checked right now." + error,
-                                   symbol: "clock", status: .queued, actions: job.isResumable ? [.resume] : [.dismiss], costText: cost)
+            return JobPresentation(
+                label: "Queued", detail: "Not being checked right now." + error,
+                symbol: "clock", status: .queued, actions: job.isResumable ? [.resume] : [.dismiss], costText: cost)
         case .stoppedLocally:
             return JobPresentation(
                 label: "Stopped checking",
@@ -59,20 +64,25 @@ struct JobPresentation: Equatable {
             if job.needsDownload {
                 // The provider finished but ORB has not saved the result yet
                 // (e.g. the app quit mid-download). Bytes live only remotely.
-                return JobPresentation(label: "Done — not saved", detail: "Finished at the provider but not saved in ORB yet. Download to keep it.",
-                                       symbol: "arrow.down.circle", status: .complete, actions: [.download], costText: cost)
+                return JobPresentation(
+                    label: "Done — not saved", detail: "Finished at the provider but not saved in ORB yet. Download to keep it.",
+                    symbol: "arrow.down.circle", status: .complete, actions: [.download], costText: cost)
             }
-            return JobPresentation(label: "Done", detail: "Saved in ORB.", symbol: "checkmark.circle.fill",
-                                   status: .complete, actions: [.open], costText: cost)
+            return JobPresentation(
+                label: "Done", detail: "Saved in ORB.", symbol: "checkmark.circle.fill",
+                status: .complete, actions: [.open], costText: cost)
         case .failed:
-            return JobPresentation(label: "Failed", detail: "The provider reported a failure." + error,
-                                   symbol: "xmark.circle.fill", status: .failed, actions: [.dismiss], costText: cost)
+            return JobPresentation(
+                label: "Failed", detail: "The provider reported a failure." + error,
+                symbol: "xmark.circle.fill", status: .failed, actions: [.dismiss], costText: cost)
         case .cancelled:
-            return JobPresentation(label: "Cancelled", detail: "The provider reports this job was cancelled.",
-                                   symbol: "slash.circle", status: .failed, actions: [.dismiss], costText: cost)
+            return JobPresentation(
+                label: "Cancelled", detail: "The provider reports this job was cancelled.",
+                symbol: "slash.circle", status: .failed, actions: [.dismiss], costText: cost)
         case .expired:
-            return JobPresentation(label: "Expired", detail: "The result is no longer available from the provider.",
-                                   symbol: "hourglass.bottomhalf.filled", status: .failed, actions: [.dismiss], costText: cost)
+            return JobPresentation(
+                label: "Expired", detail: "The result is no longer available from the provider.",
+                symbol: "hourglass.bottomhalf.filled", status: .failed, actions: [.dismiss], costText: cost)
         }
     }
 }
@@ -144,7 +154,9 @@ struct JobTrayButton: View {
     var hasLiveRun: (JobRecord) -> Bool = { _ in true }
 
     var body: some View {
-        Button { open.toggle() } label: {
+        Button {
+            open.toggle()
+        } label: {
             Label("Jobs", systemImage: "tray.full")
                 .overlay(alignment: .topTrailing) {
                     if let badge = JobTray.badgeText(jobs) {
@@ -203,7 +215,10 @@ struct JobTrayButton: View {
                         } else {
                             Button("Download & save") { onDownload(job) }
                         }
-                    case .open: Button("Show in Library") { open = false; onOpen(job) }
+                    case .open:
+                        Button("Show in Library") {
+                            open = false; onOpen(job)
+                        }
                     case .dismiss: Button("Dismiss") { onDismiss(job) }
                     }
                 }

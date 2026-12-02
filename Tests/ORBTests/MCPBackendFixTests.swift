@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -10,10 +11,11 @@ import Testing
 struct MCPBackendFixTests {
 
     private static var node: String? {
-        let candidates = [ProcessInfo.processInfo.environment["NODE_BINARY"]]
+        let candidates =
+            [ProcessInfo.processInfo.environment["NODE_BINARY"]]
             .compactMap { $0 } + [
                 NSHomeDirectory() + "/.local/bin/node",
-                "/opt/homebrew/bin/node", "/usr/local/bin/node"
+                "/opt/homebrew/bin/node", "/usr/local/bin/node",
             ]
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
@@ -37,8 +39,9 @@ struct MCPBackendFixTests {
 
     // MARK: B03 — identity must survive advertisement, parsing, and policy
 
-    @Test("B03 punctuation-distinct servers cannot advertise the same RPC name",
-          arguments: ["prod_api", "prod.api", "prod api"])
+    @Test(
+        "B03 punctuation-distinct servers cannot advertise the same RPC name",
+        arguments: ["prod_api", "prod.api", "prod api"])
     func distinctServerNamesDoNotAlias(otherName: String) throws {
         let first = MCPToolNaming.qualify(server: "prod-api", tool: "echo")
         let second = MCPToolNaming.qualify(server: otherName, tool: "echo")
@@ -48,10 +51,8 @@ struct MCPBackendFixTests {
         #expect(firstRoute.server != secondRoute.server)
         #expect(firstRoute.tool == "echo")
         #expect(secondRoute.tool == "echo")
-        #expect(MCPToolNaming.readResourceTool(server: "prod-api") !=
-                MCPToolNaming.readResourceTool(server: otherName))
-        #expect(MCPToolNaming.getPromptTool(server: "prod-api") !=
-                MCPToolNaming.getPromptTool(server: otherName))
+        #expect(MCPToolNaming.readResourceTool(server: "prod-api") != MCPToolNaming.readResourceTool(server: otherName))
+        #expect(MCPToolNaming.getPromptTool(server: "prod-api") != MCPToolNaming.getPromptTool(server: otherName))
     }
 
     @Test("B03 approving one server must not authorize a punctuation-colliding server")
@@ -73,15 +74,16 @@ struct MCPBackendFixTests {
             ("production_database_reporting", "query"),
             (String(repeating: "long-server-", count: 20), "query"),
             ("server", String(repeating: "long_tool_", count: 20)),
-            ("工具", String(repeating: "动作", count: 50))
+            ("工具", String(repeating: "动作", count: 50)),
         ]
         let names = pairs.map { MCPToolNaming.qualify(server: $0.0, tool: $0.1) }
         #expect(Set(names).count == pairs.count)
         for name in names { #expect(name.utf8.count <= 64) }
     }
 
-    @Test("Compacted long tool names route back to their original RPC names",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"))
+    @Test(
+        "Compacted long tool names route back to their original RPC names",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"))
     func compactedNamesRoute() async throws {
         var config = try Self.config(name: "production_database_reporting")
         let tool = String(repeating: "long_tool_", count: 20)
@@ -113,16 +115,17 @@ struct MCPBackendFixTests {
             let route = try #require(MCPToolNaming.resolve(name))
             #expect(route.tool == "echo__suffix")
             #expect(!route.server.contains("__"))
-            #expect(name.utf8.allSatisfy { byte in
-                (65...90).contains(byte) || (97...122).contains(byte) ||
-                (48...57).contains(byte) || byte == 45 || byte == 95
-            })
+            #expect(
+                name.utf8.allSatisfy { byte in
+                    (65...90).contains(byte) || (97...122).contains(byte) || (48...57).contains(byte) || byte == 45 || byte == 95
+                })
         }
     }
 
-    @Test("B03 simultaneous punctuation-distinct servers route to their own process",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B03 simultaneous punctuation-distinct servers route to their own process",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func distinctServersRouteCorrectly() async throws {
         var first = try Self.config(name: "prod-api")
         first.args[1] = "first-server"
@@ -149,16 +152,18 @@ struct MCPBackendFixTests {
 
     // MARK: B17 — a full stdin pipe cannot hold cancellation hostage
 
-    @Test("B17 cancellation completes before a stalled reader resumes",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B17 cancellation completes before a stalled reader resumes",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func stalledWriteCancellationIsPrompt() async throws {
         try await Self.exerciseStalledWrite(deadline: false)
     }
 
-    @Test("B17 an external request deadline can cancel a stalled stdin write",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B17 an external request deadline can cancel a stalled stdin write",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func stalledWriteHonorsCallerDeadline() async throws {
         // Separate from the native timeout regression: caller cancellation
         // must also cover serialization/queueing/writing, not only replies.
@@ -193,8 +198,9 @@ struct MCPBackendFixTests {
                 timer.cancel()
                 let elapsed = ContinuousClock.now - started
                 Self.expectCancellation(outcome)
-                #expect(elapsed < .milliseconds(1500),
-                        "A 300ms caller deadline must not wait for the fixture's 3s drain")
+                #expect(
+                    elapsed < .milliseconds(1500),
+                    "A 300ms caller deadline must not wait for the fixture's 3s drain")
             } else {
                 // Give serialization/write time to fill the pipe. This sleep
                 // is outside the connection actor, as is the cancel signal.
@@ -204,8 +210,9 @@ struct MCPBackendFixTests {
                 let outcome = await request.result
                 let elapsed = ContinuousClock.now - started
                 Self.expectCancellation(outcome)
-                #expect(elapsed < .seconds(1),
-                        "Stop must return before the fixture's independent 3s release")
+                #expect(
+                    elapsed < .seconds(1),
+                    "Stop must return before the fixture's independent 3s release")
             }
             // Await cleanup, never fire-and-forget it. If this blocks, the
             // fixture still resumes its reader and has a 12s lifetime cap.
@@ -225,9 +232,10 @@ struct MCPBackendFixTests {
         }
     }
 
-    @Test("B17 native timeout includes a stalled stdin write",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B17 native timeout includes a stalled stdin write",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func stalledWriteHonorsNativeTimeout() async throws {
         let connection = MCPConnection(
             config: try Self.config(), secretStore: InMemoryCredentialStore(),
@@ -238,9 +246,11 @@ struct MCPBackendFixTests {
             _ = try await connection.callTool(name: "arm_stall", arguments: .object([:]))
             let started = ContinuousClock.now
             do {
-                _ = try await connection.callTool(name: "large_payload", arguments: .object([
-                    "payload": .string(String(repeating: "x", count: 4 * 1024 * 1024))
-                ]))
+                _ = try await connection.callTool(
+                    name: "large_payload",
+                    arguments: .object([
+                        "payload": .string(String(repeating: "x", count: 4 * 1024 * 1024))
+                    ]))
                 Issue.record("A stalled request must reach its native deadline")
             } catch {
                 #expect(error as? MCPError == .timedOut("tools/call"))
@@ -256,18 +266,21 @@ struct MCPBackendFixTests {
         }
     }
 
-    @Test("B17 queued cancellation never executes after the reader resumes",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)), arguments: [false, true])
+    @Test(
+        "B17 queued cancellation never executes after the reader resumes",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)), arguments: [false, true])
     func queuedCancellationDoesNotExecute(notification: Bool) async throws {
         let connection = MCPConnection(config: try Self.config(), secretStore: InMemoryCredentialStore())
         do {
             try await connection.connect()
             _ = try await connection.callTool(name: "arm_stall", arguments: .object([:]))
             let large = Task {
-                try await connection.callTool(name: "large_payload", arguments: .object([
-                    "payload": .string(String(repeating: "x", count: 4 * 1024 * 1024))
-                ]))
+                try await connection.callTool(
+                    name: "large_payload",
+                    arguments: .object([
+                        "payload": .string(String(repeating: "x", count: 4 * 1024 * 1024))
+                    ]))
             }
             try await Task.sleep(for: .milliseconds(200))
             let queued = Task { () async throws -> NativeAgentToolResult in
@@ -293,9 +306,10 @@ struct MCPBackendFixTests {
         }
     }
 
-    @Test("B17 notification writes have cancellation and native deadlines",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)), arguments: [false, true])
+    @Test(
+        "B17 notification writes have cancellation and native deadlines",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)), arguments: [false, true])
     func stalledNotificationIsBounded(nativeTimeout: Bool) async throws {
         let connection = MCPConnection(
             config: try Self.config(), secretStore: InMemoryCredentialStore(),
@@ -306,9 +320,11 @@ struct MCPBackendFixTests {
             _ = try await connection.callTool(name: "arm_stall", arguments: .object([:]))
             let started = ContinuousClock.now
             let notification = Task {
-                try await connection.notify(method: "notifications/fixture", params: .object([
-                    "payload": .string(String(repeating: "x", count: 4 * 1024 * 1024))
-                ]))
+                try await connection.notify(
+                    method: "notifications/fixture",
+                    params: .object([
+                        "payload": .string(String(repeating: "x", count: 4 * 1024 * 1024))
+                    ]))
             }
             if !nativeTimeout {
                 try await Task.sleep(for: .milliseconds(300))
@@ -333,18 +349,21 @@ struct MCPBackendFixTests {
         }
     }
 
-    @Test("B17 shutdown is prompt while stdin is full",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B17 shutdown is prompt while stdin is full",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func shutdownWhileWriting() async throws {
         let connection = MCPConnection(config: try Self.config(), secretStore: InMemoryCredentialStore())
         do {
             try await connection.connect()
             _ = try await connection.callTool(name: "arm_stall", arguments: .object([:]))
             let request = Task {
-                try await connection.callTool(name: "large_payload", arguments: .object([
-                    "payload": .string(String(repeating: "x", count: 4 * 1024 * 1024))
-                ]))
+                try await connection.callTool(
+                    name: "large_payload",
+                    arguments: .object([
+                        "payload": .string(String(repeating: "x", count: 4 * 1024 * 1024))
+                    ]))
             }
             try await Task.sleep(for: .milliseconds(300))
             let started = ContinuousClock.now
@@ -362,24 +381,28 @@ struct MCPBackendFixTests {
 
     // MARK: B18 — live replacement, not merely persistence
 
-    @Test("B18 same-name config replacement changes the effective live process",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B18 same-name config replacement changes the effective live process",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func sameNameReplacement() async throws {
         try await Self.exerciseReplacement()
     }
 
-    @Test("B18 command, secret references and UUID changes replace the process",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B18 command, secret references and UUID changes replace the process",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func fullConfigurationReplacement() async throws {
         let source = MCPBackendFixConfigSource()
-        let registry = MCPRegistry(configProvider: { source.load() }, connectionFactory: { config in
-            let store = InMemoryCredentialStore()
-            _ = store.saveSecret("secret-A", forReference: "fixture-reference-A")
-            _ = store.saveSecret("secret-B", forReference: "fixture-reference-B")
-            return MCPConnection(config: config, secretStore: store)
-        })
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                let store = InMemoryCredentialStore()
+                _ = store.saveSecret("secret-A", forReference: "fixture-reference-A")
+                _ = store.saveSecret("secret-B", forReference: "fixture-reference-B")
+                return MCPConnection(config: config, secretStore: store)
+            })
         do {
             var current = try Self.config()
             current.secretEnv = ["ORB_MCP_FIXTURE_MARKER": "fixture-reference-A"]
@@ -416,15 +439,18 @@ struct MCPBackendFixTests {
         }
     }
 
-    @Test("B18 targeted reconciliation removes renamed, disabled and deleted connections",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B18 targeted reconciliation removes renamed, disabled and deleted connections",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func removedRenamedDisabled() async throws {
         let source = MCPBackendFixConfigSource()
         let tracker = MCPBackendFixConnectionTracker()
-        let registry = MCPRegistry(configProvider: { source.load() }, connectionFactory: { config in
-            await tracker.make(config)
-        })
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                await tracker.make(config)
+            })
         do {
             var current = try Self.config(name: "before-rename")
             source.replace([current])
@@ -466,15 +492,18 @@ struct MCPBackendFixTests {
         }
     }
 
-    @Test("B18 failed replacement stops the previous process and clears obsolete errors",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "B18 failed replacement stops the previous process and clears obsolete errors",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func failedReplacementDoesNotKeepOldProcess() async throws {
         let source = MCPBackendFixConfigSource()
         let tracker = MCPBackendFixConnectionTracker()
-        let registry = MCPRegistry(configProvider: { source.load() }, connectionFactory: { config in
-            await tracker.make(config)
-        })
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                await tracker.make(config)
+            })
         do {
             var current = try Self.config()
             source.replace([current])
@@ -512,25 +541,27 @@ struct MCPBackendFixTests {
         }
     }
 
-    @Test("B18 startup completion cannot publish an obsolete config",
-          .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)), arguments: ["replace", "rename", "disable", "remove"])
+    @Test(
+        "B18 startup completion cannot publish an obsolete config",
+        .enabled(if: MCPBackendFixTests.fixtureAvailable, "requires Node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)), arguments: ["replace", "rename", "disable", "remove"])
     func staleStartupCompletion(change: String) async throws {
         let source = MCPBackendFixConfigSource()
         let gate = MCPBackendFixStartupGate()
         let original = try Self.config()
         source.replace([original])
-        let registry = MCPRegistry(configProvider: { source.load() }, connectionFactory: { config in
-            let connection = MCPConnection(config: config, secretStore: InMemoryCredentialStore())
-            // Pause the first real, successful handshake before the registry can
-            // publish it. No sleeps or scheduler assumptions in this race.
-            if config == original {
-                do { try await connection.connect() }
-                catch { Issue.record("Local startup fixture failed: \(error)") }
-                await gate.pause(connection)
-            }
-            return connection
-        })
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                let connection = MCPConnection(config: config, secretStore: InMemoryCredentialStore())
+                // Pause the first real, successful handshake before the registry can
+                // publish it. No sleeps or scheduler assumptions in this race.
+                if config == original {
+                    do { try await connection.connect() } catch { Issue.record("Local startup fixture failed: \(error)") }
+                    await gate.pause(connection)
+                }
+                return connection
+            })
         let startup = Task { await registry.startEnabledServers() }
         let obsolete = await gate.waitUntilPaused()
         var replacement = original
@@ -619,13 +650,15 @@ struct MCPBackendFixTests {
             #expect(changedEnv.instance != changedArgs.instance)
 
             // Exercise the standard import parser, which mints a new UUID.
-            let importedJSON = JSONValue.object(["mcpServers": .object([
-                current.name: .object([
-                    "command": .string(current.command),
-                    "args": .array([.string(current.args[0]), .string("argument-C")]),
-                    "env": .object(["ORB_MCP_FIXTURE_MARKER": .string("environment-C")])
+            let importedJSON = JSONValue.object([
+                "mcpServers": .object([
+                    current.name: .object([
+                        "command": .string(current.command),
+                        "args": .array([.string(current.args[0]), .string("argument-C")]),
+                        "env": .object(["ORB_MCP_FIXTURE_MARKER": .string("environment-C")]),
+                    ])
                 ])
-            ])])
+            ])
             let imported = try MCPRegistry.parseStandardConfig(importedJSON.jsonText)
             let replacement = try #require(imported.first)
             #expect(replacement.id != current.id)

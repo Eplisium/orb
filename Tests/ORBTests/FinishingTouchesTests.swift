@@ -1,15 +1,19 @@
-import Testing
-import SwiftUI
 import Foundation
+import SwiftUI
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 @testable import ORBDesign
 
-private func res(_ scenario: String, _ model: String, ok: Bool = true, msg: String? = nil,
-                 cost: Double = 0.01, latency: Int = 100, at: TimeInterval = 0) -> TestRunResult {
-    TestRunResult(scenarioId: scenario, scenarioTitle: scenario.uppercased(), category: .allCases.first!, modelId: model,
-                  response: "", promptTokens: 0, completionTokens: 0, totalTokens: 5, cost: cost, latencyMs: latency,
-                  success: ok, errorMessage: msg, timestamp: Date(timeIntervalSince1970: at))
+private func res(
+    _ scenario: String, _ model: String, ok: Bool = true, msg: String? = nil,
+    cost: Double = 0.01, latency: Int = 100, at: TimeInterval = 0
+) -> TestRunResult {
+    TestRunResult(
+        scenarioId: scenario, scenarioTitle: scenario.uppercased(), category: .allCases.first!, modelId: model,
+        response: "", promptTokens: 0, completionTokens: 0, totalTokens: 5, cost: cost, latencyMs: latency,
+        success: ok, errorMessage: msg, timestamp: Date(timeIntervalSince1970: at))
 }
 
 // MARK: Side-by-side compare

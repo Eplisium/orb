@@ -29,7 +29,8 @@ package final class AgentHelperUsageCollector: Sendable {
             guard state.seenIDs.insert(event.id).inserted else { return }
             state.usage.requestCount += event.requests
             if let cost = event.cost, cost.isFinite, cost >= 0,
-               (state.usage.knownCostSubtotal + cost).isFinite {
+                (state.usage.knownCostSubtotal + cost).isFinite
+            {
                 state.usage.knownCostSubtotal += cost
             } else {
                 state.usage.unpricedRequestCount += event.requests
@@ -83,7 +84,9 @@ package struct AgentUsageAccumulator {
         combined.videoTokens = sum(previous?.videoTokens, usage?.videoTokens)
         combined.serverToolCallsExecuted = sum(previous?.serverToolCallsExecuted, usage?.serverToolCallsExecuted)
         combined.serverToolCallsRequested = sum(previous?.serverToolCallsRequested, usage?.serverToolCallsRequested)
-        combined.isBYOK = previous == nil ? usage?.isBYOK
+        combined.isBYOK =
+            previous == nil
+            ? usage?.isBYOK
             : previous?.isBYOK == usage?.isBYOK ? previous?.isBYOK : nil
         value = combined
     }

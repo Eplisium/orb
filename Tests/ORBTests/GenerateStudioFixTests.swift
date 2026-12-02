@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -111,8 +112,9 @@ struct TranscriptionUploadTests {
 @Suite("Media file extensions")
 struct MediaFileExtensionTests {
     private func creation(_ kind: SavedCreation.Kind, _ mime: String) -> SavedCreation {
-        SavedCreation(id: UUID(), kind: kind, modelID: "m", prompt: nil, mimeType: mime,
-                      createdAt: Date(timeIntervalSince1970: 1_790_866_800), assetPath: "", checksum: "")
+        SavedCreation(
+            id: UUID(), kind: kind, modelID: "m", prompt: nil, mimeType: mime,
+            createdAt: Date(timeIntervalSince1970: 1_790_866_800), assetPath: "", checksum: "")
     }
 
     @Test("QuickTime video and GIF images get their own extension, not .txt")
@@ -133,7 +135,7 @@ struct MediaFileExtensionTests {
             ("video/mp4", "mp4"), ("video/webm", "webm"), ("video/quicktime", "mov"),
             ("audio/mpeg", "mp3"), ("audio/mp3", "mp3"), ("audio/wav", "wav"), ("audio/x-wav", "wav"),
             ("audio/mp4", "m4a"), ("audio/pcm", "pcm"), ("audio/l16", "pcm"), ("audio/aac", "aac"),
-            ("audio/ogg", "ogg"), ("application/json", "json"), ("text/plain", "txt")
+            ("audio/ogg", "ogg"), ("application/json", "json"), ("text/plain", "txt"),
         ]
         for (mime, ext) in types {
             #expect(MediaFileExtension.forMIMEType(mime) == ext)
@@ -174,11 +176,12 @@ struct MediaFileExtensionTests {
         let legacyURL = store.baseDirectory.appendingPathComponent(legacyPath)
         try FileManager.default.createDirectory(at: legacyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try legacyBytes.write(to: legacyURL)
-        try database.saveAssetRecordChecked(AssetRecord(
-            id: UUID(), relativePath: legacyPath, remoteReference: nil, mimeType: "video/quicktime",
-            sizeBytes: legacyBytes.count, checksum: checksum, jobID: nil, messageID: nil,
-            retention: .keep, createdAt: Date()
-        ))
+        try database.saveAssetRecordChecked(
+            AssetRecord(
+                id: UUID(), relativePath: legacyPath, remoteReference: nil, mimeType: "video/quicktime",
+                sizeBytes: legacyBytes.count, checksum: checksum, jobID: nil, messageID: nil,
+                retention: .keep, createdAt: Date()
+            ))
         let again = try await store.store(legacyBytes, mimeType: "video/quicktime")
         #expect(again.relativePath == legacyPath)
         #expect(try await store.data(for: again) == legacyBytes)
@@ -237,7 +240,10 @@ struct VideoJobFailureTests {
     func failureCopy() {
         let failure = VideoJobFailure(status: "failed", reason: "Prompt was rejected by content moderation.")
         let text = failure.localizedDescription
-        #expect(text == "The provider could not generate this video: Prompt was rejected by content moderation. Submitting again starts a new job, which is billed separately.")
+        #expect(
+            text
+                == "The provider could not generate this video: Prompt was rejected by content moderation. Submitting again starts a new job, which is billed separately."
+        )
         #expect(!text.contains("Network error"))
         // Not a MediaServiceError, so no poll or retry path can treat it as transient.
         let asError: Error = failure
@@ -246,12 +252,15 @@ struct VideoJobFailureTests {
 
     @Test("each terminal status has its own sentence, with or without a reason")
     func statusCopy() {
-        #expect(VideoJobFailure(status: "failed", reason: nil).localizedDescription
-            == "The provider could not generate this video. Submitting again starts a new job, which is billed separately.")
-        #expect(VideoJobFailure(status: "cancelled", reason: nil).localizedDescription
-            .hasPrefix("The provider cancelled this video job."))
-        #expect(VideoJobFailure(status: "expired", reason: " ").localizedDescription
-            .hasPrefix("This video job expired at the provider."))
+        #expect(
+            VideoJobFailure(status: "failed", reason: nil).localizedDescription
+                == "The provider could not generate this video. Submitting again starts a new job, which is billed separately.")
+        #expect(
+            VideoJobFailure(status: "cancelled", reason: nil).localizedDescription
+                .hasPrefix("The provider cancelled this video job."))
+        #expect(
+            VideoJobFailure(status: "expired", reason: " ").localizedDescription
+                .hasPrefix("This video job expired at the provider."))
     }
 
     @Test("a moderation refusal during polling surfaces as a remote failure")
@@ -259,7 +268,7 @@ struct VideoJobFailureTests {
         let controller = JobController(database: DatabaseManager())
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-moderated","status":"queued"}"#),
-            .json(#"{"id":"job-moderated","status":"failed","error":"Rejected by content moderation"}"#)
+            .json(#"{"id":"job-moderated","status":"failed","error":"Rejected by content moderation"}"#),
         ])
         let service = VideoGenService(transport: transport, jobController: controller)
         do {

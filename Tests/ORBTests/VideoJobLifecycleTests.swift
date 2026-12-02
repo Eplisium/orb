@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -30,7 +31,7 @@ struct VideoJobLifecycleTests {
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-poll-1","status":"queued"}"#),
             .json(#"{"id":"job-poll-1","status":"queued"}"#),
-            .json(#"{"id":"job-poll-1","status":"completed","usage":{"cost":0.05}}"#)
+            .json(#"{"id":"job-poll-1","status":"completed","usage":{"cost":0.05}}"#),
         ])
         let service = VideoGenService(transport: transport)
         let updates = JobUpdateCollector()
@@ -55,7 +56,7 @@ struct VideoJobLifecycleTests {
     func validAbsolutePollingURLUsed() async throws {
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-abs","status":"queued","polling_url":"https://openrouter.ai/api/v1/videos/job-abs"}"#),
-            .json(#"{"id":"job-abs","status":"completed"}"#)
+            .json(#"{"id":"job-abs","status":"completed"}"#),
         ])
         let service = VideoGenService(transport: transport)
         _ = try await service.submitAndPoll(VideoGenRequest(model: "m", prompt: nil), pollInterval: .milliseconds(1))
@@ -71,7 +72,7 @@ struct VideoJobLifecycleTests {
     func relativePollingReferenceResolved() async throws {
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-rel","status":"queued","polling_url":"videos/job-rel"}"#),
-            .json(#"{"id":"job-rel","status":"completed"}"#)
+            .json(#"{"id":"job-rel","status":"completed"}"#),
         ])
         let service = VideoGenService(transport: transport)
         _ = try await service.submitAndPoll(VideoGenRequest(model: "m", prompt: nil), pollInterval: .milliseconds(1))
@@ -123,7 +124,7 @@ struct VideoJobLifecycleTests {
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-hang","status":"queued"}"#), // submit
             .json(#"{"id":"job-hang","status":"queued"}"#), // poll 1
-            .hang                                           // poll 2 hangs in flight
+            .hang, // poll 2 hangs in flight
         ])
         let service = VideoGenService(transport: transport)
         let run = Task { try await service.submitAndPoll(VideoGenRequest(model: "m", prompt: nil), pollInterval: .milliseconds(5)) }
@@ -169,7 +170,7 @@ struct VideoJobLifecycleTests {
     func repeatedSubmissionsDoNotDuplicate() async throws {
         let transport = MockMediaTransport(responses: [
             .json(#"{"id":"job-a","status":"completed"}"#),
-            .json(#"{"id":"job-b","status":"completed"}"#)
+            .json(#"{"id":"job-b","status":"completed"}"#),
         ])
         let service = VideoGenService(transport: transport)
         _ = try await service.submitAndPoll(VideoGenRequest(model: "m", prompt: nil))

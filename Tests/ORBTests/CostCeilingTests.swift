@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import ORB
 
 @Suite("Cost ceiling progress")

@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// Full OpenRouter parameter surface: sampling, penalties, reasoning, routing,
 /// fallbacks, and plugins.
@@ -97,32 +97,42 @@ struct AdvancedSettingsView: View {
     private var samplingSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionTitle("Sampling", "dial.medium")
-            optionalSlider("Temperature", value: $settings.temperature, range: 0...2, step: 0.05,
-                           help: "Higher values increase variety. 0 is deterministic.")
-            optionalSlider("Top P", value: $settings.topP, range: 0...1, step: 0.01,
-                           help: "Nucleus sampling: consider only the top tokens summing to P.")
-            optionalIntStepper("Top K", value: $settings.topK, range: 0...200,
-                               help: "Limit choices to the K most likely tokens. 0 disables.")
-            optionalSlider("Min P", value: $settings.minP, range: 0...1, step: 0.01,
-                           help: "Minimum probability relative to the best token.")
-            optionalSlider("Top A", value: $settings.topA, range: 0...1, step: 0.01,
-                           help: "Dynamic filter scaled by the top token's probability.")
-            optionalIntStepper("Seed", value: $settings.seed, range: 0...999_999,
-                               help: "Deterministic sampling when the provider supports it.")
-            optionalIntStepper("Max Tokens", value: $settings.maxTokens, range: 1...1_000_000,
-                               step: 256, help: "Upper bound on generated tokens.")
+            optionalSlider(
+                "Temperature", value: $settings.temperature, range: 0...2, step: 0.05,
+                help: "Higher values increase variety. 0 is deterministic.")
+            optionalSlider(
+                "Top P", value: $settings.topP, range: 0...1, step: 0.01,
+                help: "Nucleus sampling: consider only the top tokens summing to P.")
+            optionalIntStepper(
+                "Top K", value: $settings.topK, range: 0...200,
+                help: "Limit choices to the K most likely tokens. 0 disables.")
+            optionalSlider(
+                "Min P", value: $settings.minP, range: 0...1, step: 0.01,
+                help: "Minimum probability relative to the best token.")
+            optionalSlider(
+                "Top A", value: $settings.topA, range: 0...1, step: 0.01,
+                help: "Dynamic filter scaled by the top token's probability.")
+            optionalIntStepper(
+                "Seed", value: $settings.seed, range: 0...999_999,
+                help: "Deterministic sampling when the provider supports it.")
+            optionalIntStepper(
+                "Max Tokens", value: $settings.maxTokens, range: 1...1_000_000,
+                step: 256, help: "Upper bound on generated tokens.")
         }
     }
 
     private var penaltySection: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionTitle("Repetition Control", "repeat")
-            optionalSlider("Frequency Penalty", value: $settings.frequencyPenalty, range: -2...2, step: 0.05,
-                           help: "Penalizes tokens by how often they already appear.")
-            optionalSlider("Presence Penalty", value: $settings.presencePenalty, range: -2...2, step: 0.05,
-                           help: "Penalizes tokens that appeared at all.")
-            optionalSlider("Repetition Penalty", value: $settings.repetitionPenalty, range: 0.01...2, step: 0.01,
-                           help: "Multiplicative penalty on repeated tokens.")
+            optionalSlider(
+                "Frequency Penalty", value: $settings.frequencyPenalty, range: -2...2, step: 0.05,
+                help: "Penalizes tokens by how often they already appear.")
+            optionalSlider(
+                "Presence Penalty", value: $settings.presencePenalty, range: -2...2, step: 0.05,
+                help: "Penalizes tokens that appeared at all.")
+            optionalSlider(
+                "Repetition Penalty", value: $settings.repetitionPenalty, range: 0.01...2, step: 0.01,
+                help: "Multiplicative penalty on repeated tokens.")
             tokenListEditor(
                 title: "Stop Sequences",
                 help: "Generation halts when any of these strings appears.",
@@ -136,23 +146,27 @@ struct AdvancedSettingsView: View {
     private var reasoningSection: some View {
         VStack(alignment: .leading, spacing: 14) {
             sectionTitle("Reasoning", "brain")
-            Picker("Effort", selection: Binding(
-                get: { settings.reasoning.effort },
-                set: { newValue in
-                    settings.reasoning.effort = newValue
-                    // Effort and an explicit budget are mutually exclusive.
-                    if newValue != nil { settings.reasoning.maxTokens = nil }
-                }
-            )) {
+            Picker(
+                "Effort",
+                selection: Binding(
+                    get: { settings.reasoning.effort },
+                    set: { newValue in
+                        settings.reasoning.effort = newValue
+                        // Effort and an explicit budget are mutually exclusive.
+                        if newValue != nil { settings.reasoning.maxTokens = nil }
+                    }
+                )
+            ) {
                 Text("Provider default").tag(ReasoningSettings.Effort?.none)
                 ForEach(ReasoningSettings.Effort.allCases) { effort in
                     Text(effort.label).tag(ReasoningSettings.Effort?.some(effort))
                 }
             }
             if settings.reasoning.effort == nil {
-                optionalIntStepper("Reasoning Budget", value: $settings.reasoning.maxTokens,
-                                   range: 1...200_000, step: 512,
-                                   help: "Anthropic-style explicit thinking token budget.")
+                optionalIntStepper(
+                    "Reasoning Budget", value: $settings.reasoning.maxTokens,
+                    range: 1...200_000, step: 512,
+                    help: "Anthropic-style explicit thinking token budget.")
             }
             Toggle("Hide reasoning from response", isOn: $settings.reasoning.exclude)
                 .help("The model still thinks, but reasoning tokens are not returned.")
@@ -202,21 +216,25 @@ struct AdvancedSettingsView: View {
             Toggle("Enable web search", isOn: $settings.webSearch)
                 .help("Adds OpenRouter's web plugin so the model can search online.")
             if settings.webSearch {
-                optionalIntStepper("Max web results", value: $settings.webSearchMaxResults,
-                                   range: 1...10, help: "Number of search results to inject.")
+                optionalIntStepper(
+                    "Max web results", value: $settings.webSearchMaxResults,
+                    range: 1...10, help: "Number of search results to inject.")
             }
-            Toggle("Compress long context (middle-out)", isOn: Binding(
-                get: { settings.transforms.contains("middle-out") },
-                set: { enabled in
-                    if enabled {
-                        if !settings.transforms.contains("middle-out") {
-                            settings.transforms.append("middle-out")
+            Toggle(
+                "Compress long context (middle-out)",
+                isOn: Binding(
+                    get: { settings.transforms.contains("middle-out") },
+                    set: { enabled in
+                        if enabled {
+                            if !settings.transforms.contains("middle-out") {
+                                settings.transforms.append("middle-out")
+                            }
+                        } else {
+                            settings.transforms.removeAll { $0 == "middle-out" }
                         }
-                    } else {
-                        settings.transforms.removeAll { $0 == "middle-out" }
                     }
-                }
-            ))
+                )
+            )
             .help("Drops middle messages when a conversation exceeds the context window.")
             Toggle("Report usage and cost", isOn: $settings.includeUsageAccounting)
             tokenListEditor(
@@ -264,9 +282,10 @@ struct AdvancedSettingsView: View {
                     }
                 }
             }
-            optionalIntStepper("Max completion tokens", value: $settings.maxCompletionTokens,
-                               range: 1...1_000_000, step: 256,
-                               help: "New-style completion cap. Leave off unless the model needs it.")
+            optionalIntStepper(
+                "Max completion tokens", value: $settings.maxCompletionTokens,
+                range: 1...1_000_000, step: 256,
+                help: "New-style completion cap. Leave off unless the model needs it.")
             VStack(alignment: .leading, spacing: 6) {
                 Text("Service tier").font(.callout)
                 Picker("Service tier", selection: $settings.serviceTier) {
@@ -419,19 +438,24 @@ struct AdvancedSettingsView: View {
 
     private func optionalPriceStepper(_ title: String, value: Binding<Double?>) -> some View {
         HStack {
-            Toggle(isOn: Binding(
-                get: { value.wrappedValue != nil },
-                set: { value.wrappedValue = $0 ? (value.wrappedValue ?? 5.0) : nil }
-            )) {
+            Toggle(
+                isOn: Binding(
+                    get: { value.wrappedValue != nil },
+                    set: { value.wrappedValue = $0 ? (value.wrappedValue ?? 5.0) : nil }
+                )
+            ) {
                 Text(title).font(.callout)
             }
             .toggleStyle(.checkbox)
             Spacer()
             if let current = value.wrappedValue {
-                TextField("USD", value: Binding(
-                    get: { current },
-                    set: { value.wrappedValue = $0 }
-                ), format: .number)
+                TextField(
+                    "USD",
+                    value: Binding(
+                        get: { current },
+                        set: { value.wrappedValue = $0 }
+                    ), format: .number
+                )
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 90)
             } else {
@@ -459,10 +483,12 @@ struct AdvancedSettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Toggle(isOn: Binding(
-                    get: { value.wrappedValue != nil },
-                    set: { value.wrappedValue = $0 ? (value.wrappedValue ?? defaultValue(in: range)) : nil }
-                )) {
+                Toggle(
+                    isOn: Binding(
+                        get: { value.wrappedValue != nil },
+                        set: { value.wrappedValue = $0 ? (value.wrappedValue ?? defaultValue(in: range)) : nil }
+                    )
+                ) {
                     Text(title).font(.callout)
                 }
                 .toggleStyle(.checkbox)
@@ -492,10 +518,12 @@ struct AdvancedSettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Toggle(isOn: Binding(
-                    get: { value.wrappedValue != nil },
-                    set: { value.wrappedValue = $0 ? (value.wrappedValue ?? range.lowerBound) : nil }
-                )) {
+                Toggle(
+                    isOn: Binding(
+                        get: { value.wrappedValue != nil },
+                        set: { value.wrappedValue = $0 ? (value.wrappedValue ?? range.lowerBound) : nil }
+                    )
+                ) {
                     Text(title).font(.callout)
                 }
                 .toggleStyle(.checkbox)
@@ -581,8 +609,9 @@ struct JSONSchemaDraft: Equatable {
     /// The schema text as a JSON object; nil while it does not parse.
     var parsedSchema: JSONValue? {
         guard let data = text.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let dict = object as? [String: Any] else { return nil }
+            let object = try? JSONSerialization.jsonObject(with: data),
+            let dict = object as? [String: Any]
+        else { return nil }
         return JSONValue(any: dict)
     }
 

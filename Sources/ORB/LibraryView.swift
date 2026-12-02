@@ -1,9 +1,9 @@
-import AppKit
 import AVFoundation
+import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // Local outputs are intentionally not mixed with OpenRouter's remote Files API.
 func creationExtension(_ creation: SavedCreation) -> String {
@@ -77,8 +77,11 @@ struct SavedCreationsLibraryView: View {
         .focused($focused)
         .onAppear { store.startForegroundMaintenance(observer: maintenanceObserver) }
         .onKeyPress(.space) {
-            guard let target = LibraryPreview.target(selection: selection.ids, anchor: selection.anchorID,
-                                                     visible: visible) else { return .ignored }
+            guard
+                let target = LibraryPreview.target(
+                    selection: selection.ids, anchor: selection.anchorID,
+                    visible: visible)
+            else { return .ignored }
             open(target, previewSelection: true); return .handled
         }
         // Finder keys (STUDIO-7): Esc clears, ⌘A selects all, arrows move.
@@ -106,7 +109,9 @@ struct SavedCreationsLibraryView: View {
             Button("Delete", role: .destructive) { if let items = pendingDelete { delete(items) } }
             Button("Cancel", role: .cancel) { pendingDelete = nil }
         } message: {
-            Text("Undo is available for 8 seconds. Unowned files in managed storage are then reclaimed. Shared files and legacy storage are retained; see the Library storage status.")
+            Text(
+                "Undo is available for 8 seconds. Unowned files in managed storage are then reclaimed. Shared files and legacy storage are retained; see the Library storage status."
+            )
         }
         .overlay(alignment: .bottom) {
             if let removed = undoPresentation.current {
@@ -140,8 +145,12 @@ struct SavedCreationsLibraryView: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                     TextField("Search prompts and models", text: $query.text).textFieldStyle(.plain)
                     if !query.text.isEmpty {
-                        Button { query.text = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).accessibilityLabel("Clear search")
+                        Button {
+                            query.text = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
                     }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 6)
@@ -187,9 +196,17 @@ struct SavedCreationsLibraryView: View {
             Button("Select All") { selection.selectAll(visible.map(\.id)) }
             Button("Deselect") { selection.clear() }
             Spacer()
-            Button(role: .destructive) { pendingDelete = visible.filter { selection.contains($0.id) } } label: { Label("Delete…", systemImage: "trash") }
-            Button { exportSelected() } label: { Label("Export…", systemImage: "square.and.arrow.up") }
-                .buttonStyle(.borderedProminent)
+            Button(role: .destructive) {
+                pendingDelete = visible.filter { selection.contains($0.id) }
+            } label: {
+                Label("Delete…", systemImage: "trash")
+            }
+            Button {
+                exportSelected()
+            } label: {
+                Label("Export…", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.borderedProminent)
         }
         .controlSize(.small)
         .padding(8)
@@ -200,19 +217,25 @@ struct SavedCreationsLibraryView: View {
 
     @ViewBuilder private var content: some View {
         if store.creations.isEmpty {
-            ContentUnavailableView("No saved creations yet", systemImage: "square.stack",
-                description: Text("Generate media, synthesize speech, transcribe audio, or embed text to save it here."))
-                .frame(maxWidth: .infinity, minHeight: 240)
+            ContentUnavailableView(
+                "No saved creations yet", systemImage: "square.stack",
+                description: Text("Generate media, synthesize speech, transcribe audio, or embed text to save it here.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 240)
         } else if visible.isEmpty {
-            ContentUnavailableView("Nothing matches", systemImage: "magnifyingglass",
-                description: Text("Try a different search or clear the type filters."))
-                .frame(maxWidth: .infinity, minHeight: 200)
+            ContentUnavailableView(
+                "Nothing matches", systemImage: "magnifyingglass",
+                description: Text("Try a different search or clear the type filters.")
+            )
+            .frame(maxWidth: .infinity, minHeight: 200)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
                     Group {
                         if isGrid {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
+                            LazyVGrid(
+                                columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10
+                            ) {
                                 ForEach(visible) { cell($0).id($0.id) }
                             }
                             .padding(.trailing, 2)
@@ -220,14 +243,18 @@ struct SavedCreationsLibraryView: View {
                             LazyVStack(spacing: 6) { ForEach(visible) { row($0).id($0.id) } }
                         }
                     }
-                    .background(GeometryReader { geo in
-                        Color.clear.onAppear { gridWidth = geo.size.width }
-                            .onChange(of: geo.size.width) { _, width in gridWidth = width }
-                    })
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.onAppear { gridWidth = geo.size.width }
+                                .onChange(of: geo.size.width) { _, width in gridWidth = width }
+                        }
+                    )
                     // Clicking empty space clears the selection, as in Finder.
                     .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
                     .contentShape(Rectangle())
-                    .onTapGesture { selection.clear(); focused = true }
+                    .onTapGesture {
+                        selection.clear(); focused = true
+                    }
                 }
                 .onChange(of: selection.anchorID) { _, id in
                     if let id { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) } }
@@ -245,8 +272,9 @@ struct SavedCreationsLibraryView: View {
             selection.select(c.id)
             open(c)
         } else {
-            selection.click(c.id, command: mods.contains(.command), shift: mods.contains(.shift),
-                            in: visible.map(\.id))
+            selection.click(
+                c.id, command: mods.contains(.command), shift: mods.contains(.shift),
+                in: visible.map(\.id))
         }
         focused = true
     }
@@ -289,7 +317,8 @@ struct SavedCreationsLibraryView: View {
         .overlay(shape.stroke(ring, lineWidth: on ? 2 : 1))
         .contentShape(Rectangle())
 
-        return card
+        return
+            card
             .creationDrag(c, store: store)
             .onTapGesture { tap(c) }
             .contextMenu { itemMenu(c) }
@@ -341,8 +370,9 @@ struct SavedCreationsLibraryView: View {
 
     @ViewBuilder private func itemMenu(_ c: SavedCreation) -> some View {
         Button("Export…") { export(c) }
-        CreationActionItems(creation: c, store: store, onError: { errorMessage = $0 },
-                            openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
+        CreationActionItems(
+            creation: c, store: store, onError: { errorMessage = $0 },
+            openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
         Divider()
         Button(selection.contains(c.id) ? "Deselect" : "Select") { selection.toggle(c.id) }
         Button("Delete…", role: .destructive) {
@@ -362,7 +392,8 @@ struct SavedCreationsLibraryView: View {
             // Space previews the whole selection; double-click previews one item.
             // Files are cloned from the library, never read into memory.
             // The clicked/anchor item is shown first, then the rest in order.
-            let group = previewSelection && selection.contains(creation.id) && selection.count > 1
+            let group =
+                previewSelection && selection.contains(creation.id) && selection.count > 1
                 ? [creation] + visible.filter { $0.id != creation.id && selection.contains($0.id) && LibraryPreview.canQuickLook($0) }
                 : [creation]
             let urls = try group.map { try CreationActions.stagedFileURL(for: $0, in: store) }
@@ -376,8 +407,7 @@ struct SavedCreationsLibraryView: View {
         panel.title = "Export Saved Creation"
         panel.nameFieldStringValue = LibraryExport.fileName(for: creation)
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try store.export(creation, to: url) }
-        catch { errorMessage = error.localizedDescription }
+        do { try store.export(creation, to: url) } catch { errorMessage = error.localizedDescription }
     }
 
     private func delete(_ items: [SavedCreation]) {
@@ -401,7 +431,8 @@ struct SavedCreationsLibraryView: View {
 
     private func undoDelete(_ removed: LibraryRemoval) {
         guard undoPresentation.current?.token == removed.token,
-              let captured = undoPresentation.beginUndo(at: Date()) else { return }
+            let captured = undoPresentation.beginUndo(at: Date())
+        else { return }
         Task {
             do {
                 try await store.restore(captured.token)
@@ -433,8 +464,7 @@ struct SavedCreationsLibraryView: View {
         // Copy stored files directly (validated paths; nothing read into memory).
         let outcome = LibraryExport.copy(LibraryExport.plan(chosen), to: folder, store: store)
         let text = LibraryExport.resultText(written: outcome.written, failed: outcome.failed)
-        if outcome.failed.isEmpty { AppToasts.center.show(text, kind: .success) }
-        else { errorMessage = text }
+        if outcome.failed.isEmpty { AppToasts.center.show(text, kind: .success) } else { errorMessage = text }
     }
 }
 
@@ -475,8 +505,9 @@ struct LibraryThumbnail: View {
                 if let hit = CreationThumbnails.shared.cached(id: creation.id, maxPixel: maxPixel) { image = hit; return }
                 guard let url = try? store.fileURL(for: creation) else { return }
                 if creation.kind == .video {
-                    image = await CreationThumbnails.shared.videoPoster(id: creation.id, fileURL: url,
-                                                                        mimeType: creation.mimeType, maxPixel: maxPixel)
+                    image = await CreationThumbnails.shared.videoPoster(
+                        id: creation.id, fileURL: url,
+                        mimeType: creation.mimeType, maxPixel: maxPixel)
                 } else {
                     image = await CreationThumbnails.shared.thumbnail(id: creation.id, fileURL: url, maxPixel: maxPixel)
                 }

@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -38,11 +39,12 @@ struct JobDurableRecoveryTests {
             let database = fixture.openDatabase()
             let controller = fixture.controller(database)
             if !failUpdate { try fixture.reject(database, event: "INSERT") }
-            let initial = try #require(controller.recordVideoSubmission(
-                remoteID: "recover-full", modelID: "fixture/video", conversationID: UUID(),
-                messageID: UUID(), remoteStatus: "queued", error: "initial warning", cost: 0.25,
-                prompt: "Keep before\u{0}e\u{301} 🧪 after"
-            ))
+            let initial = try #require(
+                controller.recordVideoSubmission(
+                    remoteID: "recover-full", modelID: "fixture/video", conversationID: UUID(),
+                    messageID: UUID(), remoteStatus: "queued", error: "initial warning", cost: 0.25,
+                    prompt: "Keep before\u{0}e\u{301} 🧪 after"
+                ))
             if failUpdate { try fixture.reject(database, event: "UPDATE") }
             controller.recordPollUpdate(remoteID: "recover-full", remoteStatus: "running", error: nil, cost: 0.75)
             controller.recordTerminal(remoteID: "recover-full", remoteStatus: "completed", error: "terminal detail", cost: nil)
@@ -65,9 +67,10 @@ struct JobDurableRecoveryTests {
         #expect(recovered.resumableJobs().isEmpty)
         // Repeated/late lifecycle events must use the recovered terminal UUID,
         // preserve its first creation link, and retry storage without mutation.
-        let repeated = try #require(recovered.recordVideoSubmission(
-            remoteID: "recover-full", modelID: "replacement", remoteStatus: "running", cost: 99, prompt: "replacement"
-        ))
+        let repeated = try #require(
+            recovered.recordVideoSubmission(
+                remoteID: "recover-full", modelID: "replacement", remoteStatus: "running", cost: 99, prompt: "replacement"
+            ))
         expectSameSnapshot(repeated, expected)
         recovered.recordTerminal(remoteID: "recover-full", remoteStatus: "failed", error: "late", cost: 99)
         recovered.recordSavedCreation(remoteID: "recover-full", creationID: UUID())
@@ -121,9 +124,10 @@ struct JobDurableRecoveryTests {
         try database.execChecked("DROP TRIGGER reject_durable;")
         #expect(service.retryPendingJobPersistence() == 2)
         #expect(transport.callCount == 0)
-        #expect(try database.loadJobRecordsChecked().allSatisfy {
-            $0.remoteID == nil && $0.submissionState == .outcomeUnknown
-        })
+        #expect(
+            try database.loadJobRecordsChecked().allSatisfy {
+                $0.remoteID == nil && $0.submissionState == .outcomeUnknown
+            })
         #expect(try database.loadJobRecordsChecked().count == 2)
     }
 
@@ -137,12 +141,14 @@ struct JobDurableRecoveryTests {
             let database = fixture.openDatabase()
             try fixture.reject(database, event: "INSERT")
             let controller = fixture.controller(database)
-            running = try #require(controller.recordVideoSubmission(
-                remoteID: "running", modelID: "fixture/video", remoteStatus: "running", cost: 0, prompt: "keep"
-            ))
-            terminal = try #require(controller.recordVideoSubmission(
-                remoteID: "terminal", modelID: "fixture/video", remoteStatus: "completed", cost: 0.5
-            ))
+            running = try #require(
+                controller.recordVideoSubmission(
+                    remoteID: "running", modelID: "fixture/video", remoteStatus: "running", cost: 0, prompt: "keep"
+                ))
+            terminal = try #require(
+                controller.recordVideoSubmission(
+                    remoteID: "terminal", modelID: "fixture/video", remoteStatus: "completed", cost: 0.5
+                ))
         }
         let controller = JobController.launched(database: fixture.openDatabase(), recoveryDirectory: fixture.journal)
         let stopped = try #require(controller.record(id: running.id))
@@ -172,7 +178,8 @@ struct JobDurableRecoveryTests {
             second = try #require(controller.recordVideoSubmission(remoteID: "second", modelID: "fixture/video", remoteStatus: "completed"))
         }
         let database = fixture.openDatabase()
-        try database.execChecked("""
+        try database.execChecked(
+            """
             DROP TRIGGER reject_durable;
             CREATE TRIGGER reject_second BEFORE INSERT ON jobs WHEN NEW.remote_id = 'second'
             BEGIN SELECT RAISE(ABORT, 'second still unavailable'); END;
@@ -207,9 +214,10 @@ struct JobDurableRecoveryTests {
         let controller = fixture.controller(database)
         try FileManager.default.removeItem(at: fixture.journal)
         try Data("not a directory".utf8).write(to: fixture.journal)
-        let original = try #require(controller.recordVideoSubmission(
-            remoteID: "memory-only", modelID: "fixture/video", remoteStatus: "completed", cost: 0.75
-        ))
+        let original = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "memory-only", modelID: "fixture/video", remoteStatus: "completed", cost: 0.75
+            ))
         #expect(controller.memoryOnlyRecordIDs == Set([original.id]))
         #expect(controller.lastPersistenceError != nil)
         let service = VideoGenService(transport: DurableJobNoNetworkTransport(), jobController: controller)
@@ -250,9 +258,10 @@ struct JobDurableRecoveryTests {
         do {
             let database = fixture.openDatabase()
             let controller = fixture.controller(database)
-            let original = try #require(controller.recordVideoSubmission(
-                remoteID: "changed-base", modelID: "fixture/video", remoteStatus: "queued", cost: 0.25
-            ))
+            let original = try #require(
+                controller.recordVideoSubmission(
+                    remoteID: "changed-base", modelID: "fixture/video", remoteStatus: "queued", cost: 0.25
+                ))
             try fixture.reject(database, event: "UPDATE")
             controller.recordTerminal(remoteID: "changed-base", remoteStatus: "completed", error: nil, cost: 0.75)
             candidate = try #require(controller.record(id: original.id))
@@ -286,9 +295,10 @@ struct JobDurableRecoveryTests {
         do {
             let database = fixture.openDatabase()
             let controller = fixture.controller(database)
-            var base = try #require(controller.recordVideoSubmission(
-                remoteID: "clock-rollback", modelID: "fixture/video", remoteStatus: "queued", cost: 0.25
-            ))
+            var base = try #require(
+                controller.recordVideoSubmission(
+                    remoteID: "clock-rollback", modelID: "fixture/video", remoteStatus: "queued", cost: 0.25
+                ))
             base.updatedAt = Date(timeIntervalSince1970: 4_000_000_000)
             try database.saveJobRecordChecked(base)
             try fixture.reject(database, event: "UPDATE")
@@ -358,10 +368,12 @@ struct JobDurableRecoveryTests {
         let original = try fixture.makePending(remoteID: "owned", status: "completed")
         let journalBytes = try Data(contentsOf: fixture.entry(original.id))
         let database = fixture.openDatabase()
-        sqlite3_set_authorizer(database.db, { _, operation, table, _, _, _ in
-            if operation == SQLITE_READ, let table, String(cString: table) == "jobs" { return SQLITE_DENY }
-            return SQLITE_OK
-        }, nil)
+        sqlite3_set_authorizer(
+            database.db,
+            { _, operation, table, _, _, _ in
+                if operation == SQLITE_READ, let table, String(cString: table) == "jobs" { return SQLITE_DENY }
+                return SQLITE_OK
+            }, nil)
         defer { sqlite3_set_authorizer(database.db, nil, nil) }
         let recovered = fixture.controller(database)
         expectSameSnapshot(try #require(recovered.record(id: original.id)), original)
@@ -404,17 +416,20 @@ struct JobDurableRecoveryTests {
         let controller = fixture.controller(database)
         let probe = DurableJobCommitProbe(directory: fixture.journal)
         let context = Unmanaged.passUnretained(probe).toOpaque()
-        sqlite3_commit_hook(database.db, { context in
-            guard let context else { return 1 }
-            let probe = Unmanaged<DurableJobCommitProbe>.fromOpaque(context).takeUnretainedValue()
-            probe.capture()
-            return 1 // fail the DB commit after observing the independent journal
-        }, context)
+        sqlite3_commit_hook(
+            database.db,
+            { context in
+                guard let context else { return 1 }
+                let probe = Unmanaged<DurableJobCommitProbe>.fromOpaque(context).takeUnretainedValue()
+                probe.capture()
+                return 1 // fail the DB commit after observing the independent journal
+            }, context)
         defer { sqlite3_commit_hook(database.db, nil, nil) }
-        let original = try #require(controller.recordVideoSubmission(
-            remoteID: "commit-order", modelID: "fixture/video", remoteStatus: "completed",
-            cost: 0.75, prompt: "write-ahead-snapshot"
-        ))
+        let original = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "commit-order", modelID: "fixture/video", remoteStatus: "completed",
+                cost: 0.75, prompt: "write-ahead-snapshot"
+            ))
         #expect(probe.calls == 1)
         let payload = try #require(probe.payloads.first)
         _ = try JSONSerialization.jsonObject(with: payload)
@@ -435,10 +450,13 @@ struct JobDurableRecoveryTests {
         let fixture = try DurableJobFixture()
         defer { fixture.cleanUp() }
         let database = fixture.openDatabase()
-        let controller = JobController(database: database, recoveryDirectory: fixture.journal, recoveryFault: { operation in
-            if operation == .acknowledge { throw CocoaError(.fileWriteNoPermission) }
-        })
-        let record = try #require(controller.recordVideoSubmission(remoteID: "ack-failure", modelID: "fixture/video", remoteStatus: "completed", prompt: "complete snapshot"))
+        let controller = JobController(
+            database: database, recoveryDirectory: fixture.journal,
+            recoveryFault: { operation in
+                if operation == .acknowledge { throw CocoaError(.fileWriteNoPermission) }
+            })
+        let record = try #require(
+            controller.recordVideoSubmission(remoteID: "ack-failure", modelID: "fixture/video", remoteStatus: "completed", prompt: "complete snapshot"))
         #expect(controller.unsavedRecordCount == 0)
         #expect(controller.memoryOnlyRecordIDs.isEmpty)
         #expect(controller.persistenceErrors[record.id] != nil)
@@ -474,7 +492,9 @@ struct JobDurableRecoveryTests {
         #expect(!FileManager.default.fileExists(atPath: fixture.entry(candidate.id).path))
     }
 
-    @Test("Conflict resolution cannot overwrite a durable snapshot changed since it was displayed", arguments: [JobPersistenceResolution.keepDurable, .retryCandidate, .useJournal])
+    @Test(
+        "Conflict resolution cannot overwrite a durable snapshot changed since it was displayed",
+        arguments: [JobPersistenceResolution.keepDurable, .retryCandidate, .useJournal])
     func conflictResolutionChecksReviewedBase(resolution: JobPersistenceResolution) throws {
         let fixture = try DurableJobFixture()
         defer { fixture.cleanUp() }
@@ -624,7 +644,7 @@ struct JobDurableRecoveryTests {
         do {
             _ = try await service.resume(candidate)
             Issue.record("Expected a local conflict refusal")
-        } catch MediaServiceError.resumeUnavailable(_) { }
+        } catch MediaServiceError.resumeUnavailable(_) {}
         #expect(transport.callCount == 0)
     }
 
@@ -632,7 +652,8 @@ struct JobDurableRecoveryTests {
     func nilJournalCompatibility() throws {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database, recoveryDirectory: nil)
-        let initial = try #require(controller.recordVideoSubmission(remoteID: "nil-journal", modelID: "fixture/video", remoteStatus: "running", cost: 0, prompt: "sparse fixture"))
+        let initial = try #require(
+            controller.recordVideoSubmission(remoteID: "nil-journal", modelID: "fixture/video", remoteStatus: "running", cost: 0, prompt: "sparse fixture"))
         try database.execChecked("CREATE TRIGGER reject_nil_update BEFORE UPDATE ON jobs BEGIN SELECT RAISE(ABORT, 'fixture'); END;")
         controller.recordTerminal(remoteID: "nil-journal", remoteStatus: "completed", error: nil, cost: nil)
         let creation = UUID()
@@ -685,7 +706,8 @@ private struct DurableJobFixture {
 
     func reject(_ database: DatabaseManager, event: String) throws {
         // event is one of the fixed INSERT/UPDATE test arguments, never user input.
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_durable BEFORE \(event) ON jobs
             BEGIN SELECT RAISE(ABORT, 'injected durable job write failure'); END;
             """)
@@ -695,10 +717,11 @@ private struct DurableJobFixture {
         let database = openDatabase()
         try reject(database, event: "INSERT")
         let controller = controller(database)
-        let record = try #require(controller.recordVideoSubmission(
-            remoteID: remoteID, modelID: "fixture/video", conversationID: UUID(), messageID: UUID(),
-            remoteStatus: status, cost: 0.25, prompt: "durable fixture"
-        ))
+        let record = try #require(
+            controller.recordVideoSubmission(
+                remoteID: remoteID, modelID: "fixture/video", conversationID: UUID(), messageID: UUID(),
+                remoteStatus: status, cost: 0.25, prompt: "durable fixture"
+            ))
         #expect(controller.unsavedRecordCount == 1)
         #expect(controller.memoryOnlyRecordIDs.isEmpty)
         return record

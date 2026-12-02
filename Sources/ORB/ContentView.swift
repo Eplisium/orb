@@ -1,7 +1,7 @@
-import SwiftUI
 import Combine
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - ViewModel
 
@@ -42,7 +42,8 @@ final class BrowserViewModel {
         }
         // Notes are saved after a typing pause; quitting inside that pause
         // must not lose them.
-        terminationSubscription = notifications
+        terminationSubscription =
+            notifications
             .publisher(for: NSApplication.willTerminateNotification)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated { self?.flushPendingNotes() }
@@ -258,7 +259,8 @@ final class BrowserViewModel {
             unique.removeAll { !known.contains($0) }
         }
         compareIDs = Array(unique.prefix(TestBatchSelection.maximumModels))
-        compareLimitNotice = unique.count > compareIDs.count
+        compareLimitNotice =
+            unique.count > compareIDs.count
             ? "You can compare up to \(TestBatchSelection.maximumModels) models." : nil
     }
 
@@ -700,10 +702,12 @@ struct ContentView: View {
         }
         // Never over the lock screen: a lock that engages mid-onboarding
         // hides the sheet, and it returns after unlock.
-        .sheet(isPresented: Binding(
-            get: { showOnboarding && appLock.isUnlocked },
-            set: { if !$0, appLock.isUnlocked { showOnboarding = false } }
-        )) {
+        .sheet(
+            isPresented: Binding(
+                get: { showOnboarding && appLock.isUnlocked },
+                set: { if !$0, appLock.isUnlocked { showOnboarding = false } }
+            )
+        ) {
             OnboardingView { showOnboarding = false }
         }
         .task {
@@ -835,7 +839,9 @@ struct ContentView: View {
             case .compare:
                 ComparePanel(
                     vm: vm,
-                    onTestSuite: { ids in activeSheet = nil; perform(.compareModels(ids)) },
+                    onTestSuite: { ids in
+                        activeSheet = nil; perform(.compareModels(ids))
+                    },
                     onClose: { activeSheet = nil }
                 )
             }
@@ -892,7 +898,8 @@ struct ContentView: View {
 
     private func applyFilterEffects(for section: SidebarSection) {
         let effects = AppRouter.filterEffects(for: section)
-        let changed = vm.showFavoritesOnly != effects.showFavoritesOnly
+        let changed =
+            vm.showFavoritesOnly != effects.showFavoritesOnly
             || vm.showNewThisWeek != effects.showNewThisWeek
         vm.showFavoritesOnly = effects.showFavoritesOnly
         vm.showNewThisWeek = effects.showNewThisWeek
@@ -1170,10 +1177,14 @@ struct ContentView: View {
     /// One compact row: Filters popover, sort field + direction, pin toggle.
     private var filterRow: some View {
         HStack(spacing: 8) {
-            Button { showFilters.toggle() } label: {
-                Label(vm.filters.isActive ? "Filters (\(vm.filters.chips.count))" : "Filters",
-                      systemImage: "line.3.horizontal.decrease.circle\(vm.filters.isActive ? ".fill" : "")")
-                    .font(ORBFont.caption)
+            Button {
+                showFilters.toggle()
+            } label: {
+                Label(
+                    vm.filters.isActive ? "Filters (\(vm.filters.chips.count))" : "Filters",
+                    systemImage: "line.3.horizontal.decrease.circle\(vm.filters.isActive ? ".fill" : "")"
+                )
+                .font(ORBFont.caption)
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
@@ -1287,10 +1298,13 @@ struct ContentView: View {
                 Text(vm.showFavoritesOnly ? "No favorites yet" : (vm.showNewThisWeek ? "Nothing new this week" : "No models"))
                     .font(ORBFont.headline)
                     .foregroundStyle(.secondary)
-                Text(vm.showFavoritesOnly ? "Star models to add them here"
-                     : (vm.showNewThisWeek ? "No models were added in the last 7 days" : "Refresh to load the catalog"))
-                    .font(ORBFont.caption)
-                    .foregroundStyle(.tertiary)
+                Text(
+                    vm.showFavoritesOnly
+                        ? "Star models to add them here"
+                        : (vm.showNewThisWeek ? "No models were added in the last 7 days" : "Refresh to load the catalog")
+                )
+                .font(ORBFont.caption)
+                .foregroundStyle(.tertiary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .list:
@@ -1352,11 +1366,13 @@ struct ContentView: View {
                 }
                 Text("Select a model")
                     .font(.title2.weight(.semibold))
-                Text(vm.api.catalog.isEmpty
-                     ? "Loading the OpenRouter catalog…"
-                     : "\(vm.listedCatalogCount) models from \(max(vm.providerOptions.count - 1, 0)) model authors")
-                    .orbFont(size: 13)
-                    .foregroundStyle(.secondary)
+                Text(
+                    vm.api.catalog.isEmpty
+                        ? "Loading the OpenRouter catalog…"
+                        : "\(vm.listedCatalogCount) models from \(max(vm.providerOptions.count - 1, 0)) model authors"
+                )
+                .orbFont(size: 13)
+                .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

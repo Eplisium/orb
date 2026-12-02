@@ -1,5 +1,5 @@
-import Foundation
 import Combine
+import Foundation
 
 /// Service for authenticated OpenRouter API calls: credits and activity.
 ///
@@ -60,9 +60,10 @@ package final class AccountService {
         self.profile = profile
         self.secretStore = secretStore
         self.dataLoader = dataLoader
-        self.hasManagementKey = profile.managementKeyReference.map {
-            secretStore.hasSecret(forReference: $0)
-        } ?? false
+        self.hasManagementKey =
+            profile.managementKeyReference.map {
+                secretStore.hasSecret(forReference: $0)
+            } ?? false
         if let reference = profile.managementKeyReference, let changes = secretStore.credentialChanges {
             observedStoreRevision = changes.revision(for: reference)
             credentialObservation = changes.publisher.sink { @Sendable [weak self] changedReference in
@@ -102,9 +103,11 @@ package final class AccountService {
     package func fetchCredits() async {
         refreshManagementKeyPresence()
         guard let url = URL(string: "\(baseURL)/credits"),
-              let request = authenticatedRequest(url: url, role: .management) else {
+            let request = authenticatedRequest(url: url, role: .management)
+        else {
             credits = nil
-            creditsError = "Management key required. Account-wide credits need a management key — add one in Settings → Accounts & Keys. Your inference key still works for chat."
+            creditsError =
+                "Management key required. Account-wide credits need a management key — add one in Settings → Accounts & Keys. Your inference key still works for chat."
             return
         }
 
@@ -177,9 +180,11 @@ package final class AccountService {
     package func fetchActivity() async {
         refreshManagementKeyPresence()
         guard let url = URL(string: "\(baseURL)/activity"),
-              let request = authenticatedRequest(url: url, role: .management) else {
+            let request = authenticatedRequest(url: url, role: .management)
+        else {
             activity = []
-            activityError = "Management key required. Usage history needs a management key — add one in Settings → Accounts & Keys. Your inference key still works for chat."
+            activityError =
+                "Management key required. Usage history needs a management key — add one in Settings → Accounts & Keys. Your inference key still works for chat."
             return
         }
 

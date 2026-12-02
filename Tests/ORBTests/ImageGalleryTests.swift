@@ -1,14 +1,16 @@
 import AppKit
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 private func creation(_ kind: SavedCreation.Kind = .image, age: TimeInterval) -> SavedCreation {
     let checksum = String(repeating: "a", count: 64)
-    return SavedCreation(id: UUID(), kind: kind, modelID: "m", prompt: nil, mimeType: "image/png",
-                         createdAt: Date(timeIntervalSince1970: 1_000_000 - age),
-                         assetPath: "aa/\(checksum).png", checksum: checksum)
+    return SavedCreation(
+        id: UUID(), kind: kind, modelID: "m", prompt: nil, mimeType: "image/png",
+        createdAt: Date(timeIntervalSince1970: 1_000_000 - age),
+        assetPath: "aa/\(checksum).png", checksum: checksum)
 }
 
 @Suite("Images gallery limits")
@@ -92,9 +94,10 @@ struct CreationThumbnailTests {
     @Test("ImageIO thumbnail is downsampled to the requested size and cached")
     func downsampledAndCached() async throws {
         let size = 1200
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size / 2, bitsPerSample: 8,
-                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                                   colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size / 2, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         let png = try #require(rep.representation(using: .png, properties: [:]))
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("orb-thumb-\(UUID()).png")
         defer { try? FileManager.default.removeItem(at: url) }

@@ -1,6 +1,6 @@
 import Foundation
-import Observation
 import LocalAuthentication
+import Observation
 
 /// What one authentication attempt produced. Cancelling the system prompt is
 /// not a failure: the user changed their mind and gets no error text.
@@ -24,7 +24,8 @@ enum LockCopy {
 
     static func settingsDescription(biometric: String?) -> String {
         let method = biometric.map { "\($0) or your Mac password" } ?? "your Mac password"
-        return "ORB asks for \(method) at launch and locks again when your Mac sleeps or locks. Keys are stored in the Keychain for this Mac only, readable by ORB alone — no Keychain password prompts."
+        return
+            "ORB asks for \(method) at launch and locks again when your Mac sleeps or locks. Keys are stored in the Keychain for this Mac only, readable by ORB alone — no Keychain password prompts."
     }
 
     static let failed = "That didn't work. Try again — the prompt also accepts your Mac password."

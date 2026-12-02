@@ -36,7 +36,8 @@ enum ExclusiveMarkerPublisher {
     private static func verify(_ payload: Data, at marker: URL, fileManager: FileManager) throws {
         let attributes = try fileManager.attributesOfItem(atPath: marker.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular,
-              try Data(contentsOf: marker) == payload else {
+            try Data(contentsOf: marker) == payload
+        else {
             throw AssetStoreError.storageFailure("Binding marker belongs to another catalog or is invalid")
         }
     }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 
 @Suite("Message auto-follow intent")

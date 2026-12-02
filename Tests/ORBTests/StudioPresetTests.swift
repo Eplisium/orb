@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import ORB
 
 private func defaults() -> UserDefaults {
@@ -132,8 +133,9 @@ struct StudioPresetContentTests {
 struct SpeechEmbeddingsPresetTests {
     @Test("Speech preset round-trips and clamps a bad speed")
     func speech() {
-        let s = StudioPreset.speechSettings(mode: "tts", model: "a/tts", voice: "alloy", speed: 1.25, format: "mp3",
-                                            language: "", transcriptionFormat: "json", timestamps: "none")
+        let s = StudioPreset.speechSettings(
+            mode: "tts", model: "a/tts", voice: "alloy", speed: 1.25, format: "mp3",
+            language: "", transcriptionFormat: "json", timestamps: "none")
         let v = SpeechPresetValues(StudioPreset(name: "x", settings: s))
         #expect(v.mode == "tts" && v.model == "a/tts" && v.voice == "alloy" && v.speed == 1.25)
         var bad = s; bad["speed"] = "99"
@@ -170,8 +172,12 @@ struct StudioPresetResetTests {
     }
 
     private func video(_ model: String) -> VideoPresetValues {
-        VideoPresetValues(StudioPreset(name: "v", settings: [
-            "model": model, "aspect": "9:16", "resolution": "1080p", "duration": "8", "size": "1280x720", "audio": "true"]))
+        VideoPresetValues(
+            StudioPreset(
+                name: "v",
+                settings: [
+                    "model": model, "aspect": "9:16", "resolution": "1080p", "duration": "8", "size": "1280x720", "audio": "true",
+                ]))
     }
 
     @Test("Video: preset for model B applied while A is selected keeps B's options")
@@ -201,8 +207,12 @@ struct StudioPresetResetTests {
     }
 
     private func image(model: String, provider: String = "") -> ImagePresetValues {
-        ImagePresetValues(StudioPreset(name: "i", settings: [
-            "model": model, "aspect": "16:9", "resolution": "2K", "quality": "high", "count": "3", "provider": provider]), maxCount: 10)
+        ImagePresetValues(
+            StudioPreset(
+                name: "i",
+                settings: [
+                    "model": model, "aspect": "16:9", "resolution": "2K", "quality": "high", "count": "3", "provider": provider,
+                ]), maxCount: 10)
     }
 
     @Test("Images: preset for model B keeps its options and provider through the model reset")

@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -34,7 +35,11 @@ final class InMemoryOnboardingStore: OnboardingOutcomeStore, @unchecked Sendable
 }
 
 final class FakeSignIn: OnboardingSignIn, @unchecked Sendable {
-    enum Behavior { case succeed(into: CredentialSecretStore), fail(Error), hang }
+    enum Behavior {
+        case succeed(into: CredentialSecretStore)
+        case fail(Error)
+        case hang
+    }
     var behavior: Behavior
     private(set) var beginCount = 0
     private(set) var cancelCount = 0

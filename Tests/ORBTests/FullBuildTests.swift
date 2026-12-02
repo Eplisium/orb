@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -94,8 +95,8 @@ struct MultimodalEncodingTests {
     @Test("assistant images decode from wire shape")
     func assistantImages() throws {
         let json = """
-        {"image_url": {"url": "data:image/png;base64,AAA"}}
-        """.data(using: .utf8)!
+            {"image_url": {"url": "data:image/png;base64,AAA"}}
+            """.data(using: .utf8)!
         let part = try JSONDecoder().decode(AssistantImagePart.self, from: json)
         #expect(part.url.hasPrefix("data:image/png"))
     }
@@ -249,10 +250,10 @@ struct MediaServiceModelTests {
     @Test("key info decodes the documented shape")
     func keyInfo() throws {
         let json = """
-        {"data": {"label": "sk-or-v1-ab..cd", "usage": 25.5, "limit": 100,
-                  "limit_remaining": 74.5, "limit_reset": "monthly",
-                  "is_free_tier": false, "is_provisioning_key": false}}
-        """.data(using: .utf8)!
+            {"data": {"label": "sk-or-v1-ab..cd", "usage": 25.5, "limit": 100,
+                      "limit_remaining": 74.5, "limit_reset": "monthly",
+                      "is_free_tier": false, "is_provisioning_key": false}}
+            """.data(using: .utf8)!
         struct Envelope: Decodable { let data: KeyInfo }
         let info = try JSONDecoder().decode(Envelope.self, from: json).data
         #expect(info.limitRemaining == 74.5)
@@ -278,8 +279,9 @@ struct AgentSupportTests {
 
     @Test("memory round-trips through SQLite")
     func memoryRoundTrip() throws {
-        let db = DatabaseManager(path: FileManager.default.temporaryDirectory
-            .appendingPathComponent("ORB-memory-\(UUID().uuidString).sqlite3").path)
+        let db = DatabaseManager(
+            path: FileManager.default.temporaryDirectory
+                .appendingPathComponent("ORB-memory-\(UUID().uuidString).sqlite3").path)
         let marker = "orb-test-memory-\(UUID().uuidString)"
         try db.saveMemory(content: "The test marker is \(marker).")
         let hits = db.searchMemories(query: marker)

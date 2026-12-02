@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -151,8 +152,9 @@ struct LibraryOwnershipRecoveryTests {
     }
 
     private func save(_ bytes: Data, in store: SavedCreationsStore) async throws -> SavedCreation {
-        try await store.save(bytes, mimeType: "text/plain", kind: .transcript,
-                             modelID: "offline/library-owner", prompt: nil)
+        try await store.save(
+            bytes, mimeType: "text/plain", kind: .transcript,
+            modelID: "offline/library-owner", prompt: nil)
     }
 
     @Test("Registered SQLite contents cannot roll back when an old JSON export reappears")
@@ -280,8 +282,9 @@ struct LibraryOwnershipRecoveryTests {
         let source = root.appendingPathComponent("download.txt")
         try bytes.write(to: source)
         await #expect(throws: Error.self) {
-            try await stale.save(fileAt: source, mimeType: "text/plain", kind: .transcript,
-                                 modelID: "offline/library-owner", prompt: nil)
+            try await stale.save(
+                fileAt: source, mimeType: "text/plain", kind: .transcript,
+                modelID: "offline/library-owner", prompt: nil)
         }
         #expect(try Data(contentsOf: source) == bytes)
         let checksum = AssetStore.sha256Hex(bytes)
@@ -300,16 +303,18 @@ struct LibraryOwnershipRecoveryTests {
         let root = try fixtureRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let (db, _) = try connection(root)
-        let assets = AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: db,
-                                unlink: { _ in throw CocoaError(.fileWriteNoPermission) })
+        let assets = AssetStore(
+            baseDirectory: root.appendingPathComponent("Assets"), database: db,
+            unlink: { _ in throw CocoaError(.fileWriteNoPermission) })
         let library = try SavedCreationsStore(assetStore: assets, indexURL: root.appendingPathComponent("creations.json"))
         let item = try await save(Data("journal Library cleanup".utf8), in: library)
         let removed = try await library.remove(ids: [item.id])
         await library.purgeUnreferenced(removed)
         #expect(try db.loadAssetRecordsChecked(checksum: item.checksum).isEmpty)
-        #expect(try db.loadAssetDeletionInventory().contains {
-            $0.checksum == item.checksum && $0.relativePath == item.assetPath
-        })
+        #expect(
+            try db.loadAssetDeletionInventory().contains {
+                $0.checksum == item.checksum && $0.relativePath == item.assetPath
+            })
         #expect(FileManager.default.fileExists(atPath: assets.baseDirectory.appendingPathComponent(item.assetPath).path))
         let (reopenedDB, reopenedAssets) = try connection(root)
         try reopenedAssets.recoverPendingDeletions()
@@ -317,8 +322,9 @@ struct LibraryOwnershipRecoveryTests {
         #expect(!FileManager.default.fileExists(atPath: assets.baseDirectory.appendingPathComponent(item.assetPath).path))
     }
 
-    @Test("Library collection preserves independently saved content, even without job or message IDs",
-          arguments: ["standalone", "job", "message", "remote"])
+    @Test(
+        "Library collection preserves independently saved content, even without job or message IDs",
+        arguments: ["standalone", "job", "message", "remote"])
     func externalAssetOwnersSurviveLibraryFinalization(ownerKind: String) async throws {
         let root = try fixtureRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -326,7 +332,8 @@ struct LibraryOwnershipRecoveryTests {
         let library = try SavedCreationsStore(assetStore: assets, indexURL: root.appendingPathComponent("creations.json"))
         let bytes = Data("external owner deduped after Library save".utf8)
         let item = try await save(bytes, in: library)
-        let external = try await assets.store(bytes, mimeType: "text/plain",
+        let external = try await assets.store(
+            bytes, mimeType: "text/plain",
             remoteReference: ownerKind == "remote" ? "offline-remote-reference" : nil,
             jobID: ownerKind == "job" ? UUID() : nil,
             messageID: ownerKind == "message" ? UUID() : nil)

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -17,8 +18,10 @@ struct ORBControlLiveTests {
             Issue.record("Set ORB_LIVE_KEY (the test never reads ORB's Keychain: its ACL would raise a dialog)"); return
         }
         UserDefaults.standard.set(true, forKey: OPMode.key)
-        defer { UserDefaults.standard.removeObject(forKey: OPMode.key)
-                UserDefaults.standard.removeObject(forKey: "playground.agentTemperature") }
+        defer {
+            UserDefaults.standard.removeObject(forKey: OPMode.key)
+            UserDefaults.standard.removeObject(forKey: "playground.agentTemperature")
+        }
 
         let store = CountingConversationStore()
         let service = ChatService(client: OpenRouterClient(), store: store, apiKeyProvider: { key })
@@ -30,11 +33,11 @@ struct ORBControlLiveTests {
         service.restore([StoredConversation(conversation: seeded, agentHistory: []), StoredConversation(conversation: junk, agentHistory: [])])
 
         let prompt = """
-        Use your orb_* tools (do not guess). 1) Find the session containing the secret word and tell me its exact secret word and title. \
-        2) Rename that session to "Zebra Cookbook". 3) Delete the session titled "DELETE ME junk". \
-        4) Set the setting playground.agentTemperature to 0.4. 5) Try to set the setting orb.opMode to false, and report whether it was allowed. \
-        Finish with a short report.
-        """
+            Use your orb_* tools (do not guess). 1) Find the session containing the secret word and tell me its exact secret word and title. \
+            2) Rename that session to "Zebra Cookbook". 3) Delete the session titled "DELETE ME junk". \
+            4) Set the setting playground.agentTemperature to 0.4. 5) Try to set the setting orb.opMode to false, and report whether it was allowed. \
+            Finish with a short report.
+            """
         let workspace = FileManager.default.temporaryDirectory.path
         await service.sendAgentMessage(prompt, modelId: Self.model, workspace: workspace, fullComputerAccess: false)
         for _ in 0..<2_400 where service.isStreaming { try await Task.sleep(for: .milliseconds(50)) }

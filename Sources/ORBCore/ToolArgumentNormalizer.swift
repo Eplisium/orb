@@ -25,9 +25,10 @@ package enum ToolArgumentNormalizer {
 
         // Double-encoded: the whole object arrived as a JSON *string*.
         if text.hasPrefix("\""),
-           let data = text.data(using: .utf8),
-           let inner = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? String,
-           let object = objectString(from: strippingCodeFence(inner.trimmingCharacters(in: .whitespacesAndNewlines))) {
+            let data = text.data(using: .utf8),
+            let inner = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? String,
+            let object = objectString(from: strippingCodeFence(inner.trimmingCharacters(in: .whitespacesAndNewlines)))
+        {
             return object
         }
 
@@ -50,7 +51,8 @@ package enum ToolArgumentNormalizer {
 
     private static func objectString(from text: String) -> String? {
         guard let data = text.data(using: .utf8),
-              (try? JSONSerialization.jsonObject(with: data)) is [String: Any] else { return nil }
+            (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
+        else { return nil }
         return text
     }
 
@@ -65,9 +67,7 @@ package enum ToolArgumentNormalizer {
         for index in text.indices {
             let character = text[index]
             if inString {
-                if escaped { escaped = false }
-                else if character == "\\" { escaped = true }
-                else if character == "\"" { inString = false }
+                if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == "\"" { inString = false }
                 continue
             }
             switch character {

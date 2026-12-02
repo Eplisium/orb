@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -36,10 +37,12 @@ private final class CapturingStreamTransport: HTTPStreamingTransport, @unchecked
 @MainActor
 struct AttributionHeaderTests {
     private func assertAttribution(_ request: URLRequest, sourceLocation: SourceLocation = #_sourceLocation) {
-        #expect(request.value(forHTTPHeaderField: "HTTP-Referer") == nil,
-                "HTTP-Referer is omitted until an owner-approved URL exists", sourceLocation: sourceLocation)
-        #expect(request.value(forHTTPHeaderField: "X-OpenRouter-Title") == "ORB",
-                "the documented display-name header is kept", sourceLocation: sourceLocation)
+        #expect(
+            request.value(forHTTPHeaderField: "HTTP-Referer") == nil,
+            "HTTP-Referer is omitted until an owner-approved URL exists", sourceLocation: sourceLocation)
+        #expect(
+            request.value(forHTTPHeaderField: "X-OpenRouter-Title") == "ORB",
+            "the documented display-name header is kept", sourceLocation: sourceLocation)
     }
 
     @Test("media transport requests omit HTTP-Referer and keep X-OpenRouter-Title")
@@ -51,14 +54,16 @@ struct AttributionHeaderTests {
 
     @Test("messages adapter requests omit HTTP-Referer")
     func messagesAdapterHeaders() async throws {
-        let fixture = #"{"id":"msg_1","type":"message","role":"assistant","model":"anthropic/claude-sonnet-4","content":[{"type":"text","text":"Hi"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#
+        let fixture =
+            #"{"id":"msg_1","type":"message","role":"assistant","model":"anthropic/claude-sonnet-4","content":[{"type":"text","text":"Hi"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}"#
         let json = MockMediaTransport(responses: [.json(fixture)])
         let adapter = MessagesAdapter(transport: json, streamTransport: SSEFixtureTransport([]))
-        _ = try await adapter.send(MessagesAPIRequest(
-            model: "anthropic/claude-sonnet-4",
-            messages: [.init(role: .user, content: .text("Hello"))],
-            maxTokens: 1024
-        ))
+        _ = try await adapter.send(
+            MessagesAPIRequest(
+                model: "anthropic/claude-sonnet-4",
+                messages: [.init(role: .user, content: .text("Hello"))],
+                maxTokens: 1024
+            ))
         let request = try #require(json.sentRequests().first)
         assertAttribution(request)
     }
@@ -76,21 +81,21 @@ struct AttributionHeaderTests {
     @Test("beta batch adapter requests omit HTTP-Referer")
     func batchAdapterHeaders() async throws {
         let fixture = """
-        {
-          "id": "batch_1",
-          "object": "batch",
-          "endpoint": "/v1/chat/completions",
-          "model": "openai/gpt-4o",
-          "completion_window": "24h",
-          "status": "validating",
-          "created_at": 1782097200,
-          "finalized_at": null,
-          "request_counts": {"total": 1, "completed": 0, "failed": 0},
-          "usage": null,
-          "results": null,
-          "error": null
-        }
-        """
+            {
+              "id": "batch_1",
+              "object": "batch",
+              "endpoint": "/v1/chat/completions",
+              "model": "openai/gpt-4o",
+              "completion_window": "24h",
+              "status": "validating",
+              "created_at": 1782097200,
+              "finalized_at": null,
+              "request_counts": {"total": 1, "completed": 0, "failed": 0},
+              "usage": null,
+              "results": null,
+              "error": null
+            }
+            """
         let mock = MockMediaTransport(responses: [.json(fixture)])
         let adapter = BatchAdapter(transport: mock)
         let envelope = BatchEnvelope(

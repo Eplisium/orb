@@ -33,10 +33,12 @@ extension DatabaseManager {
 
     /// Upserts notes for any model (favorite or not); throws on failure.
     package func saveNotes(_ modelId: String, notes: String) throws {
-        try runChecked("""
-        INSERT INTO model_notes (model_id, notes) VALUES (?, ?)
-        ON CONFLICT(model_id) DO UPDATE SET notes=excluded.notes;
-        """) { stmt in
+        try runChecked(
+            """
+            INSERT INTO model_notes (model_id, notes) VALUES (?, ?)
+            ON CONFLICT(model_id) DO UPDATE SET notes=excluded.notes;
+            """
+        ) { stmt in
             Self.bind(stmt, 1, modelId)
             Self.bind(stmt, 2, notes)
         }

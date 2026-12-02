@@ -36,13 +36,15 @@ extension DatabaseManager {
                     }
                     defer { sqlite3_finalize(statement) }
                     guard sqlite3_bind_double(statement, 1, candidate.createdAt.timeIntervalSince1970) == SQLITE_OK,
-                          Self.bindText(statement, 2, candidate.id.uuidString) == SQLITE_OK else {
+                        Self.bindText(statement, 2, candidate.id.uuidString) == SQLITE_OK
+                    else {
                         throw DatabaseManagerError.operationFailed(currentError())
                     }
                     try requireDone(statement)
                 }
                 guard let stored = try findJobRecordChecked(id: candidate.id),
-                      try JobRecoveryEnvelope.same(candidate, stored) else {
+                    try JobRecoveryEnvelope.same(candidate, stored)
+                else {
                     throw DatabaseManagerError.operationFailed("Job save did not retain the complete candidate snapshot")
                 }
             }
@@ -67,7 +69,8 @@ extension DatabaseManager {
     package func jobRecoveryConflict(_ candidate: JobRecord) throws -> JobPersistenceConflict {
         try withJobRecoveryReservation {
             let records = try loadJobRecordsChecked()
-            return JobPersistenceConflict(durable: records.first { $0.id == candidate.id },
+            return JobPersistenceConflict(
+                durable: records.first { $0.id == candidate.id },
                 remoteOwner: records.first { $0.id != candidate.id && candidate.remoteID != nil && $0.remoteID == candidate.remoteID })
         }
     }
@@ -75,14 +78,17 @@ extension DatabaseManager {
     /// Caller owns the journal flock FIRST. Keep SQLite's writer reservation,
     /// dbLock and FULLMUTEX through validation AND the filesystem discard.
     /// Raw SQLite API calls on another thread cannot join this transaction.
-    package func withReviewedJobRecovery(_ candidate: JobRecord, reviewed: JobPersistenceConflict,
-                                 discard: () throws -> Void) throws -> Bool {
+    package func withReviewedJobRecovery(
+        _ candidate: JobRecord, reviewed: JobPersistenceConflict,
+        discard: () throws -> Void
+    ) throws -> Bool {
         try withJobRecoveryReservation {
             let records = try loadJobRecordsChecked()
             let durable = records.first { $0.id == candidate.id }
             let owner = records.first { $0.id != candidate.id && candidate.remoteID != nil && $0.remoteID == candidate.remoteID }
             guard try JobDurableBase(reviewed.durable).matches(durable),
-                  try JobDurableBase(reviewed.remoteOwner).matches(owner) else { return false }
+                try JobDurableBase(reviewed.remoteOwner).matches(owner)
+            else { return false }
             try discard()
             return true
         }
@@ -94,8 +100,9 @@ extension DatabaseManager {
         try withJobRecoveryReservation {
             let records = try loadJobRecordsChecked()
             guard let durable = records.first(where: { $0.id == entry.candidate.id }),
-                  try JobRecoveryEnvelope.same(durable, entry.candidate),
-                  !records.contains(where: { $0.id != entry.candidate.id && entry.candidate.remoteID != nil && $0.remoteID == entry.candidate.remoteID }) else {
+                try JobRecoveryEnvelope.same(durable, entry.candidate),
+                !records.contains(where: { $0.id != entry.candidate.id && entry.candidate.remoteID != nil && $0.remoteID == entry.candidate.remoteID })
+            else {
                 throw DatabaseManagerError.operationFailed("Durable job changed before recovery cleanup. Retry locally to review both snapshots.")
             }
             try discard()

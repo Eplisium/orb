@@ -182,7 +182,11 @@ package struct ChatImageAttachment: Codable, Sendable, Equatable, Hashable, Iden
         self.prompt = prompt
     }
 
-    enum CodingKeys: String, CodingKey { case id, dataURL = "data_url", prompt }
+    enum CodingKeys: String, CodingKey {
+        case id
+        case dataURL = "data_url"
+        case prompt
+    }
 
     /// MIME type parsed from a `data:` URL, defaulting to PNG.
     package var mimeType: String {

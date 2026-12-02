@@ -1,4 +1,5 @@
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -17,9 +18,10 @@ struct TestCatalogBoundaryTests {
         #expect(supplemental.count == 6)
         #expect(legacy.isDisjoint(with: supplemental))
         #expect(TestCatalog.allScenarios.allSatisfy { $0.evaluationMode == .projectBuild })
-        #expect(TestCatalog.edgeCaseScenarios.allSatisfy {
-            $0.evaluationMode == .textResponse && !$0.evaluationCriteria.isEmpty && $0.expectedArtifacts.isEmpty
-        })
+        #expect(
+            TestCatalog.edgeCaseScenarios.allSatisfy {
+                $0.evaluationMode == .textResponse && !$0.evaluationCriteria.isEmpty && $0.expectedArtifacts.isEmpty
+            })
         for scenario in TestCatalog.edgeCaseScenarios {
             #expect(TestCatalog.scenario(id: scenario.id)?.id == scenario.id)
         }

@@ -165,28 +165,33 @@ package struct ToolPolicy: Sendable, Equatable {
         let arguments = JSONValue.parse(argumentsJSON)?.objectValue ?? [:]
         func string(_ key: String) -> String? {
             guard let value = arguments[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !value.isEmpty else { return nil }
+                !value.isEmpty
+            else { return nil }
             return value
         }
         let alwaysAsk = requiresApproval(name: name)
 
         if MCPRegistry.isMCPTool(name) {
             let server = MCPToolNaming.resolve(name)?.server ?? ""
-            return .init(reason: nil, resolvedPath: nil, scopeKey: "\(server)|\(name)",
-                         scopeLabel: "every call to \(name)")
+            return .init(
+                reason: nil, resolvedPath: nil, scopeKey: "\(server)|\(name)",
+                scopeLabel: "every call to \(name)")
         }
 
         switch name {
         case "run_command":
-            let directory = string("working_directory").map {
-                SensitivePaths.resolve($0, workspace: workspace).path
-            } ?? SensitivePaths.resolve(workspace, workspace: workspace).path
-            return .init(reason: nil, resolvedPath: directory, scopeKey: "run_command|\(directory)",
-                         scopeLabel: "every command in \(SensitivePaths.abbreviated(directory))")
+            let directory =
+                string("working_directory").map {
+                    SensitivePaths.resolve($0, workspace: workspace).path
+                } ?? SensitivePaths.resolve(workspace, workspace: workspace).path
+            return .init(
+                reason: nil, resolvedPath: directory, scopeKey: "run_command|\(directory)",
+                scopeLabel: "every command in \(SensitivePaths.abbreviated(directory))")
         case "computer_action":
             let action = string("action")?.lowercased() ?? "action"
-            return .init(reason: nil, resolvedPath: nil, scopeKey: "computer_action|\(action)",
-                         scopeLabel: "every computer_action \"\(action)\"")
+            return .init(
+                reason: nil, resolvedPath: nil, scopeKey: "computer_action|\(action)",
+                scopeLabel: "every computer_action \"\(action)\"")
         default:
             break
         }
@@ -195,8 +200,10 @@ package struct ToolPolicy: Sendable, Equatable {
         if let access = Self.fileAccess(for: name) {
             let raw: String? = string("path") ?? (name == "capture_screen" ? nil : "")
             guard let raw else {
-                return alwaysAsk ? .init(reason: nil, resolvedPath: nil, scopeKey: "|\(name)",
-                                         scopeLabel: "every \(name) call") : nil
+                return alwaysAsk
+                    ? .init(
+                        reason: nil, resolvedPath: nil, scopeKey: "|\(name)",
+                        scopeLabel: "every \(name) call") : nil
             }
             let resolved = SensitivePaths.resolve(raw.isEmpty ? "." : raw, workspace: workspace)
             let path = resolved.path
@@ -342,8 +349,12 @@ enum SensitivePaths {
     /// Credential stores and private app data.
     static func isSensitiveRead(_ url: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()
-        if name == ".env" || (name.hasPrefix(".env.")
-            && ![".env.example", ".env.sample", ".env.template"].contains(name)) { return true }
+        if name == ".env"
+            || (name.hasPrefix(".env.")
+                && ![".env.example", ".env.sample", ".env.template"].contains(name))
+        {
+            return true
+        }
         if ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"].contains(where: { name.hasPrefix($0) }) { return true }
         if [".p12", ".pfx", ".keychain", ".keychain-db"].contains(where: { name.hasSuffix($0) }) { return true }
         if systemReadPrefixes.contains(where: { matches(url.path, prefix: $0) }) { return true }
@@ -390,7 +401,8 @@ enum WorkspacePathGuard {
         if expanded.hasPrefix("/") {
             url = URL(fileURLWithPath: expanded).standardizedFileURL
         } else {
-            url = URL(fileURLWithPath: workspace, isDirectory: true)
+            url =
+                URL(fileURLWithPath: workspace, isDirectory: true)
                 .appendingPathComponent(expanded)
                 .standardizedFileURL
         }

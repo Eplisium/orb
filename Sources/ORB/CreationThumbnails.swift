@@ -1,5 +1,5 @@
-import AppKit
 import AVFoundation
+import AppKit
 import ImageIO
 
 // MARK: - Library / studio thumbnails
@@ -75,7 +75,7 @@ final class CreationThumbnails: @unchecked Sendable {
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixel)
+            kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixel),
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
         return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))

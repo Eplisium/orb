@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -10,11 +11,15 @@ import Testing
 struct MCPCapabilityTests {
     private static func serverConfig() -> MCPServerConfig? {
         let candidates = [NSHomeDirectory() + "/.local/bin/node", "/usr/local/bin/node", "/opt/homebrew/bin/node"]
-        guard let node = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
-            ?? ProcessInfo.processInfo.environment["NODE_BINARY"] else { return nil }
-        guard let script = Bundle.module.url(
-            forResource: "mock-mcp-server", withExtension: "mjs", subdirectory: "Fixtures"
-        ) else { return nil }
+        guard
+            let node = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+                ?? ProcessInfo.processInfo.environment["NODE_BINARY"]
+        else { return nil }
+        guard
+            let script = Bundle.module.url(
+                forResource: "mock-mcp-server", withExtension: "mjs", subdirectory: "Fixtures"
+            )
+        else { return nil }
         return MCPServerConfig(name: "mock", command: node, args: [script.path])
     }
 

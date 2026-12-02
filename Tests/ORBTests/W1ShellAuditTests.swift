@@ -232,11 +232,13 @@ struct ShellW1CreditsTests {
         let store = InMemoryCredentialStore()
         _ = store.saveSecret("sk-or-v1-management-test-000000000000000", forReference: CredentialRole.management.keychainAccount)
         let profile = CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount)
-        return AccountService(profile: profile, secretStore: store, dataLoader: { request in
-            counter.calls += 1
-            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
-            return (Data(#"{"data":{"total_credits":10.0,"total_usage":2.0}}"#.utf8), response)
-        }, now: { clock.now })
+        return AccountService(
+            profile: profile, secretStore: store,
+            dataLoader: { request in
+                counter.calls += 1
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (Data(#"{"data":{"total_credits":10.0,"total_usage":2.0}}"#.utf8), response)
+            }, now: { clock.now })
     }
 
     @Test("Within the TTL nothing refetches; after it, focus refetches")
@@ -273,8 +275,9 @@ struct ShellW1CreditsTests {
 
     @Test("No management key never fetches")
     func noKey() {
-        let account = AccountService(profile: CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount),
-                                     secretStore: InMemoryCredentialStore())
+        let account = AccountService(
+            profile: CredentialProfile(managementKeyReference: CredentialRole.management.keychainAccount),
+            secretStore: InMemoryCredentialStore())
         #expect(!account.shouldRefreshCredits(now: Date(), ledgerRevision: 3))
     }
 
@@ -328,7 +331,11 @@ struct ShellW1AppLockTests {
     @Test("The lock screen asks by itself once per lock episode, only while ORB is active")
     func autoPrompt() async {
         var calls = 0
-        let lock = AppLock(defaults: shellW1Defaults(), authenticate: { _ in calls += 1; return .cancelled })
+        let lock = AppLock(
+            defaults: shellW1Defaults(),
+            authenticate: { _ in
+                calls += 1; return .cancelled
+            })
         #expect(!lock.shouldAutoPrompt(appIsActive: false))
         await lock.autoPromptIfNeeded(appIsActive: true)
         await lock.autoPromptIfNeeded(appIsActive: true)
@@ -340,7 +347,11 @@ struct ShellW1AppLockTests {
     @Test("Relocking re-arms the automatic prompt")
     func rearm() async {
         var calls = 0
-        let lock = AppLock(defaults: shellW1Defaults(), authenticate: { _ in calls += 1; return .success })
+        let lock = AppLock(
+            defaults: shellW1Defaults(),
+            authenticate: { _ in
+                calls += 1; return .success
+            })
         await lock.autoPromptIfNeeded(appIsActive: true)
         #expect(lock.isUnlocked)
         lock.lock()
@@ -369,10 +380,12 @@ struct ShellW1PaletteTests {
         PaletteIndex(
             favoriteModels: [PaletteModel(id: "anthropic/claude-fav", name: "Claude Favourite")],
             conversations: [
-                PaletteConversation(id: UUID(), title: "Old but active", mode: .chat,
-                                    createdAt: Date(timeIntervalSince1970: 0), lastActivityAt: Date(timeIntervalSince1970: 10_000)),
-                PaletteConversation(id: UUID(), title: "Newer, idle", mode: .chat,
-                                    createdAt: Date(timeIntervalSince1970: 5_000)),
+                PaletteConversation(
+                    id: UUID(), title: "Old but active", mode: .chat,
+                    createdAt: Date(timeIntervalSince1970: 0), lastActivityAt: Date(timeIntervalSince1970: 10_000)),
+                PaletteConversation(
+                    id: UUID(), title: "Newer, idle", mode: .chat,
+                    createdAt: Date(timeIntervalSince1970: 5_000)),
             ],
             catalogModels: [
                 PaletteModel(id: "anthropic/claude-fav", name: "Claude Favourite"),
@@ -459,7 +472,10 @@ struct ShellW1MoneyTests {
 struct ShellW1SettingsTests {
     @Test("Settings and App files use tokens: no raw colours, no hand-sized headers")
     func tokensOnly() throws {
-        let raw = try NSRegularExpression(pattern: #"Color\.(red|green|orange|blue|purple)\b|\.foregroundStyle\(\.(red|green|orange|blue|purple)\)|Color\(red:|orbFont\(size: 17|\.font\(\.title3\.weight|\.font\(\.headline\)"#)
+        let raw = try NSRegularExpression(
+            pattern:
+                #"Color\.(red|green|orange|blue|purple)\b|\.foregroundStyle\(\.(red|green|orange|blue|purple)\)|Color\(red:|orbFont\(size: 17|\.font\(\.title3\.weight|\.font\(\.headline\)"#
+        )
         for (path, text) in ShellW1Source.settingsAndApp + [("SettingsView.swift", ShellW1Source.read("SettingsView.swift"))] {
             let hits = raw.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
             #expect(hits == 0, "\(path) has \(hits) raw colour/header styles")
@@ -629,17 +645,20 @@ private final class ShellW1Transport: UpdateTransport, @unchecked Sendable {
 }
 
 private let shellW1ReleaseJSON = #"""
-{"tag_name":"v1.4.0","name":"ORB 1.4","html_url":"https://github.com/Eplisium/orb/releases/tag/v1.4.0","draft":false,"prerelease":false}
-"""#
+    {"tag_name":"v1.4.0","name":"ORB 1.4","html_url":"https://github.com/Eplisium/orb/releases/tag/v1.4.0","draft":false,"prerelease":false}
+    """#
 
 @MainActor
 @Suite("W1 shell: update check")
 struct ShellW1UpdateTests {
-    private final class Box: @unchecked Sendable { var announced: [ReleaseInfo] = []; var reported: [UpdateCheckResult] = []; var now = Date(timeIntervalSince1970: 2_000_000) }
+    private final class Box: @unchecked Sendable {
+        var announced: [ReleaseInfo] = []; var reported: [UpdateCheckResult] = []; var now = Date(timeIntervalSince1970: 2_000_000)
+    }
 
     private func checker(_ transport: ShellW1Transport, version: String = "1.3.2", defaults: UserDefaults = shellW1Defaults(), box: Box) -> UpdateChecker {
-        UpdateChecker(currentVersion: version, transport: transport, defaults: defaults, now: { box.now },
-                      announce: { box.announced.append($0) }, report: { box.reported.append($0) })
+        UpdateChecker(
+            currentVersion: version, transport: transport, defaults: defaults, now: { box.now },
+            announce: { box.announced.append($0) }, report: { box.reported.append($0) })
     }
 
     @Test("Semantic versions compare numerically, tolerate v and short forms, rank prereleases first")
@@ -808,9 +827,11 @@ struct ShellW1StorageTests {
     @Test("Measuring runs through the injected measurer")
     func model() async {
         let locations = StorageLocations.inside(URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("nope-\(UUID().uuidString)"))
-        let model = StorageDiagnosticsModel(locations: locations, measure: { _ in
-            var r = StorageReport(); r.databaseBytes = 7; return r
-        })
+        let model = StorageDiagnosticsModel(
+            locations: locations,
+            measure: { _ in
+                var r = StorageReport(); r.databaseBytes = 7; return r
+            })
         await model.refresh()
         #expect(model.report?.databaseBytes == 7)
         #expect(!model.isMeasuring)

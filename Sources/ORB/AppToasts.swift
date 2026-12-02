@@ -1,6 +1,6 @@
 import AppKit
-import ORBDesign
 import ORBCore
+import ORBDesign
 
 /// App-wide toast entry points (Phase 8). One shared `ToastCenter` is hosted at
 /// the root of the main window; everything else calls these helpers.
@@ -8,8 +8,10 @@ import ORBCore
 enum AppToasts {
     static let center = ToastCenter()
 
-    static func copy(_ text: String, what: String, center: ToastCenter = AppToasts.center,
-                     pasteboard: NSPasteboard = .general) {
+    static func copy(
+        _ text: String, what: String, center: ToastCenter = AppToasts.center,
+        pasteboard: NSPasteboard = .general
+    ) {
         guard !text.isEmpty else { return }
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)

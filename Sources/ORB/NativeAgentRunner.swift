@@ -66,17 +66,18 @@ enum NativeAgentRunner {
     ) async throws -> NativeAgentRunResult {
         let effectivePolicy = policy ?? ToolPolicy.legacy(fullComputerAccess: fullComputerAccess)
         let custom = systemPromptOverride?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let advertisedNames = Set((NativeAgentTools.definitions(fullComputerAccess: true) + ORBControlTools.definitions())
-            .map(\.function.name).filter { effectivePolicy.allowsDefinition(name: $0) })
+        let advertisedNames = Set(
+            (NativeAgentTools.definitions(fullComputerAccess: true) + ORBControlTools.definitions())
+                .map(\.function.name).filter { effectivePolicy.allowsDefinition(name: $0) })
         var promptText = systemPrompt(workspace: workspace, fullComputerAccess: fullComputerAccess, availableTools: advertisedNames)
         if effectivePolicy.capabilities.contains(.orbControl) {
             promptText += """
 
 
-            ORB control (OP Mode): orb_* functions let you inspect and manage ORB itself — sessions, usage, settings, MCP servers. \
-            Read before you change, never delete or rewrite sessions the user did not ask about, and report exactly what you changed. \
-            Secrets and OP Mode itself are off limits.
-            """
+                ORB control (OP Mode): orb_* functions let you inspect and manage ORB itself — sessions, usage, settings, MCP servers. \
+                Read before you change, never delete or rewrite sessions the user did not ask about, and report exactly what you changed. \
+                Secrets and OP Mode itself are off limits.
+                """
         }
         if let custom, !custom.isEmpty {
             promptText += "\n\n--- Additional user instructions ---\n\(custom)\n--- End additional user instructions ---"
@@ -98,41 +99,43 @@ enum NativeAgentRunner {
             .filter { effectivePolicy.allowsDefinition(name: $0.function.name) }
         let nativeNames = Set(definitions.map(\.function.name))
         definitions += mcpDefinitions.filter { !nativeNames.contains($0.function.name) }
+        // swift-format-ignore
         ORBLog.agent.info("run start model=\(modelId, privacy: .public) tools=\(definitions.count, privacy: .public) mcpTools=\(mcpDefinitions.count, privacy: .public) maxTurns=\(maximumTurns, privacy: .public)")
 
         let emit: @Sendable (NativeAgentEvent, Date) async -> Void = { event, arrival in
             await NativeAgentRunner.$eventArrival.withValue(arrival) { await onEvent(event) }
         }
 
-        let executor: ToolExecutor = toolExecutor ?? { call in
-            try Task.checkCancellation()
-            // Route namespaced calls to their MCP server, everything else to
-            // ORB's native tool implementations.
-            if MCPRegistry.isMCPTool(call.name) {
-                let result = await MCPRegistry.shared.call(
-                    qualifiedName: call.name, argumentsJSON: call.arguments
+        let executor: ToolExecutor =
+            toolExecutor ?? { call in
+                try Task.checkCancellation()
+                // Route namespaced calls to their MCP server, everything else to
+                // ORB's native tool implementations.
+                if MCPRegistry.isMCPTool(call.name) {
+                    let result = await MCPRegistry.shared.call(
+                        qualifiedName: call.name, argumentsJSON: call.arguments
+                    )
+                    try Task.checkCancellation()
+                    return result
+                }
+                if ORBControlTools.isORBTool(call.name) {
+                    guard let orbControl else { return .init(content: "ORB control is not available in this session.", isError: true) }
+                    let result = await orbControl(call.name, call.arguments)
+                    try Task.checkCancellation()
+                    return result
+                }
+                let result = try await NativeAgentTools.execute(
+                    name: call.name, argumentsJSON: call.arguments,
+                    // The policy already authorized this call (allowsExecution runs
+                    // before the executor). Passing the raw toggle here made the
+                    // Test Suite (projectBuild policy, toggle false) reject every
+                    // tool, and Web Only reject web_search/remember/plan_tasks.
+                    workspace: workspace, fullComputerAccess: true,
+                    constrainPathsToWorkspace: effectivePolicy.constrainsFilesystem
                 )
                 try Task.checkCancellation()
                 return result
             }
-            if ORBControlTools.isORBTool(call.name) {
-                guard let orbControl else { return .init(content: "ORB control is not available in this session.", isError: true) }
-                let result = await orbControl(call.name, call.arguments)
-                try Task.checkCancellation()
-                return result
-            }
-            let result = try await NativeAgentTools.execute(
-                name: call.name, argumentsJSON: call.arguments,
-                // The policy already authorized this call (allowsExecution runs
-                // before the executor). Passing the raw toggle here made the
-                // Test Suite (projectBuild policy, toggle false) reject every
-                // tool, and Web Only reject web_search/remember/plan_tasks.
-                workspace: workspace, fullComputerAccess: true,
-                constrainPathsToWorkspace: effectivePolicy.constrainsFilesystem
-            )
-            try Task.checkCancellation()
-            return result
-        }
         let helperUsage = AgentHelperUsageCollector()
         var usageAccumulator = AgentUsageAccumulator()
         var usedTools: [String] = []
@@ -173,71 +176,71 @@ enum NativeAgentRunner {
             var lastArrival = Date()
 
             turnAttempt: while true {
-            do {
-            let stream = try await StreamArrivalRelay.stream(client, request)
-            for try await timed in stream {
-                try Task.checkCancellation()
-                let event = timed.event
-                lastArrival = timed.arrivedAt
-                switch event {
-                case .contentDelta(let choice, let delta) where choice == 0:
-                    text += delta
-                    await emit(.textDelta(delta), timed.arrivedAt)
-                case .reasoningDelta(let choice, let delta) where choice == 0:
-                    reasoning += delta
-                    await emit(.reasoningDelta(delta), timed.arrivedAt)
-                case .reasoningDetails(let choice, let details) where choice == 0:
-                    turnReasoningDetails += details
-                    // Pitfall 28: the agent path surfaces exactly what the
-                    // chat path surfaces.
-                    await emit(.reasoningDetails(details), timed.arrivedAt)
-                case .toolCallFragment(let choice, let index, let id, let type, let name, let arguments) where choice == 0:
-                    var builder = fragments[index] ?? ToolBuilder(index: index)
-                    // Renamed before the first preview event, so every
-                    // consumer sees the same id for this call.
-                    if let id, builder.id.isEmpty { builder.id = Self.localCallID(id, turn: turn, taken: seenCallIDs) }
-                    if let type, builder.type.isEmpty { builder.type = type }
-                    if let name { builder.name += name }
-                    if let arguments { builder.arguments += arguments }
-                    fragments[index] = builder
-                    if let call = builder.preview {
-                        await emit(.toolCallUpdated(call), timed.arrivedAt)
+                do {
+                    let stream = try await StreamArrivalRelay.stream(client, request)
+                    for try await timed in stream {
+                        try Task.checkCancellation()
+                        let event = timed.event
+                        lastArrival = timed.arrivedAt
+                        switch event {
+                        case .contentDelta(let choice, let delta) where choice == 0:
+                            text += delta
+                            await emit(.textDelta(delta), timed.arrivedAt)
+                        case .reasoningDelta(let choice, let delta) where choice == 0:
+                            reasoning += delta
+                            await emit(.reasoningDelta(delta), timed.arrivedAt)
+                        case .reasoningDetails(let choice, let details) where choice == 0:
+                            turnReasoningDetails += details
+                            // Pitfall 28: the agent path surfaces exactly what the
+                            // chat path surfaces.
+                            await emit(.reasoningDetails(details), timed.arrivedAt)
+                        case .toolCallFragment(let choice, let index, let id, let type, let name, let arguments) where choice == 0:
+                            var builder = fragments[index] ?? ToolBuilder(index: index)
+                            // Renamed before the first preview event, so every
+                            // consumer sees the same id for this call.
+                            if let id, builder.id.isEmpty { builder.id = Self.localCallID(id, turn: turn, taken: seenCallIDs) }
+                            if let type, builder.type.isEmpty { builder.type = type }
+                            if let name { builder.name += name }
+                            if let arguments { builder.arguments += arguments }
+                            fragments[index] = builder
+                            if let call = builder.preview {
+                                await emit(.toolCallUpdated(call), timed.arrivedAt)
+                            }
+                        case .usage(let usage): turnUsage = usage
+                        case .finishReason(let choice, let reason) where choice == 0: finishReason = reason
+                        case .apiError(let error): throw NativeAgentError.api(error.message)
+                        default: break
+                        }
                     }
-                case .usage(let usage): turnUsage = usage
-                case .finishReason(let choice, let reason) where choice == 0: finishReason = reason
-                case .apiError(let error): throw NativeAgentError.api(error.message)
-                default: break
+                    try Task.checkCancellation()
+                    break turnAttempt
+                } catch {
+                    // An attempted request may have billed before failing, even if
+                    // it emitted no usage. Retain each attempt before retry/reset.
+                    usageAccumulator.append(turnUsage)
+                    if let usage = usageAccumulator.value { await onEvent(.usage(turn: turn, cumulative: usage)) }
+                    let action = AgentTurnRecovery.action(
+                        for: error, transientAttempts: transientAttempts, strippedAlready: strippedAlready,
+                        canStrip: request.messages.contains { $0.reasoningDetails != nil },
+                        hasVisibleOutput: !text.isEmpty)
+                    Self.logRecovery(action, turn: turn, error: error)
+                    switch action {
+                    case .fail: throw error
+                    case .stripReasoning:
+                        strippedAlready = true
+                        messages = AgentTurnRecovery.strippingReasoning(messages)
+                        request = OpenRouterRequest(
+                            apiKey: request.apiKey, model: request.model, messages: messages,
+                            tools: request.tools, toolChoice: request.toolChoice, settings: settings)
+                    case .retry(let delay):
+                        transientAttempts += 1
+                        await onEvent(.retrying(AgentTurnRecovery.label(attempt: transientAttempts)))
+                        try await recoverySleep(delay)
+                    }
+                    // Discard whatever this failed attempt produced before re-sending.
+                    reasoning = ""; turnReasoningDetails = []; finishReason = nil; turnUsage = nil; fragments = [:]
+                    try Task.checkCancellation()
                 }
-            }
-            try Task.checkCancellation()
-            break turnAttempt
-            } catch {
-                // An attempted request may have billed before failing, even if
-                // it emitted no usage. Retain each attempt before retry/reset.
-                usageAccumulator.append(turnUsage)
-                if let usage = usageAccumulator.value { await onEvent(.usage(turn: turn, cumulative: usage)) }
-                let action = AgentTurnRecovery.action(
-                    for: error, transientAttempts: transientAttempts, strippedAlready: strippedAlready,
-                    canStrip: request.messages.contains { $0.reasoningDetails != nil },
-                    hasVisibleOutput: !text.isEmpty)
-                Self.logRecovery(action, turn: turn, error: error)
-                switch action {
-                case .fail: throw error
-                case .stripReasoning:
-                    strippedAlready = true
-                    messages = AgentTurnRecovery.strippingReasoning(messages)
-                    request = OpenRouterRequest(
-                        apiKey: request.apiKey, model: request.model, messages: messages,
-                        tools: request.tools, toolChoice: request.toolChoice, settings: settings)
-                case .retry(let delay):
-                    transientAttempts += 1
-                    await onEvent(.retrying(AgentTurnRecovery.label(attempt: transientAttempts)))
-                    try await recoverySleep(delay)
-                }
-                // Discard whatever this failed attempt produced before re-sending.
-                reasoning = ""; turnReasoningDetails = []; finishReason = nil; turnUsage = nil; fragments = [:]
-                try Task.checkCancellation()
-            }
             }
 
             // A cancelled consumer ends the relay stream normally instead of
@@ -247,6 +250,7 @@ enum NativeAgentRunner {
             if let usage = usageAccumulator.value { await onEvent(.usage(turn: turn, cumulative: usage)) }
             try Task.checkCancellation()
             await emit(.turnFinished(reason: finishReason), lastArrival)
+            // swift-format-ignore
             ORBLog.agent.info("turn \(turn, privacy: .public) end finish=\(finishReason ?? "none", privacy: .public) toolCalls=\(fragments.count, privacy: .public) after \(ORBLog.milliseconds(since: turnStart), privacy: .public) ms")
 
             // A call cut off by the output limit (typically a big write_file)
@@ -254,12 +258,14 @@ enum NativeAgentRunner {
             // with a tool error telling the model to split the work, exactly
             // like a malformed call. Bounded, so a model that keeps
             // overflowing still stops with a clear error.
-            let truncatedTurn = finishReason == "length"
+            let truncatedTurn =
+                finishReason == "length"
                 && fragments.values.contains(where: { !$0.isEmptyPhantom })
             if truncatedTurn {
                 truncatedStreak += 1
                 guard truncatedStreak <= 2,
-                      !fragments.values.contains(where: { !$0.isEmptyPhantom && $0.id.isEmpty }) else {
+                    !fragments.values.contains(where: { !$0.isEmptyPhantom && $0.id.isEmpty })
+                else {
                     throw NativeAgentError.truncatedToolCall
                 }
             } else {
@@ -307,20 +313,22 @@ enum NativeAgentRunner {
             let apiCalls = (calls + rejected.map(\.call)).map {
                 AgentToolCall(id: $0.id, type: $0.type, function: .init(name: $0.name, arguments: $0.arguments))
             }
-            messages.append(.init(
-                role: "assistant",
-                content: text.isEmpty ? nil : text,
-                toolCalls: apiCalls.isEmpty ? nil : apiCalls,
-                reasoningDetails: turnReasoningDetails.isEmpty ? nil : turnReasoningDetails
-            ))
+            messages.append(
+                .init(
+                    role: "assistant",
+                    content: text.isEmpty ? nil : text,
+                    toolCalls: apiCalls.isEmpty ? nil : apiCalls,
+                    reasoningDetails: turnReasoningDetails.isEmpty ? nil : turnReasoningDetails
+                ))
 
             for (call, reason) in rejected {
                 let result = NativeAgentToolResult(content: reason, isError: true)
-                displays.append(.init(
-                    id: call.id, name: call.name,
-                    argumentsSummary: String(call.arguments.prefix(200)),
-                    arguments: call.arguments, result: result.content, isError: true
-                ))
+                displays.append(
+                    .init(
+                        id: call.id, name: call.name,
+                        argumentsSummary: String(call.arguments.prefix(200)),
+                        arguments: call.arguments, result: result.content, isError: true
+                    ))
                 await onEvent(.toolCallUpdated(call))
                 await onEvent(.toolResult(call, result))
                 toolMessages.append(ChatMessage(role: "tool", content: result.content, toolCallId: call.id, toolName: call.name))
@@ -354,13 +362,15 @@ enum NativeAgentRunner {
                     // history sent upstream stays clean (a bare assistant message
                     // with no content and no tool calls can confuse providers).
                     if let last = messages.last,
-                       last.role == "assistant", last.content == nil, last.toolCalls == nil {
+                        last.role == "assistant", last.content == nil, last.toolCalls == nil
+                    {
                         messages.removeLast()
                     }
-                    messages.append(.init(
-                        role: "user",
-                        content: "You provided only internal reasoning with no final answer and no tool call. Continue now and give your final answer."
-                    ))
+                    messages.append(
+                        .init(
+                            role: "user",
+                            content: "You provided only internal reasoning with no final answer and no tool call. Continue now and give your final answer."
+                        ))
                     continue
                 }
 
@@ -371,12 +381,13 @@ enum NativeAgentRunner {
                 try Task.checkCancellation()
                 let toolStart = ContinuousClock.now
                 usedTools.append(call.name)
-                displays.append(.init(
-                    id: call.id,
-                    name: call.name,
-                    argumentsSummary: String(call.arguments.prefix(200)),
-                    arguments: call.arguments
-                ))
+                displays.append(
+                    .init(
+                        id: call.id,
+                        name: call.name,
+                        argumentsSummary: String(call.arguments.prefix(200)),
+                        arguments: call.arguments
+                    ))
                 // Fail closed immediately before execution: even a hallucinated
                 // or stale tool name cannot reach an executor.
                 let rawResult: NativeAgentToolResult
@@ -465,14 +476,15 @@ enum NativeAgentRunner {
         try Task.checkCancellation()
         ORBLog.agent.notice("turn budget spent (\(maximumTurns, privacy: .public)); forcing a tool-free summary")
         await onEvent(.finalizing)
-        messages.append(.init(
-            role: "user",
-            content: """
-            You have reached this session's tool-call budget, so no further tools are available.
-            Write your final answer now using only what you already gathered.
-            State clearly what you completed, what you found, and anything that remains unfinished.
-            """
-        ))
+        messages.append(
+            .init(
+                role: "user",
+                content: """
+                    You have reached this session's tool-call budget, so no further tools are available.
+                    Write your final answer now using only what you already gathered.
+                    State clearly what you completed, what you found, and anything that remains unfinished.
+                    """
+            ))
         var finalRequest = OpenRouterRequest(
             apiKey: apiKey, model: modelId, messages: messages,
             tools: nil, toolChoice: nil, settings: settings
@@ -485,48 +497,48 @@ enum NativeAgentRunner {
         var finalTransientAttempts = 0
         var finalStrippedAlready = false
         finalAttempt: while true {
-        do {
-        for try await timed in try await StreamArrivalRelay.stream(client, finalRequest) {
-            try Task.checkCancellation()
-            switch timed.event {
-            case .contentDelta(let choice, let delta) where choice == 0:
-                finalText += delta
-                await emit(.textDelta(delta), timed.arrivedAt)
-            case .reasoningDelta(let choice, let delta) where choice == 0:
-                await emit(.reasoningDelta(delta), timed.arrivedAt)
-            case .usage(let usage): finalUsage = usage
-            case .finishReason(let choice, let reason) where choice == 0: finalFinishReason = reason
-            case .apiError(let error): throw NativeAgentError.api(error.message)
-            default: break
+            do {
+                for try await timed in try await StreamArrivalRelay.stream(client, finalRequest) {
+                    try Task.checkCancellation()
+                    switch timed.event {
+                    case .contentDelta(let choice, let delta) where choice == 0:
+                        finalText += delta
+                        await emit(.textDelta(delta), timed.arrivedAt)
+                    case .reasoningDelta(let choice, let delta) where choice == 0:
+                        await emit(.reasoningDelta(delta), timed.arrivedAt)
+                    case .usage(let usage): finalUsage = usage
+                    case .finishReason(let choice, let reason) where choice == 0: finalFinishReason = reason
+                    case .apiError(let error): throw NativeAgentError.api(error.message)
+                    default: break
+                    }
+                }
+                try Task.checkCancellation()
+                break finalAttempt
+            } catch {
+                usageAccumulator.append(finalUsage)
+                if let usage = usageAccumulator.value { await onEvent(.usage(turn: maximumTurns, cumulative: usage)) }
+                let action = AgentTurnRecovery.action(
+                    for: error, transientAttempts: finalTransientAttempts, strippedAlready: finalStrippedAlready,
+                    canStrip: finalRequest.messages.contains { $0.reasoningDetails != nil },
+                    hasVisibleOutput: !finalText.isEmpty)
+                Self.logRecovery(action, turn: maximumTurns, error: error)
+                switch action {
+                case .fail: throw error
+                case .stripReasoning:
+                    finalStrippedAlready = true
+                    messages = AgentTurnRecovery.strippingReasoning(messages)
+                    finalRequest = OpenRouterRequest(
+                        apiKey: apiKey, model: finalRequest.model, messages: messages,
+                        tools: nil, toolChoice: nil, settings: settings)
+                case .retry(let delay):
+                    finalTransientAttempts += 1
+                    await onEvent(.retrying(AgentTurnRecovery.label(attempt: finalTransientAttempts)))
+                    try await recoverySleep(delay)
+                }
+                // Discard whatever this failed attempt produced before re-sending.
+                finalText = ""; finalUsage = nil; finalFinishReason = nil
+                try Task.checkCancellation()
             }
-        }
-        try Task.checkCancellation()
-        break finalAttempt
-        } catch {
-            usageAccumulator.append(finalUsage)
-            if let usage = usageAccumulator.value { await onEvent(.usage(turn: maximumTurns, cumulative: usage)) }
-            let action = AgentTurnRecovery.action(
-                for: error, transientAttempts: finalTransientAttempts, strippedAlready: finalStrippedAlready,
-                canStrip: finalRequest.messages.contains { $0.reasoningDetails != nil },
-                hasVisibleOutput: !finalText.isEmpty)
-            Self.logRecovery(action, turn: maximumTurns, error: error)
-            switch action {
-            case .fail: throw error
-            case .stripReasoning:
-                finalStrippedAlready = true
-                messages = AgentTurnRecovery.strippingReasoning(messages)
-                finalRequest = OpenRouterRequest(
-                    apiKey: apiKey, model: finalRequest.model, messages: messages,
-                    tools: nil, toolChoice: nil, settings: settings)
-            case .retry(let delay):
-                finalTransientAttempts += 1
-                await onEvent(.retrying(AgentTurnRecovery.label(attempt: finalTransientAttempts)))
-                try await recoverySleep(delay)
-            }
-            // Discard whatever this failed attempt produced before re-sending.
-            finalText = ""; finalUsage = nil; finalFinishReason = nil
-            try Task.checkCancellation()
-        }
         }
         // Same as the turn loop: Stop during the summary must not be recorded
         // as a completed (truncated) answer.
@@ -552,6 +564,8 @@ enum NativeAgentRunner {
     private static func logTool(_ name: String, known: Bool, outcome: String, since start: ContinuousClock.Instant) {
         let elapsed = ORBLog.milliseconds(since: start)
         if known, !MCPRegistry.isMCPTool(name) {
+            // The privacy lint reads its marker on the log line itself.
+            // swift-format-ignore
             ORBLog.agent.info("tool name=\(name, privacy: .public) outcome=\(outcome, privacy: .public) after \(elapsed, privacy: .public) ms") // privacy-reviewed: native tool names are code identifiers
         } else {
             ORBLog.agent.info("tool name=\(name, privacy: .private) outcome=\(outcome, privacy: .public) after \(elapsed, privacy: .public) ms")
@@ -565,6 +579,7 @@ enum NativeAgentRunner {
         case .stripReasoning: label = "strip-reasoning"
         case .retry: label = "retry"
         }
+        // swift-format-ignore
         ORBLog.agent.notice("turn \(turn, privacy: .public) attempt failed error=\(ORBLog.kind(of: error), privacy: .public) recovery=\(label, privacy: .public)")
     }
 
@@ -619,7 +634,8 @@ enum NativeAgentRunner {
 
     /// Why a cut-off call was not run, phrased so the model can recover.
     static func truncatedCallReason(_ call: AssembledAgentToolCall) -> String {
-        let hint = call.name == "write_file"
+        let hint =
+            call.name == "write_file"
             ? "Write large files in several smaller write_file calls (for example one section per call, then append with run_command), or shorten the content."
             : "Re-issue it with shorter arguments, splitting large content across several calls."
         return "Your \(call.name) call was cut off by the model's output limit before its arguments were complete, so it was not run. \(hint)"
@@ -628,8 +644,9 @@ enum NativeAgentRunner {
     /// The line diff a `write_file` would make, for the approval sheet.
     static func approvalPreview(for call: AssembledAgentToolCall, resolvedPath: String?) -> String? {
         guard call.name == "write_file", let path = resolvedPath,
-              let content = JSONValue.parse(call.arguments)?.objectValue?["content"]?.stringValue,
-              let preview = UnifiedDiff.preview(writing: content, to: URL(fileURLWithPath: path)) else { return nil }
+            let content = JSONValue.parse(call.arguments)?.objectValue?["content"]?.stringValue,
+            let preview = UnifiedDiff.preview(writing: content, to: URL(fileURLWithPath: path))
+        else { return nil }
         return preview.diff.isEmpty ? preview.summary : preview.summary + "\n" + preview.diff
     }
 
@@ -652,7 +669,9 @@ enum NativeAgentRunner {
         if let files = line("Files & shell", ["read_file", "list_directory", "search_files", "write_file", "run_command"]) { lines.append(files) }
         if let mac = line("Mac automation", ["run_applescript", "open_application", "open_url", "capture_screen", "computer_action"]) { lines.append(mac) }
         if has("view_image") {
-            lines.append("- Vision: after capture_screen, call view_image on the PNG to actually see the screen before clicking coordinates. Never guess coordinates blind.")
+            lines.append(
+                "- Vision: after capture_screen, call view_image on the PNG to actually see the screen before clicking coordinates. Never guess coordinates blind."
+            )
         }
         if has("recall") || has("remember") {
             lines.append("- Memory: recall a topic before starting (past sessions may have learned it); remember durable facts worth keeping.")
@@ -662,14 +681,16 @@ enum NativeAgentRunner {
         }
         if !webParts.isEmpty { lines.append("- Web: " + webParts.joined(separator: "; ") + ".") }
         if has("generate_image") || has("speak_text") {
-            lines.append("- Media (spend credits, ask only for large work): generate_image saves AI pictures to disk; speak_text saves narration audio to disk.")
+            lines.append(
+                "- Media (spend credits, ask only for large work): generate_image saves AI pictures to disk; speak_text saves narration audio to disk.")
         }
         let toolbox = lines.joined(separator: "\n")
-        let unavailable = availableTools.map { names in
-            ["write_file", "run_command", "computer_action"].contains { !names.contains($0) }
-                ? "\nTools not listed here are unavailable in this session; never claim to run them. If the task needs local files or the terminal, say that Computer Access must be turned on."
-                : ""
-        } ?? ""
+        let unavailable =
+            availableTools.map { names in
+                ["write_file", "run_command", "computer_action"].contains { !names.contains($0) }
+                    ? "\nTools not listed here are unavailable in this session; never claim to run them. If the task needs local files or the terminal, say that Computer Access must be turned on."
+                    : ""
+            } ?? ""
         return systemPromptBody(workspace: workspace, fullComputerAccess: fullComputerAccess) + toolbox + unavailable
     }
 

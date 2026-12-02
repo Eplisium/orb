@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // Split out of PlaygroundCommon.swift for readability.
 // Shared playground components live in PlaygroundCommon.swift.
@@ -57,9 +57,13 @@ struct PlaygroundModelPicker: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Choose a model")
                             .orbFont(size: 15, weight: .semibold)
-                        Text(defaultModelId == nil ? "Favorites first, then your most recent models" : "Pin a model to use it for every new \(defaultLabel ?? "playground") session")
-                            .orbFont(size: 11)
-                            .foregroundStyle(.secondary)
+                        Text(
+                            defaultModelId == nil
+                                ? "Favorites first, then your most recent models"
+                                : "Pin a model to use it for every new \(defaultLabel ?? "playground") session"
+                        )
+                        .orbFont(size: 11)
+                        .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text("\(resultCount)")
@@ -136,42 +140,42 @@ struct PlaygroundModelPicker: View {
                 let rows = ModelPickerKeyboard.flattened(sections)
                 let highlightedRow = rows.indices.contains(highlighted) ? rows[highlighted].rowID : nil
                 ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 7, pinnedViews: [.sectionHeaders]) {
-                        ForEach(sections) { section in
-                            Section {
-                                ForEach(section.models) { model in
-                                    let rowID = ModelPickerKeyboard.rowID(section: section, model: model)
-                                    modelRow(model, isHighlighted: rowID == highlightedRow)
-                                        .id(rowID)
-                                }
-                            } header: {
-                                HStack {
-                                    if section.title == "Favorites" {
-                                        Image(systemName: "star.fill")
-                                            .foregroundStyle(.yellow)
-                                    } else if section.title == "Recents" {
-                                        Image(systemName: "clock.arrow.circlepath")
-                                            .foregroundStyle(.secondary)
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 7, pinnedViews: [.sectionHeaders]) {
+                            ForEach(sections) { section in
+                                Section {
+                                    ForEach(section.models) { model in
+                                        let rowID = ModelPickerKeyboard.rowID(section: section, model: model)
+                                        modelRow(model, isHighlighted: rowID == highlightedRow)
+                                            .id(rowID)
                                     }
-                                    Text(section.title.uppercased())
-                                    Spacer()
-                                    Text("\(section.models.count)")
+                                } header: {
+                                    HStack {
+                                        if section.title == "Favorites" {
+                                            Image(systemName: "star.fill")
+                                                .foregroundStyle(.yellow)
+                                        } else if section.title == "Recents" {
+                                            Image(systemName: "clock.arrow.circlepath")
+                                                .foregroundStyle(.secondary)
+                                        }
+                                        Text(section.title.uppercased())
+                                        Spacer()
+                                        Text("\(section.models.count)")
+                                    }
+                                    .orbFont(size: 11, weight: .bold)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 7)
+                                    .background(.regularMaterial)
                                 }
-                                .orbFont(size: 11, weight: .bold)
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 7)
-                                .background(.regularMaterial)
                             }
                         }
+                        .padding(10)
                     }
-                    .padding(10)
-                }
-                .onChange(of: highlighted) { _, index in
-                    let rows = ModelPickerKeyboard.flattened(sections)
-                    if rows.indices.contains(index) { proxy.scrollTo(rows[index].rowID) }
-                }
+                    .onChange(of: highlighted) { _, index in
+                        let rows = ModelPickerKeyboard.flattened(sections)
+                        if rows.indices.contains(index) { proxy.scrollTo(rows[index].rowID) }
+                    }
                 }
             }
         }
@@ -319,8 +323,9 @@ struct PlaygroundModelPicker: View {
         .background(selected ? accent.opacity(0.10) : isHighlighted ? accent.opacity(0.06) : Color.primary.opacity(0.025))
         .overlay {
             RoundedRectangle(cornerRadius: 9)
-                .stroke(isHighlighted ? accent.opacity(0.65) : selected ? accent.opacity(0.28) : Color.primary.opacity(0.045),
-                        lineWidth: isHighlighted ? 1.5 : 1)
+                .stroke(
+                    isHighlighted ? accent.opacity(0.65) : selected ? accent.opacity(0.28) : Color.primary.opacity(0.045),
+                    lineWidth: isHighlighted ? 1.5 : 1)
         }
         .clipShape(RoundedRectangle(cornerRadius: 9))
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
@@ -357,4 +362,3 @@ enum ModelPickerKeyboard {
         return rows[min(max(highlighted, 0), rows.count - 1)].model
     }
 }
-

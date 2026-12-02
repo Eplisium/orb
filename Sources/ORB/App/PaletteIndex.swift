@@ -118,49 +118,64 @@ struct PaletteIndex {
     /// A favourite outranks an equally good catalog match.
     static let favoriteBonus = 40.0
 
-    static let actionItems: [PaletteItem] = [
-        PaletteItem(id: "act.newChat", group: .actions, title: "New Chat", subtitle: nil,
-                    symbol: "square.and.pencil", shortcut: "⌘N", action: .newChat),
-        PaletteItem(id: "act.newAgent", group: .actions, title: "New Agent Session", subtitle: nil,
-                    symbol: "wand.and.stars", shortcut: "⇧⌘N", action: .newAgent),
-        PaletteItem(id: "act.refresh", group: .actions, title: "Refresh Models", subtitle: nil,
-                    symbol: "arrow.clockwise", shortcut: "⌘R", action: .refreshModels),
-        PaletteItem(id: "act.sidebar", group: .actions, title: "Toggle Sidebar", subtitle: nil,
-                    symbol: "sidebar.leading", shortcut: nil, action: .toggleSidebar),
-        PaletteItem(id: "act.settings", group: .actions, title: "Open Settings", subtitle: nil,
-                    symbol: "gearshape", shortcut: "⌘,", action: .openSettings),
-        PaletteItem(id: "act.shortcuts", group: .actions, title: "Keyboard Shortcuts", subtitle: nil,
-                    symbol: "keyboard", shortcut: "⌘/", action: .showShortcuts),
-        PaletteItem(id: "act.compare", group: .actions, title: "Open Compare", subtitle: nil,
-                    symbol: "square.split.2x1", shortcut: ShortcutCommand.openCompare.combo.display, action: .openCompare),
-    ]
-    + ModelExportFormat.allCases.map { format in
-        PaletteItem(id: "act.export.\(format.rawValue)", group: .actions, title: "Export Model List as \(format.title)…",
-                    subtitle: nil, symbol: "square.and.arrow.up", shortcut: nil, action: .exportModels(format))
-    }
-    + SettingsPane.allCases.map { pane in
-        PaletteItem(id: "act.settings.\(pane.rawValue)", group: .actions, title: "Settings: \(pane.title)",
-                    subtitle: nil, symbol: pane.symbol, shortcut: nil, action: .openSettings,
-                    localCommand: .openSettingsPane(pane))
-    }
-    + [
-        PaletteItem(id: "act.updates", group: .actions, title: "Check for Updates…", subtitle: nil,
-                    symbol: "arrow.down.circle", shortcut: nil, action: .openSettings,
-                    localCommand: .checkForUpdates),
-    ]
+    static let actionItems: [PaletteItem] =
+        [
+            PaletteItem(
+                id: "act.newChat", group: .actions, title: "New Chat", subtitle: nil,
+                symbol: "square.and.pencil", shortcut: "⌘N", action: .newChat),
+            PaletteItem(
+                id: "act.newAgent", group: .actions, title: "New Agent Session", subtitle: nil,
+                symbol: "wand.and.stars", shortcut: "⇧⌘N", action: .newAgent),
+            PaletteItem(
+                id: "act.refresh", group: .actions, title: "Refresh Models", subtitle: nil,
+                symbol: "arrow.clockwise", shortcut: "⌘R", action: .refreshModels),
+            PaletteItem(
+                id: "act.sidebar", group: .actions, title: "Toggle Sidebar", subtitle: nil,
+                symbol: "sidebar.leading", shortcut: nil, action: .toggleSidebar),
+            PaletteItem(
+                id: "act.settings", group: .actions, title: "Open Settings", subtitle: nil,
+                symbol: "gearshape", shortcut: "⌘,", action: .openSettings),
+            PaletteItem(
+                id: "act.shortcuts", group: .actions, title: "Keyboard Shortcuts", subtitle: nil,
+                symbol: "keyboard", shortcut: "⌘/", action: .showShortcuts),
+            PaletteItem(
+                id: "act.compare", group: .actions, title: "Open Compare", subtitle: nil,
+                symbol: "square.split.2x1", shortcut: ShortcutCommand.openCompare.combo.display, action: .openCompare),
+        ]
+        + ModelExportFormat.allCases.map { format in
+            PaletteItem(
+                id: "act.export.\(format.rawValue)", group: .actions, title: "Export Model List as \(format.title)…",
+                subtitle: nil, symbol: "square.and.arrow.up", shortcut: nil, action: .exportModels(format))
+        }
+        + SettingsPane.allCases.map { pane in
+            PaletteItem(
+                id: "act.settings.\(pane.rawValue)", group: .actions, title: "Settings: \(pane.title)",
+                subtitle: nil, symbol: pane.symbol, shortcut: nil, action: .openSettings,
+                localCommand: .openSettingsPane(pane))
+        }
+        + [
+            PaletteItem(
+                id: "act.updates", group: .actions, title: "Check for Updates…", subtitle: nil,
+                symbol: "arrow.down.circle", shortcut: nil, action: .openSettings,
+                localCommand: .checkForUpdates)
+        ]
 
     /// Actions that depend on app state (selected model, lock).
     var contextualActionItems: [PaletteItem] {
         var items: [PaletteItem] = []
         if let id = focusedModelID {
-            items.append(PaletteItem(id: "act.copyModelID", group: .actions, title: "Copy Model ID", subtitle: id,
-                                     symbol: "doc.on.doc", shortcut: ShortcutCommand.copyModelID.combo.display,
-                                     action: .copyModelID(id)))
+            items.append(
+                PaletteItem(
+                    id: "act.copyModelID", group: .actions, title: "Copy Model ID", subtitle: id,
+                    symbol: "doc.on.doc", shortcut: ShortcutCommand.copyModelID.combo.display,
+                    action: .copyModelID(id)))
         }
         if canLock {
-            items.append(PaletteItem(id: "act.lock", group: .actions, title: "Lock ORB", subtitle: nil,
-                                     symbol: "lock", shortcut: ShortcutCommand.lockNow.combo.display,
-                                     action: .openSettings, localCommand: .lock))
+            items.append(
+                PaletteItem(
+                    id: "act.lock", group: .actions, title: "Lock ORB", subtitle: nil,
+                    symbol: "lock", shortcut: ShortcutCommand.lockNow.combo.display,
+                    action: .openSettings, localCommand: .lock))
         }
         return items
     }
@@ -182,20 +197,23 @@ struct PaletteIndex {
 
         let favoriteIDs = Set(favoriteModels.map(\.id))
         var models = favoriteModels.map { model in
-            PaletteItem(id: "model.\(model.id)", group: .models, title: model.name, subtitle: model.id,
-                        symbol: "star.fill", shortcut: nil, action: .selectModel(model.id))
+            PaletteItem(
+                id: "model.\(model.id)", group: .models, title: model.name, subtitle: model.id,
+                symbol: "star.fill", shortcut: nil, action: .selectModel(model.id))
         }
         if !query.isEmpty {
             models += catalogModels.filter { !favoriteIDs.contains($0.id) }.map { model in
-                PaletteItem(id: "model.\(model.id)", group: .models, title: model.name, subtitle: model.id,
-                            symbol: "cpu", shortcut: nil, action: .selectModel(model.id))
+                PaletteItem(
+                    id: "model.\(model.id)", group: .models, title: model.name, subtitle: model.id,
+                    symbol: "cpu", shortcut: nil, action: .selectModel(model.id))
             }
         }
         let recent = conversations.sorted { $0.recency > $1.recency }.map { c in
-            PaletteItem(id: "conv.\(c.id.uuidString)", group: .conversations, title: c.title,
-                        subtitle: c.mode.rawValue,
-                        symbol: c.mode == .chat ? "bubble.left" : "wand.and.stars",
-                        shortcut: nil, action: .openConversation(c.id, c.mode))
+            PaletteItem(
+                id: "conv.\(c.id.uuidString)", group: .conversations, title: c.title,
+                subtitle: c.mode.rawValue,
+                symbol: c.mode == .chat ? "bubble.left" : "wand.and.stars",
+                shortcut: nil, action: .openConversation(c.id, c.mode))
         }
 
         let candidates: [(PaletteGroup, [PaletteItem], Int?)] = [

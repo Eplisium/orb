@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -40,8 +41,7 @@ private actor ScriptedOpenRouterClient: TimedOpenRouterStreaming {
                     try Task.checkCancellation()
                     continuation.yield(.init(event: event, arrivedAt: Date()))
                 }
-                if let error = script.terminalError { continuation.finish(throwing: error) }
-                else { continuation.finish() }
+                if let error = script.terminalError { continuation.finish(throwing: error) } else { continuation.finish() }
             }
             continuation.onTermination = { _ in task.cancel() }
         }
@@ -136,8 +136,11 @@ struct ChatServiceTests {
     ) -> (ChatService, ScriptedOpenRouterClient, MemoryConversationStore) {
         let store = suppliedStore ?? MemoryConversationStore()
         let client = ScriptedOpenRouterClient(scripts)
-        return (ChatService(client: client, store: store, apiKeyProvider: { apiKey }, agentMaximumTurns: agentMaximumTurns,
-                            usageLedger: ledgerSink.ledger), client, store)
+        return (
+            ChatService(
+                client: client, store: store, apiKeyProvider: { apiKey }, agentMaximumTurns: agentMaximumTurns,
+                usageLedger: ledgerSink.ledger), client, store
+        )
     }
 
     /// Deadline-based: under a loaded parallel run, 500 × 2 ms sleeps can
@@ -180,9 +183,9 @@ struct ChatServiceTests {
                 .reasoningDelta(choiceIndex: 0, text: "First thought"),
                 .contentDelta(choiceIndex: 0, text: "Checking now."),
                 .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "inline-tool", type: "function", name: "unknown_tool", arguments: "{}"),
-                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
             ]),
-            .init(events: [.reasoningDelta(choiceIndex: 0, text: "Second thought"), .contentDelta(choiceIndex: 0, text: "Final answer."), .done])
+            .init(events: [.reasoningDelta(choiceIndex: 0, text: "Second thought"), .contentDelta(choiceIndex: 0, text: "Final answer."), .done]),
         ])
         await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         try await waitUntilIdle(service)
@@ -190,16 +193,20 @@ struct ChatServiceTests {
         let json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(message)) as? [String: Any])
         let segments = json["transcript"] as? [[String: Any]] ?? []
         #expect(segments.compactMap { $0["kind"] as? String } == ["reasoning", "text", "tool", "reasoning", "text"])
-        #expect(segments.compactMap { $0["text"] as? String }.filter { !$0.isEmpty } == ["First thought", "Checking now.", "Second thought", "\n\nFinal answer."])
+        #expect(
+            segments.compactMap { $0["text"] as? String }.filter { !$0.isEmpty } == ["First thought", "Checking now.", "Second thought", "\n\nFinal answer."])
         #expect(store.records.values.first?.conversation.messages.last == message)
     }
 
     @Test("Agent activity switches from thinking to writing with answer text")
     func inlineActivityMatchesPhase() async throws {
-        let (service, _, _) = service(scripts: [.init(events: [
-            .reasoningDelta(choiceIndex: 0, text: "Thinking"),
-            .contentDelta(choiceIndex: 0, text: "Answer"), .done
-        ], delay: .milliseconds(100))])
+        let (service, _, _) = service(scripts: [
+            .init(
+                events: [
+                    .reasoningDelta(choiceIndex: 0, text: "Thinking"),
+                    .contentDelta(choiceIndex: 0, text: "Answer"), .done,
+                ], delay: .milliseconds(100))
+        ])
         await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         for _ in 0..<200 {
             if service.activeConversation?.messages.last?.content == "Answer" { break }
@@ -212,13 +219,15 @@ struct ChatServiceTests {
 
     @Test("Chat transcript keeps alternating channels and exact whitespace")
     func directTranscriptOrder() async throws {
-        let (service, _, _) = service(scripts: [.init(events: [
-            .reasoningDelta(choiceIndex: 0, text: "First"),
-            .contentDelta(choiceIndex: 0, text: "One\n"),
-            .contentDelta(choiceIndex: 0, text: "\nTwo"),
-            .reasoningDelta(choiceIndex: 0, text: "Next"),
-            .contentDelta(choiceIndex: 0, text: "Three"), .done
-        ])])
+        let (service, _, _) = service(scripts: [
+            .init(events: [
+                .reasoningDelta(choiceIndex: 0, text: "First"),
+                .contentDelta(choiceIndex: 0, text: "One\n"),
+                .contentDelta(choiceIndex: 0, text: "\nTwo"),
+                .reasoningDelta(choiceIndex: 0, text: "Next"),
+                .contentDelta(choiceIndex: 0, text: "Three"), .done,
+            ])
+        ])
         service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         let message = try #require(service.activeConversation?.messages.last)
@@ -249,7 +258,9 @@ struct ChatServiceTests {
 
     @Test("stream updates its captured conversation after selection changes")
     func streamUpdatesCapturedConversationAfterSelectionChanges() async throws {
-        let (service, _, _) = service(scripts: [.init(events: [.contentDelta(choiceIndex: 0, text: "A"), .contentDelta(choiceIndex: 0, text: "B"), .done], delay: .milliseconds(15))])
+        let (service, _, _) = service(scripts: [
+            .init(events: [.contentDelta(choiceIndex: 0, text: "A"), .contentDelta(choiceIndex: 0, text: "B"), .done], delay: .milliseconds(15))
+        ])
         let target = service.newConversation(modelId: "test/model", mode: .chat)
         service.sendMessage("hello", modelId: "test/model")
         let other = service.newConversation(modelId: "other/model", mode: .chat)
@@ -262,10 +273,12 @@ struct ChatServiceTests {
 
     @Test("run ownership identifies only the captured conversation and message")
     func runOwnershipIsConversationScoped() async throws {
-        let (service, _, _) = service(scripts: [.init(
-            events: [.contentDelta(choiceIndex: 0, text: "done"), .done],
-            delay: .milliseconds(50)
-        )])
+        let (service, _, _) = service(scripts: [
+            .init(
+                events: [.contentDelta(choiceIndex: 0, text: "done"), .done],
+                delay: .milliseconds(50)
+            )
+        ])
         let running = service.newConversation(modelId: "test/model", mode: .chat)
         service.sendMessage("hello", modelId: "test/model")
         let assistantID = service.activeConversation!.messages.last!.id
@@ -311,7 +324,6 @@ struct ChatServiceTests {
         #expect(service.lastError?.contains("Could not delete") == true)
     }
 
-
     @Test("regenerate without an API key preserves the previous response")
     func regenerateWithoutKeyPreservesResponse() async {
         let store = MemoryConversationStore()
@@ -334,10 +346,12 @@ struct ChatServiceTests {
     func agentContinuesWhileChatResponds() async throws {
         let store = MemoryConversationStore()
         let (agentService, _, _) = service(
-            scripts: [.init(
-                events: [.contentDelta(choiceIndex: 0, text: "agent finished"), .done],
-                delay: .milliseconds(75)
-            )],
+            scripts: [
+                .init(
+                    events: [.contentDelta(choiceIndex: 0, text: "agent finished"), .done],
+                    delay: .milliseconds(75)
+                )
+            ],
             store: store
         )
         let (chatService, _, _) = service(
@@ -368,10 +382,11 @@ struct ChatServiceTests {
     @Test("regenerate reuses the assistant and store row")
     func regenerateDoesNotDuplicateUserMessage() async throws {
         let store = MemoryConversationStore()
-        let (service, _, _) = service(scripts: [
-            .init(events: [.contentDelta(choiceIndex: 0, text: "old"), .done]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "new"), .done])
-        ], store: store)
+        let (service, _, _) = service(
+            scripts: [
+                .init(events: [.contentDelta(choiceIndex: 0, text: "old"), .done]),
+                .init(events: [.contentDelta(choiceIndex: 0, text: "new"), .done]),
+            ], store: store)
         service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
         let oldID = service.activeConversation!.messages.last!.id
@@ -389,7 +404,7 @@ struct ChatServiceTests {
     func regenerateWithDifferentModelStaysInConversation() async throws {
         let (service, client, _) = service(scripts: [
             .init(events: [.contentDelta(choiceIndex: 0, text: "old"), .done]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "new"), .done])
+            .init(events: [.contentDelta(choiceIndex: 0, text: "new"), .done]),
         ])
         service.sendMessage("hello", modelId: "test/old")
         try await waitUntilIdle(service)
@@ -408,7 +423,7 @@ struct ChatServiceTests {
     func regenerateStartupFailureRestoresResponse() async throws {
         let (service, _, store) = service(scripts: [
             .init(events: [.contentDelta(choiceIndex: 0, text: "old"), .done]),
-            .init(events: [], terminalError: URLError(.cannotConnectToHost))
+            .init(events: [], terminalError: URLError(.cannotConnectToHost)),
         ])
         service.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(service)
@@ -446,8 +461,10 @@ struct ChatServiceTests {
         try await waitUntilIdle(service)
         let elapsed = started.duration(to: .now)
         #expect(service.activeConversation?.messages.last?.content == pieces.joined())
-        #expect(service.contentPublishCount <= ChatServiceTestsCadence.bound(
-            elapsed: elapsed, characters: pieces.joined().count, overhead: 2))
+        #expect(
+            service.contentPublishCount
+                <= ChatServiceTestsCadence.bound(
+                    elapsed: elapsed, characters: pieces.joined().count, overhead: 2))
         #expect(service.contentPublishCount < pieces.count / 2, "publishes must not track deltas")
     }
 
@@ -455,10 +472,12 @@ struct ChatServiceTests {
     func partialContentIsCheckpointed() async throws {
         let store = MemoryConversationStore()
         let (service, _, _) = service(
-            scripts: [.init(
-                events: [.contentDelta(choiceIndex: 0, text: "partial"), .done],
-                delay: .milliseconds(75)
-            )],
+            scripts: [
+                .init(
+                    events: [.contentDelta(choiceIndex: 0, text: "partial"), .done],
+                    delay: .milliseconds(75)
+                )
+            ],
             store: store
         )
         service.sendMessage("hello", modelId: "test/model")
@@ -493,8 +512,10 @@ struct ChatServiceTests {
         let elapsed = started.duration(to: .now)
 
         #expect(service.activeConversation?.messages.last?.content == pieces.joined())
-        #expect(service.contentPublishCount <= ChatServiceTestsCadence.bound(
-            elapsed: elapsed, characters: pieces.joined().count, overhead: 2))
+        #expect(
+            service.contentPublishCount
+                <= ChatServiceTestsCadence.bound(
+                    elapsed: elapsed, characters: pieces.joined().count, overhead: 2))
         #expect(service.contentPublishCount < pieces.count / 2, "publishes must not track deltas")
         #expect(phaseObservations.changeCount < 20, "An unchanged phase must not invalidate the view per token")
     }
@@ -505,9 +526,9 @@ struct ChatServiceTests {
             .init(events: [
                 .contentDelta(choiceIndex: 0, text: "I will check."),
                 .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "unknown_tool", arguments: "{}"),
-                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
             ]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "Done."), .done])
+            .init(events: [.contentDelta(choiceIndex: 0, text: "Done."), .done]),
         ])
         await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         try await waitUntilIdle(service)
@@ -516,14 +537,15 @@ struct ChatServiceTests {
 
     @Test("budget summary remains separate from earlier tool-turn prose")
     func agentBudgetSummaryKeepsParagraphBoundary() async throws {
-        let (service, _, _) = service(scripts: [
-            .init(events: [
-                .contentDelta(choiceIndex: 0, text: "Need to check."),
-                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "unknown_tool", arguments: "{}"),
-                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
-            ]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "Summary."), .done])
-        ], agentMaximumTurns: 1)
+        let (service, _, _) = service(
+            scripts: [
+                .init(events: [
+                    .contentDelta(choiceIndex: 0, text: "Need to check."),
+                    .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "unknown_tool", arguments: "{}"),
+                    .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
+                ]),
+                .init(events: [.contentDelta(choiceIndex: 0, text: "Summary."), .done]),
+            ], agentMaximumTurns: 1)
         await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         try await waitUntilIdle(service)
         let body = try #require(service.activeConversation?.messages.last?.content)
@@ -543,12 +565,13 @@ struct ChatServiceTests {
         let end = OpenRouterStreamEvent.toolCallFragment(
             choiceIndex: 0, toolIndex: 0, id: nil, type: nil, name: nil, arguments: "\"}"
         )
-        let events = [start] + Array(repeating: fragment, count: 1_000) + [
-            end, .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
-        ]
+        let events =
+            [start] + Array(repeating: fragment, count: 1_000) + [
+                end, .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
+            ]
         let (service, _, _) = service(scripts: [
             .init(events: events),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "done"), .done])
+            .init(events: [.contentDelta(choiceIndex: 0, text: "done"), .done]),
         ])
         let conversationObservations = ObservationRecorder { service.activeConversation }
         defer { conversationObservations.cancel() }
@@ -558,19 +581,22 @@ struct ChatServiceTests {
         let elapsed = started.duration(to: .now)
         let call = try #require(service.activeConversation?.messages.last?.toolCalls?.first)
         #expect(call.arguments == "{\"value\":\"\(String(repeating: "a", count: 1_000))\"}")
-        #expect(conversationObservations.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, characters: 1_020),
-                "Tool previews should follow the frame cadence")
+        #expect(
+            conversationObservations.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, characters: 1_020),
+            "Tool previews should follow the frame cadence")
         #expect(conversationObservations.changeCount < 500, "previews must not publish per fragment")
     }
 
     @Test("Agent flushes the trailing reasoning delta before completion")
     func agentReasoningIsLossless() async throws {
-        let (service, _, _) = service(scripts: [.init(events: [
-            .reasoningDelta(choiceIndex: 0, text: "first "),
-            .reasoningDelta(choiceIndex: 0, text: "second"),
-            .contentDelta(choiceIndex: 0, text: "answer"),
-            .done
-        ])])
+        let (service, _, _) = service(scripts: [
+            .init(events: [
+                .reasoningDelta(choiceIndex: 0, text: "first "),
+                .reasoningDelta(choiceIndex: 0, text: "second"),
+                .contentDelta(choiceIndex: 0, text: "answer"),
+                .done,
+            ])
+        ])
 
         await service.sendAgentMessage(
             "hello",
@@ -589,9 +615,9 @@ struct ChatServiceTests {
         let (service, _, _) = service(scripts: [
             .init(events: [
                 .reasoningDelta(choiceIndex: 0, text: "considering"),
-                .usage(usage), .finishReason(choiceIndex: 0, reason: "stop")
+                .usage(usage), .finishReason(choiceIndex: 0, reason: "stop"),
             ]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "late"), .done], delay: .seconds(5))
+            .init(events: [.contentDelta(choiceIndex: 0, text: "late"), .done], delay: .seconds(5)),
         ])
         await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         for _ in 0..<200 where service.agentCumulativeUsage == nil {
@@ -610,7 +636,8 @@ struct ChatServiceTests {
 
     @Test("reasoning bursts do not publish the conversation for every token", arguments: [PlaygroundMode.chat, .agent])
     func coalescedReasoningObservations(mode: PlaygroundMode) async throws {
-        let events: [OpenRouterStreamEvent] = (0..<1_000).map { _ in .reasoningDelta(choiceIndex: 0, text: "step,") }
+        let events: [OpenRouterStreamEvent] =
+            (0..<1_000).map { _ in .reasoningDelta(choiceIndex: 0, text: "step,") }
             + [.contentDelta(choiceIndex: 0, text: "done"), .done]
         let (service, _, _) = service(scripts: [.init(events: events)])
         let publishes = ObservationRecorder { service.conversations }
@@ -624,18 +651,22 @@ struct ChatServiceTests {
         try await waitUntilIdle(service)
         let elapsed = started.duration(to: .now)
         #expect(service.activeConversation?.messages.last?.reasoning == String(repeating: "step,", count: 1_000))
-        #expect(publishes.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, characters: 5_004),
-                "reasoning should be coalesced before observable mutations")
+        #expect(
+            publishes.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, characters: 5_004),
+            "reasoning should be coalesced before observable mutations")
         #expect(publishes.changeCount < 500, "reasoning must not publish per token")
     }
 
     @Test("opaque reasoning details are lossless without per-token conversation publishes", arguments: [PlaygroundMode.chat, .agent])
     func coalescedStructuredReasoning(mode: PlaygroundMode) async throws {
         let blocks = (0..<500).map { ReasoningDetail(type: "reasoning.text", text: "part-\($0)") }
-        let events: [OpenRouterStreamEvent] = blocks.flatMap { block in
-            [.reasoningDelta(choiceIndex: 0, text: "step,"),
-             .reasoningDetails(choiceIndex: 0, details: [block])]
-        } + [.contentDelta(choiceIndex: 0, text: "answer"), .done]
+        let events: [OpenRouterStreamEvent] =
+            blocks.flatMap { block in
+                [
+                    .reasoningDelta(choiceIndex: 0, text: "step,"),
+                    .reasoningDetails(choiceIndex: 0, details: [block]),
+                ]
+            } + [.contentDelta(choiceIndex: 0, text: "answer"), .done]
         let (service, _, _) = service(scripts: [.init(events: events)])
         let publishes = ObservationRecorder { service.conversations }
         defer { publishes.cancel() }
@@ -651,17 +682,20 @@ struct ChatServiceTests {
         #expect(assistant.reasoningDetails == blocks)
         let elapsed = started.duration(to: .now)
         // Two live channels: visible reasoning and opaque details.
-        #expect(publishes.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, channels: 2, characters: 2_506),
-                "opaque detail fragments must share the frame cadence")
+        #expect(
+            publishes.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, channels: 2, characters: 2_506),
+            "opaque detail fragments must share the frame cadence")
         #expect(publishes.changeCount < 500, "details must not publish per fragment")
     }
 
     @Test("Agent marks a text answer cut off by the model as truncated")
     func agentTruncatedText() async throws {
-        let (service, _, _) = service(scripts: [.init(events: [
-            .contentDelta(choiceIndex: 0, text: "partial answer"),
-            .finishReason(choiceIndex: 0, reason: "length"), .done
-        ])])
+        let (service, _, _) = service(scripts: [
+            .init(events: [
+                .contentDelta(choiceIndex: 0, text: "partial answer"),
+                .finishReason(choiceIndex: 0, reason: "length"), .done,
+            ])
+        ])
         await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.messages.last?.content == "partial answer")
@@ -698,11 +732,12 @@ struct ChatServiceTests {
 
     @Test("reasoning duration measures the stream, survives completion and storage in both modes")
     func reasoningDurationTracksEvents() async throws {
-        let script = ScriptedOpenRouterClient.Script(events: [
-            .reasoningDelta(choiceIndex: 0, text: "considering"),
-            .contentDelta(choiceIndex: 0, text: "answer"),
-            .done
-        ], delay: .milliseconds(45))
+        let script = ScriptedOpenRouterClient.Script(
+            events: [
+                .reasoningDelta(choiceIndex: 0, text: "considering"),
+                .contentDelta(choiceIndex: 0, text: "answer"),
+                .done,
+            ], delay: .milliseconds(45))
         let (chat, _, chatStore) = service(scripts: [script])
         chat.sendMessage("hello", modelId: "test/model")
         try await waitUntilIdle(chat)
@@ -721,16 +756,18 @@ struct ChatServiceTests {
 
     @Test("Agent counts thinking in later tool turns without counting tool execution")
     func agentReasoningAcrossTurns() async throws {
-        let first = ScriptedOpenRouterClient.Script(events: [
-            .reasoningDelta(choiceIndex: 0, text: "first thought"),
-            .contentDelta(choiceIndex: 0, text: "Need to check."),
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "unknown_tool", arguments: "{}"),
-            .finishReason(choiceIndex: 0, reason: "tool_calls"), .done
-        ], delay: .milliseconds(50))
-        let second = ScriptedOpenRouterClient.Script(events: [
-            .reasoningDelta(choiceIndex: 0, text: "second thought"),
-            .contentDelta(choiceIndex: 0, text: "Done."), .done
-        ], delay: .milliseconds(50))
+        let first = ScriptedOpenRouterClient.Script(
+            events: [
+                .reasoningDelta(choiceIndex: 0, text: "first thought"),
+                .contentDelta(choiceIndex: 0, text: "Need to check."),
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "unknown_tool", arguments: "{}"),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"), .done,
+            ], delay: .milliseconds(50))
+        let second = ScriptedOpenRouterClient.Script(
+            events: [
+                .reasoningDelta(choiceIndex: 0, text: "second thought"),
+                .contentDelta(choiceIndex: 0, text: "Done."), .done,
+            ], delay: .milliseconds(50))
         let (service, _, _) = service(scripts: [first, second])
         // The later thinking phase is only ~50 ms long, so sampling it with
         // sleeps misses it whenever a loaded run parks this task for longer.
@@ -770,9 +807,9 @@ struct ChatServiceTests {
         let (service, _, _) = service(scripts: [
             .init(events: [
                 .reasoningDelta(choiceIndex: 0, text: "let me think about this"),
-                .finishReason(choiceIndex: 0, reason: "stop")
+                .finishReason(choiceIndex: 0, reason: "stop"),
             ]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "final answer"), .done])
+            .init(events: [.contentDelta(choiceIndex: 0, text: "final answer"), .done]),
         ])
 
         await service.sendAgentMessage(
@@ -791,7 +828,7 @@ struct ChatServiceTests {
     func agentPersistentReasoningOnlyFails() async throws {
         let script = ScriptedOpenRouterClient.Script(events: [
             .reasoningDelta(choiceIndex: 0, text: "thinking"),
-            .finishReason(choiceIndex: 0, reason: "stop")
+            .finishReason(choiceIndex: 0, reason: "stop"),
         ])
         let (service, _, _) = service(scripts: [script, script, script])
 
@@ -815,9 +852,9 @@ struct ChatServiceTests {
         let (service, _, _) = service(scripts: [
             .init(events: [
                 .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "read_file", arguments: arguments),
-                .finishReason(choiceIndex: 0, reason: "tool_calls")
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
             ]),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "done"), .done])
+            .init(events: [.contentDelta(choiceIndex: 0, text: "done"), .done]),
         ])
 
         await service.sendAgentMessage(
@@ -843,10 +880,10 @@ struct ChatServiceTests {
         let (service, client, _) = service(scripts: [
             .init(events: [
                 .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-history", type: "function", name: "read_file", arguments: arguments),
-                .finishReason(choiceIndex: 0, reason: "tool_calls")
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
             ]),
             .init(events: [.contentDelta(choiceIndex: 0, text: "late"), .done], delay: .milliseconds(200)),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "next"), .done])
+            .init(events: [.contentDelta(choiceIndex: 0, text: "next"), .done]),
         ])
 
         await service.sendAgentMessage(
@@ -932,7 +969,7 @@ struct ChatServiceTests {
     func terminalStates() async throws {
         let (service, _, _) = service(scripts: [
             .init(events: [.contentDelta(choiceIndex: 0, text: "partial")], terminalError: OpenRouterClientError.abruptEOF),
-            .init(events: [.contentDelta(choiceIndex: 0, text: "short"), .finishReason(choiceIndex: 0, reason: "length")])
+            .init(events: [.contentDelta(choiceIndex: 0, text: "short"), .finishReason(choiceIndex: 0, reason: "length")]),
         ])
         service.sendMessage("one", modelId: "test/model")
         try await waitUntilIdle(service)
@@ -1061,8 +1098,9 @@ struct ChatServiceTests {
         defer { if let path = database.testDatabasePath { DatabaseManager.cleanupTestDatabaseForTesting(at: path) } }
         let ledger = UsageLedger(database: { database })
         let client = ScriptedOpenRouterClient([.init(events: [.contentDelta(choiceIndex: 0, text: "hi"), .done])])
-        let service = ChatService(client: client, store: MemoryConversationStore(),
-                                  apiKeyProvider: { "fixture-key" }, usageLedger: ledger)
+        let service = ChatService(
+            client: client, store: MemoryConversationStore(),
+            apiKeyProvider: { "fixture-key" }, usageLedger: ledger)
         service.sendMessage("hello", modelId: "test/model")
         let runID = try #require(service.runState.context?.runID)
         try await waitUntilIdle(service)

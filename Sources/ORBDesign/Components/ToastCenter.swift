@@ -1,5 +1,5 @@
-import SwiftUI
 import Observation
+import SwiftUI
 
 package enum ORBToastKind: Equatable, Sendable {
     case info, success, warning, error
@@ -68,8 +68,10 @@ package final class ToastCenter {
     }
 
     @discardableResult
-    package func show(_ message: String, kind: ORBToastKind = .info, duration: TimeInterval? = nil,
-              link: ORBToastLink? = nil) -> UUID {
+    package func show(
+        _ message: String, kind: ORBToastKind = .info, duration: TimeInterval? = nil,
+        link: ORBToastLink? = nil
+    ) -> UUID {
         let item = ORBToastItem(id: UUID(), kind: kind, message: message, link: link)
         toasts.append(item)
         while toasts.count > maxVisible { dismiss(toasts[0].id) }
@@ -122,8 +124,9 @@ private struct ORBToastHost: ViewModifier {
             // Announce to VoiceOver; toasts vanish before they can be focused.
             for toast in center.takeUnannounced() {
                 if let app = NSApp {
-                    NSAccessibility.post(element: app, notification: .announcementRequested,
-                                         userInfo: [.announcement: "\(toast.kind.label): \(toast.message)"])
+                    NSAccessibility.post(
+                        element: app, notification: .announcementRequested,
+                        userInfo: [.announcement: "\(toast.kind.label): \(toast.message)"])
                 }
             }
         }

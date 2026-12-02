@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
 import ORBCore
+import SwiftUI
 
 // MARK: - Approval sheet keys (AGENT-1)
 
@@ -100,8 +100,11 @@ struct ApprovalDetails: Equatable {
             high = true
             fields.append(.init(label: "File", value: request.resolvedPath ?? value("path") ?? "(temporary file)"))
             if request.toolName == "write_file", let content = value("content") {
-                fields.append(.init(label: "Size", value: ByteCountFormatter.string(fromByteCount: Int64(content.utf8.count), countStyle: .file)
-                                    + " · \(UnifiedDiff.lines(content).count) lines"))
+                fields.append(
+                    .init(
+                        label: "Size",
+                        value: ByteCountFormatter.string(fromByteCount: Int64(content.utf8.count), countStyle: .file)
+                            + " · \(UnifiedDiff.lines(content).count) lines"))
             }
             if let prompt = value("prompt") ?? value("text") { fields.append(.init(label: "Content", value: prompt, isBlock: true)) }
             if let preview = request.preview { fields.append(.init(label: "Changes", value: preview, isBlock: true)) }
@@ -191,10 +194,12 @@ struct ToolCallReadablePreview: Equatable {
             let size = ByteCountFormatter.string(fromByteCount: Int64(content.utf8.count), countStyle: .file)
             // After the call ran, its result carries the diff; show that.
             if let result, result.hasPrefix("Modified "), let newline = result.firstIndex(of: "\n") {
-                return .init(header: String(result[..<newline]), language: "diff",
-                             body: String(result[result.index(after: newline)...]))
+                return .init(
+                    header: String(result[..<newline]), language: "diff",
+                    body: String(result[result.index(after: newline)...]))
             }
-            let header = result.flatMap { $0.hasPrefix("Created ") || $0.hasPrefix("Rewrote ") || $0.hasPrefix("Overwrote ") ? $0 : nil }
+            let header =
+                result.flatMap { $0.hasPrefix("Created ") || $0.hasPrefix("Rewrote ") || $0.hasPrefix("Overwrote ") ? $0 : nil }
                 ?? "\(path) · \(lines) line\(lines == 1 ? "" : "s") · \(size)"
             let language = URL(fileURLWithPath: path).pathExtension.lowercased()
             let capped = content.count > 20_000 ? String(content.prefix(20_000)) + "\n… \(content.count - 20_000) more characters …" : content

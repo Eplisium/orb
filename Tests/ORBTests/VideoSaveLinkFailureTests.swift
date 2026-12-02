@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -8,8 +9,9 @@ import Testing
 struct VideoSaveLinkFailureTests {
     @Test("Legacy creation JSON without recovery identity remains readable")
     func legacyCreationDecodes() throws {
-        let original = SavedCreation(id: UUID(), kind: .video, modelID: "fixture/model", mimeType: "video/mp4",
-                                     createdAt: Date(timeIntervalSince1970: 1), assetPath: "aa/fixture.mp4", checksum: "fixture")
+        let original = SavedCreation(
+            id: UUID(), kind: .video, modelID: "fixture/model", mimeType: "video/mp4",
+            createdAt: Date(timeIntervalSince1970: 1), assetPath: "aa/fixture.mp4", checksum: "fixture")
         let data = try JSONEncoder().encode(original)
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(json["videoRemoteID"] == nil)
@@ -31,7 +33,9 @@ struct VideoSaveLinkFailureTests {
         let store = try SavedCreationsStore(assetStore: assets, indexURL: index)
         let transport = VideoLinkFixtureTransport(root: root)
         let service = VideoGenService(transport: transport, jobController: controller)
-        try db.execChecked("CREATE TRIGGER deny_video_link BEFORE UPDATE OF saved_creation_id ON jobs WHEN NEW.saved_creation_id IS NOT NULL BEGIN SELECT RAISE(ABORT, 'injected link failure'); END;")
+        try db.execChecked(
+            "CREATE TRIGGER deny_video_link BEFORE UPDATE OF saved_creation_id ON jobs WHEN NEW.saved_creation_id IS NOT NULL BEGIN SELECT RAISE(ABORT, 'injected link failure'); END;"
+        )
 
         let first = try await service.downloadAndSave(remoteID: remoteID, store: store)
         #expect(controller.lastPersistenceError != nil)

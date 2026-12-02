@@ -1,8 +1,8 @@
 import AppKit
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // MARK: - Assistant image rendering
 //
@@ -25,7 +25,8 @@ enum AssistantImageLoader {
         }
         guard attachment.isRemoteURL, let url = URL(string: attachment.dataURL) else { return nil }
         guard let (data, _) = try? await URLSession.shared.data(from: url),
-              let image = NSImage(data: data) else { return nil }
+            let image = NSImage(data: data)
+        else { return nil }
         cache.setObject(image, forKey: attachment.dataURL as NSString)
         return image
     }
@@ -41,9 +42,11 @@ struct AssistantImageExport {
     init(image: NSImage, attachment: ChatImageAttachment) throws {
         let isJPEG = attachment.fileExtension == "jpg"
         guard let tiff = image.tiffRepresentation,
-              let rep = NSBitmapImageRep(data: tiff),
-              let data = rep.representation(using: isJPEG ? .jpeg : .png,
-                                            properties: [:]) else {
+            let rep = NSBitmapImageRep(data: tiff),
+            let data = rep.representation(
+                using: isJPEG ? .jpeg : .png,
+                properties: [:])
+        else {
             throw CocoaError(.fileWriteUnknown)
         }
         self.data = data
@@ -134,14 +137,18 @@ private struct AssistantImageCard: View {
                             promptCopied = true
                             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { promptCopied = false }
                         } label: {
-                            Label(promptCopied ? "Copied" : "Copy prompt",
-                                  systemImage: promptCopied ? "checkmark" : "doc.on.doc")
-                                .font(.caption2)
+                            Label(
+                                promptCopied ? "Copied" : "Copy prompt",
+                                systemImage: promptCopied ? "checkmark" : "doc.on.doc"
+                            )
+                            .font(.caption2)
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(promptCopied ? .green : accent)
                         if let onReusePrompt {
-                            Button { onReusePrompt(prompt) } label: {
+                            Button {
+                                onReusePrompt(prompt)
+                            } label: {
                                 Label("Use prompt", systemImage: "arrow.uturn.left").font(.caption2)
                             }
                             .buttonStyle(.plain).foregroundStyle(accent)
@@ -205,18 +212,20 @@ final class FullScreenImageViewer: NSObject, NSWindowDelegate {
 
     func show(_ image: NSImage) {
         if let window { window.close() }
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700),
-                           styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
-                           backing: .buffered, defer: false)
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 700),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden
         win.backgroundColor = .black
         win.isReleasedWhenClosed = false
         win.collectionBehavior = [.fullScreenPrimary]
         win.delegate = self
-        win.contentView = NSHostingView(rootView: FullScreenImageContent(image: image) { [weak self] in
-            self?.dismiss()
-        })
+        win.contentView = NSHostingView(
+            rootView: FullScreenImageContent(image: image) { [weak self] in
+                self?.dismiss()
+            })
         win.center()
         window = win
         win.makeKeyAndOrderFront(nil)
@@ -288,4 +297,3 @@ struct AttachmentDraftChip: View {
         .clipShape(Capsule())
     }
 }
-

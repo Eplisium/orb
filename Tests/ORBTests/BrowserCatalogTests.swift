@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -32,7 +33,8 @@ struct EndpointIdentityTests {
 
     @Test("Endpoints without a tag fall back to provider+quantization and stay unique")
     func untagged() throws {
-        let json = #"{"data":{"id":"a/b","endpoints":[{"provider_name":"X","quantization":"fp8"},{"provider_name":"X","quantization":"fp8"},{"provider_name":"X"}]}}"#
+        let json =
+            #"{"data":{"id":"a/b","endpoints":[{"provider_name":"X","quantization":"fp8"},{"provider_name":"X","quantization":"fp8"},{"provider_name":"X"}]}}"#
         let eps = ModelEndpoint.uniquified(try JSONDecoder().decode(EndpointResponse.self, from: Data(json.utf8)).data.endpoints)
         #expect(eps.map(\.id) == ["X/fp8", "X/fp8#2", "X"])
     }

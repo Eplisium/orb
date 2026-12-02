@@ -1,7 +1,7 @@
-import SwiftUI
 import Charts
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// Settings → Usage & Credits: saved spend, requests, and tokens from the local ledger,
 /// plus observable pending-write failures and an explicit retry action.
@@ -18,7 +18,10 @@ struct UsageSettingsView: View {
     let accent: Color
 
     enum Range: String, CaseIterable, Identifiable {
-        case today = "Today", week = "7 Days", month = "30 Days", allTime = "All Time"
+        case today = "Today"
+        case week = "7 Days"
+        case month = "30 Days"
+        case allTime = "All Time"
         var id: String { rawValue }
         /// Calendar days the range covers, today included; nil for all time.
         var days: Int? {
@@ -45,8 +48,9 @@ struct UsageSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .top) {
-                SettingsSectionHeader(Self.title, symbol: "internaldrive",
-                                      subtitle: Self.subtitle(firstDate: firstDate))
+                SettingsSectionHeader(
+                    Self.title, symbol: "internaldrive",
+                    subtitle: Self.subtitle(firstDate: firstDate))
                 Picker("Range", selection: $range) {
                     ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -57,8 +61,9 @@ struct UsageSettingsView: View {
                 stat("Spend · \(range.rawValue.lowercased())", Self.money(totalCost), icon: "dollarsign.circle.fill")
                 stat("Requests", totalRequests.formatted(), icon: "arrow.up.arrow.down.circle.fill")
                 stat("Tokens", Self.compact(totalTokens), icon: "text.word.spacing")
-                stat("Top feature", features.first(where: { $0.cost > 0 })?.key ?? features.max { $0.requests < $1.requests }?.key ?? "—",
-                     icon: "star.circle.fill")
+                stat(
+                    "Top feature", features.first(where: { $0.cost > 0 })?.key ?? features.max { $0.requests < $1.requests }?.key ?? "—",
+                    icon: "star.circle.fill")
             }
 
             if let warning = ledger.persistenceWarning {
@@ -74,8 +79,10 @@ struct UsageSettingsView: View {
             }
 
             if unpriced > 0 {
-                Text("\(unpriced) request\(unpriced == 1 ? "" : "s") had no cost reported by the provider (for example speech audio), so real spend may be higher than shown.")
-                    .orbFont(.caption).foregroundStyle(ORBTheme.warning)
+                Text(
+                    "\(unpriced) request\(unpriced == 1 ? "" : "s") had no cost reported by the provider (for example speech audio), so real spend may be higher than shown."
+                )
+                .orbFont(.caption).foregroundStyle(ORBTheme.warning)
             }
 
             if !features.isEmpty { charts }
@@ -123,7 +130,11 @@ struct UsageSettingsView: View {
                         AxisValueLabel(format: .dateTime.month(.abbreviated).day(), centered: true)
                     }
                 }
-                .chartYAxis { AxisMarks { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Self.money(d)) } } } }
+                .chartYAxis {
+                    AxisMarks { v in
+                        AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Self.money(d)) } }
+                    }
+                }
                 .chartXSelection(value: $hoveredDay)
                 .frame(height: 130)
                 .help("Hover a bar to see that day's spend")
@@ -218,7 +229,8 @@ struct UsageSettingsView: View {
 
     static func subtitle(firstDate: Date?) -> String {
         let since = firstDate.map { " since \($0.formatted(date: .abbreviated, time: .omitted))" } ?? ""
-        return "Requests ORB saved on this Mac\(since). Other apps and devices using your keys are not included — see “OpenRouter account” above for account-wide figures."
+        return
+            "Requests ORB saved on this Mac\(since). Other apps and devices using your keys are not included — see “OpenRouter account” above for account-wide figures."
     }
 
     static func compact(_ value: Int) -> String {

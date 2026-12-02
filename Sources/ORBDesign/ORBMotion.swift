@@ -70,7 +70,6 @@ extension View {
     }
 }
 
-
 extension ORBMotion {
     /// Reduce Motion from the OS, or the in-app override set to "Reduce".
     static func shouldReduce(system: Bool, defaults: UserDefaults = .standard) -> Bool {

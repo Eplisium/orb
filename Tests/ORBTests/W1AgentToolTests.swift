@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -121,10 +122,12 @@ struct W1AgentRunCommandTests {
 
     @Test("the runner forwards live output before the tool result")
     func runnerForwardsOutput() async throws {
-        let client = AgentW1ToolClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "o1", type: "function", name: "read_file", arguments: #"{"path":"a"}"#),
-            .finishReason(choiceIndex: 0, reason: "tool_calls"),
-        ]])
+        let client = AgentW1ToolClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "o1", type: "function", name: "read_file", arguments: #"{"path":"a"}"#),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ]
+        ])
         let log = AgentW1ToolLog()
         _ = try await NativeAgentRunner.run(
             prompt: "go", modelId: "m", apiKey: "k", workspace: NSTemporaryDirectory(), fullComputerAccess: true,
@@ -137,8 +140,12 @@ struct W1AgentRunCommandTests {
             policy: .computerControl, onEvent: { await log.event($0) }
         )
         let events = await log.events
-        let lastOutput = events.lastIndex { if case .toolOutput = $0 { return true }; return false }
-        let result = events.firstIndex { if case .toolResult = $0 { return true }; return false }
+        let lastOutput = events.lastIndex {
+            if case .toolOutput = $0 { return true }; return false
+        }
+        let result = events.firstIndex {
+            if case .toolResult = $0 { return true }; return false
+        }
         #expect(lastOutput != nil && result != nil && lastOutput! < result!)
     }
 }
@@ -193,8 +200,9 @@ struct W1AgentWritePreviewTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let url = dir.appendingPathComponent("f.txt")
         try "old\n".write(to: url, atomically: true, encoding: .utf8)
-        let call = AssembledAgentToolCall(index: 0, id: "w", type: "function", name: "write_file",
-                                          arguments: agentW1ToolJSON(["path": url.path, "content": "new\n"]))
+        let call = AssembledAgentToolCall(
+            index: 0, id: "w", type: "function", name: "write_file",
+            arguments: agentW1ToolJSON(["path": url.path, "content": "new\n"]))
         let preview = try #require(NativeAgentRunner.approvalPreview(for: call, resolvedPath: url.path))
         #expect(preview.hasPrefix("Overwrites existing file · +1 −1 lines"))
         #expect(preview.contains("-old") && preview.contains("+new"))
@@ -209,9 +217,11 @@ struct W1AgentWritePreviewTests {
         #expect(before.language == "ts")
         #expect(before.body == "import x\nconsole.log(x)\n")
         #expect(before.header.contains("2 lines"))
-        let after = try #require(ToolCallReadablePreview.make(
-            toolName: "write_file", argumentsJSON: args, result: "Modified /p/src/app.ts: +1 −0 lines (now 2 lines, 24 bytes).\n@@ -1,1 +1,2 @@\n import x\n+console.log(x)"
-        ))
+        let after = try #require(
+            ToolCallReadablePreview.make(
+                toolName: "write_file", argumentsJSON: args,
+                result: "Modified /p/src/app.ts: +1 −0 lines (now 2 lines, 24 bytes).\n@@ -1,1 +1,2 @@\n import x\n+console.log(x)"
+            ))
         #expect(after.language == "diff")
         #expect(after.header.hasPrefix("Modified"))
         #expect(after.body.hasPrefix("@@"))
@@ -223,22 +233,28 @@ struct W1AgentWritePreviewTests {
 struct W1AgentTruncatedCallTests {
     private func cutOff(_ id: String) -> [OpenRouterStreamEvent] {
         [
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: id, type: "function", name: "write_file",
-                              arguments: #"{"path":"big.txt","content":"aaaa"#),
+            .toolCallFragment(
+                choiceIndex: 0, toolIndex: 0, id: id, type: "function", name: "write_file",
+                arguments: #"{"path":"big.txt","content":"aaaa"#),
             .finishReason(choiceIndex: 0, reason: "length"),
         ]
     }
 
     @Test("a call cut off by the output limit becomes a tool error and the run continues")
     func recovers() async throws {
-        let client = AgentW1ToolClient([cutOff("t1"), [
-            .contentDelta(choiceIndex: 0, text: "split it"), .finishReason(choiceIndex: 0, reason: "stop"),
-        ]])
+        let client = AgentW1ToolClient([
+            cutOff("t1"),
+            [
+                .contentDelta(choiceIndex: 0, text: "split it"), .finishReason(choiceIndex: 0, reason: "stop"),
+            ],
+        ])
         let log = AgentW1ToolLog()
         let result = try await NativeAgentRunner.run(
             prompt: "write", modelId: "m", apiKey: "k", workspace: NSTemporaryDirectory(), fullComputerAccess: true,
             history: [], client: client,
-            toolExecutor: { call in await log.call(call.name); return .init(content: "ran", isError: false) },
+            toolExecutor: { call in
+                await log.call(call.name); return .init(content: "ran", isError: false)
+            },
             policy: .computerControl, missingApproval: .autoApprove, onEvent: { _ in }
         )
         #expect(result.response == "split it")
@@ -336,8 +352,9 @@ final class AgentW1HugeBodyProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         let total = 50 * 1024 * 1024
-        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
-                                       headerFields: ["Content-Type": Self.contentType, "Content-Length": "\(total)"])!
+        let response = HTTPURLResponse(
+            url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": Self.contentType, "Content-Length": "\(total)"])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         let chunk = Data(repeating: UInt8(ascii: "a"), count: 64 * 1024)
         DispatchQueue.global().async { [self] in

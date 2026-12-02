@@ -1,6 +1,6 @@
 import Foundation
-import Observation
 import ORBCore
+import Observation
 
 // MARK: - Video generation (`POST /videos` + polling)
 
@@ -170,8 +170,10 @@ struct VideoJob: Decodable, Sendable, Equatable {
 
     /// Direct construction for locally-tracked jobs (submit placeholders,
     /// failure records). Wire decoding uses `init(from:)`.
-    init(id: String, status: String, pollingURL: String? = nil, generationId: String? = nil,
-         unsignedURLs: [String]? = nil, error: String? = nil, cost: Double? = nil) {
+    init(
+        id: String, status: String, pollingURL: String? = nil, generationId: String? = nil,
+        unsignedURLs: [String]? = nil, error: String? = nil, cost: Double? = nil
+    ) {
         self.id = id
         self.status = status
         self.pollingURL = pollingURL
@@ -424,8 +426,10 @@ final class VideoGenService {
         guard jobController.persistenceConflicts[record.id] == nil else {
             throw MediaServiceError.resumeUnavailable("resolve the conflicting local job snapshots before polling.")
         }
-        guard let remoteID = record.remoteID?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !remoteID.isEmpty else {
+        guard
+            let remoteID = record.remoteID?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !remoteID.isEmpty
+        else {
             throw MediaServiceError.resumeUnavailable(
                 "the job never received a remote ID, so there is nothing to poll. Resubmitting is a user decision because it can duplicate a paid job."
             )
@@ -512,9 +516,10 @@ final class VideoGenService {
                 }
                 // Polls are sparse snapshots. Omitted cost keeps the last known
                 // price; a reported zero is a real update, never an omission.
-                job = VideoJob(id: next.id, status: next.status, pollingURL: next.pollingURL,
-                               generationId: next.generationId, unsignedURLs: next.unsignedURLs,
-                               error: next.error, cost: next.cost ?? job.cost)
+                job = VideoJob(
+                    id: next.id, status: next.status, pollingURL: next.pollingURL,
+                    generationId: next.generationId, unsignedURLs: next.unsignedURLs,
+                    error: next.error, cost: next.cost ?? job.cost)
                 consecutiveFailures = 0
             } catch is CancellationError {
                 throw CancellationError()
@@ -525,7 +530,8 @@ final class VideoGenService {
                 if mapped.isTransient && consecutiveFailures <= retryPolicy.maxConsecutiveFailures {
                     continue
                 }
-                let note = mapped.isTransient
+                let note =
+                    mapped.isTransient
                     ? "Stopped checking after \(consecutiveFailures) failed attempts: \(mapped.localizedDescription) The job may still be running — Resume to check again."
                     : "Stopped checking: \(mapped.localizedDescription) The job may still be running — Resume to check again."
                 jobController.recordPollFailure(remoteID: job.id, error: note)
@@ -564,7 +570,8 @@ final class VideoGenService {
 
     private func pollRequest(for job: VideoJob) throws -> URLRequest {
         if let reference = job.pollingURL,
-           !reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            !reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
             // Validate the exact origin policy before attaching credentials.
             let url = try MediaEndpointURL.pollingURL(reference)
             return try transport.request(url: url)
@@ -590,7 +597,8 @@ final class VideoGenService {
     /// memory) and validates its content type. Caller owns the file.
     func downloadToFile(remoteID: String, index: Int = 0) async throws -> (URL, String) {
         let (file, contentType) = try await transport.downloadToFile(contentRequest(remoteID: remoteID, index: index))
-        let mime = contentType?.components(separatedBy: ";").first?
+        let mime =
+            contentType?.components(separatedBy: ";").first?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? "video/mp4"
         guard Self.acceptedVideoMIMEs.contains(mime) else {
             try? FileManager.default.removeItem(at: file)
@@ -631,7 +639,8 @@ final class VideoGenService {
             let file: URL
             let mime: String
             if let retained = retainedDownloads[remoteID],
-               FileManager.default.fileExists(atPath: retained.file.path) {
+                FileManager.default.fileExists(atPath: retained.file.path)
+            {
                 (file, mime) = (retained.file, retained.mimeType)
             } else {
                 retainedDownloads[remoteID] = nil
@@ -668,8 +677,10 @@ final class VideoGenService {
     /// still says polling although no loop in this process owns it is
     /// demoted too, so Stop always leaves a job that can be resumed.
     func stopPolling(remoteID: String) {
-        guard pollTasks[remoteID] != nil
-            || jobController.record(remoteID: remoteID)?.pollingState == .polling else { return }
+        guard
+            pollTasks[remoteID] != nil
+                || jobController.record(remoteID: remoteID)?.pollingState == .polling
+        else { return }
         jobController.recordStoppedLocally(remoteID: remoteID)
         AppToasts.jobFinished(.stoppedLocally, kind: "video")
         cancelLoop(remoteID: remoteID)
@@ -755,10 +766,13 @@ final class VideoGenService {
         let journalCount = unsavedJobRecordCount - memoryCount
         var parts: [String] = []
         if journalCount > 0 {
-            parts.append("\(journalCount) unsaved job record(s) are backed by the local recovery journal and can be recovered after restart. Conflicts require a local choice before saving.")
+            parts.append(
+                "\(journalCount) unsaved job record(s) are backed by the local recovery journal and can be recovered after restart. Conflicts require a local choice before saving."
+            )
         }
         if memoryCount > 0 {
-            parts.append("\(memoryCount) job record(s) have latest changes kept only in memory. These changes will be lost when ORB quits; retry saving before closing.")
+            parts.append(
+                "\(memoryCount) job record(s) have latest changes kept only in memory. These changes will be lost when ORB quits; retry saving before closing.")
         }
         if unsavedJobRecordCount == 0 {
             parts.append("Local job recovery needs attention. Saved SQLite records remain durable; see the recovery error below.")

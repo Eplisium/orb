@@ -1,6 +1,6 @@
 import Foundation
-import Observation
 import ORBCore
+import Observation
 
 /// App-facing conversation coordinator. Every asynchronous mutation is scoped
 /// to the run, conversation, and assistant-message IDs captured at start.
@@ -148,9 +148,10 @@ final class ChatService {
     @discardableResult
     func newConversation(modelId: String, mode: PlaygroundMode = .agent, systemPrompt: String = "") -> ChatConversation {
         if let activeID = activeConversation?.id,
-           let index = conversations.firstIndex(where: { $0.id == activeID }),
-           conversations[index].mode == mode,
-           conversations[index].messages.isEmpty {
+            let index = conversations.firstIndex(where: { $0.id == activeID }),
+            conversations[index].mode == mode,
+            conversations[index].messages.isEmpty
+        {
             conversations[index].modelId = modelId
             conversations[index].systemPrompt = systemPrompt
             synchronizeActive(activeID)
@@ -169,7 +170,8 @@ final class ChatService {
     /// (and persists it) instead of silently starting a new session.
     private func prepareActiveConversation(modelId: String, mode: PlaygroundMode) {
         guard let active = activeConversation, active.mode == mode,
-              let index = conversations.firstIndex(where: { $0.id == active.id }) else {
+            let index = conversations.firstIndex(where: { $0.id == active.id })
+        else {
             _ = newConversation(modelId: modelId, mode: mode)
             return
         }
@@ -182,8 +184,9 @@ final class ChatService {
     /// Switches the model of an existing conversation (picker change).
     func switchModel(_ modelId: String, for conversationID: UUID) {
         guard !isRunning(conversationID: conversationID),
-              let index = conversations.firstIndex(where: { $0.id == conversationID }),
-              conversations[index].modelId != modelId else { return }
+            let index = conversations.firstIndex(where: { $0.id == conversationID }),
+            conversations[index].modelId != modelId
+        else { return }
         conversations[index].modelId = modelId
         synchronizeActive(conversationID)
         persistMeta(conversationID)
@@ -304,8 +307,9 @@ final class ChatService {
         conversations[index] = replacement
         agentHistories[conversationID] = history
         synchronizeActive(conversationID)
-        do { try store.saveRecord(.init(conversation: replacement, agentHistory: history)) }
-        catch { lastError = "Could not delete message: \(error.localizedDescription)" }
+        do { try store.saveRecord(.init(conversation: replacement, agentHistory: history)) } catch {
+            lastError = "Could not delete message: \(error.localizedDescription)"
+        }
         return MessageDeletion(conversationID: conversationID, rows: rows)
     }
 
@@ -314,7 +318,8 @@ final class ChatService {
     @discardableResult
     func restoreMessages(_ deletion: MessageDeletion) -> Bool {
         guard !isRunning(conversationID: deletion.conversationID),
-              let index = conversations.firstIndex(where: { $0.id == deletion.conversationID }) else { return false }
+            let index = conversations.firstIndex(where: { $0.id == deletion.conversationID })
+        else { return false }
         var replacement = conversations[index]
         let present = Set(replacement.messages.map(\.id))
         for row in deletion.rows where !present.contains(row.message.id) {
@@ -359,7 +364,8 @@ final class ChatService {
     /// Copy of the conversation up to and including `messageID`.
     func branchConversation(from messageID: UUID, in conversationID: UUID) -> ChatConversation? {
         guard let source = conversations.first(where: { $0.id == conversationID }),
-              let cut = source.messages.firstIndex(where: { $0.id == messageID }) else { return nil }
+            let cut = source.messages.firstIndex(where: { $0.id == messageID })
+        else { return nil }
         return insertCopy(of: source, messages: Array(source.messages[...cut]), titleSuffix: "(branch)")
     }
 
@@ -409,9 +415,10 @@ final class ChatService {
     /// returns its text for the composer. Nil (and nothing changed) on failure.
     func truncateConversation(from messageID: UUID, in conversationID: UUID) -> String? {
         guard !isRunning(conversationID: conversationID),
-              let index = conversations.firstIndex(where: { $0.id == conversationID }),
-              let cut = conversations[index].messages.firstIndex(where: { $0.id == messageID }),
-              conversations[index].messages[cut].role == "user" else { return nil }
+            let index = conversations.firstIndex(where: { $0.id == conversationID }),
+            let cut = conversations[index].messages.firstIndex(where: { $0.id == messageID }),
+            conversations[index].messages[cut].role == "user"
+        else { return nil }
         let text = conversations[index].messages[cut].content
         var replacement = conversations[index]
         replacement.messages.removeSubrange(cut...)
@@ -449,9 +456,10 @@ final class ChatService {
     /// sent (`sendMessage(…, replacing:)` / `sendAgentMessage(…, replacing:)`).
     func beginEdit(from messageID: UUID, in conversationID: UUID) -> ConversationEdit? {
         guard !isRunning(conversationID: conversationID),
-              let conversation = conversations.first(where: { $0.id == conversationID }),
-              let message = conversation.messages.first(where: { $0.id == messageID }),
-              message.role == "user" else { return nil }
+            let conversation = conversations.first(where: { $0.id == conversationID }),
+            let message = conversation.messages.first(where: { $0.id == messageID }),
+            message.role == "user"
+        else { return nil }
         return ConversationEdit(conversationID: conversationID, messageID: messageID, text: message.content, parts: message.parts)
     }
 
@@ -460,7 +468,8 @@ final class ChatService {
     /// message or its conversation was deleted).
     func messagesReplaced(by edit: ConversationEdit) -> [UUID]? {
         guard let conversation = conversations.first(where: { $0.id == edit.conversationID }),
-              let cut = conversation.messages.firstIndex(where: { $0.id == edit.messageID }) else { return nil }
+            let cut = conversation.messages.firstIndex(where: { $0.id == edit.messageID })
+        else { return nil }
         return conversation.messages[cut...].map(\.id)
     }
 
@@ -515,8 +524,7 @@ final class ChatService {
         for record in records where !existing.contains(record.conversation.id) {
             conversations.append(record.conversation)
             agentHistories[record.conversation.id] = record.agentHistory
-            do { try store.saveRecord(record) }
-            catch { lastError = "Could not restore a session: \(error.localizedDescription)" }
+            do { try store.saveRecord(record) } catch { lastError = "Could not restore a session: \(error.localizedDescription)" }
         }
         conversations.sort { $0.lastActivity > $1.lastActivity }
         // Undo restores into the set the delete left: re-activate a restored
@@ -582,8 +590,9 @@ final class ChatService {
         flushPendingEdits()
         prepareActiveConversation(modelId: modelId, mode: .chat)
         guard let conversationID = activeConversation?.id,
-              let conversationIndex = conversations.firstIndex(where: { $0.id == conversationID }),
-              commitEdit(edit, in: conversationID) else { return nil }
+            let conversationIndex = conversations.firstIndex(where: { $0.id == conversationID }),
+            commitEdit(edit, in: conversationID)
+        else { return nil }
 
         var startRows: Set<UUID> = []
         if appendUser {
@@ -601,7 +610,8 @@ final class ChatService {
         }
         let assistant: ChatMessage
         if let replacingAssistant,
-           let assistantIndex = conversations[conversationIndex].messages.firstIndex(where: { $0.id == replacingAssistant.id }) {
+            let assistantIndex = conversations[conversationIndex].messages.firstIndex(where: { $0.id == replacingAssistant.id })
+        {
             assistant = ChatMessage(id: replacingAssistant.id, role: "assistant", content: "", status: .streaming)
             conversations[conversationIndex].messages[assistantIndex] = assistant
         } else {
@@ -626,6 +636,7 @@ final class ChatService {
         )
         if let replacingAssistant { regenerationBackups[context.runID] = replacingAssistant }
         runState = .init(context: context, phase: .connecting)
+        // swift-format-ignore
         ORBLog.stream.info("run start mode=chat model=\(modelId, privacy: .public) run=\(context.runID, privacy: .public) regenerate=\(replacingAssistant != nil, privacy: .public)")
         activityLabel = "Connecting…"
         streamingContent = ""
@@ -759,7 +770,9 @@ final class ChatService {
             if restoreRegeneration(
                 context, message: "Regeneration stopped. Your previous reply was kept.",
                 usage: latestUsage, phase: .interrupted("cancelled")
-            ) { return }
+            ) {
+                return
+            }
             finish(context: context, status: .interrupted, finishReason: "cancelled", usage: latestUsage)
         } catch {
             guard owns(context.runID) else { return }
@@ -780,13 +793,17 @@ final class ChatService {
     /// 750ms timer via `checkpoint(context)`, because a disk write per frame
     /// janked layout on longer answers.
     private func publish(content: String, context: PlaygroundRunContext) {
-        guard owns(context.runID), mutateMessage(context, mutation: { message in
-            // A later delta can extend the last grapheme (accent, ZWJ, CRLF).
-            // Scalar offsets preserve the exact suffix without normalization.
-            let delta = String(content.unicodeScalars.dropFirst(message.content.unicodeScalars.count))
-            message.recordTranscript(.text, text: delta)
-            message.content = content
-        }) else { return }
+        guard owns(context.runID),
+            mutateMessage(
+                context,
+                mutation: { message in
+                    // A later delta can extend the last grapheme (accent, ZWJ, CRLF).
+                    // Scalar offsets preserve the exact suffix without normalization.
+                    let delta = String(content.unicodeScalars.dropFirst(message.content.unicodeScalars.count))
+                    message.recordTranscript(.text, text: delta)
+                    message.content = content
+                })
+        else { return }
         streamingContent = content
         contentPublishCount += 1
         synchronizeActive(context.conversationID)
@@ -814,7 +831,8 @@ final class ChatService {
         reasoningActiveRunID = nil
         _ = mutateMessage(context) { message in
             guard let start = message.reasoningStartedAt else { return }
-            message.reasoningDuration = (message.reasoningDuration ?? 0)
+            message.reasoningDuration =
+                (message.reasoningDuration ?? 0)
                 + max(0, instant.timeIntervalSince(start))
         }
     }
@@ -824,11 +842,13 @@ final class ChatService {
     /// is not worth persisting on every frame.
     private func publishReasoning(_ reasoning: String, context: PlaygroundRunContext) {
         guard owns(context.runID) else { return }
-        _ = mutateMessage(context, mutation: { message in
-            let delta = String(reasoning.unicodeScalars.dropFirst((message.reasoning ?? "").unicodeScalars.count))
-            message.recordTranscript(.reasoning, text: delta)
-            message.reasoning = reasoning
-        })
+        _ = mutateMessage(
+            context,
+            mutation: { message in
+                let delta = String(reasoning.unicodeScalars.dropFirst((message.reasoning ?? "").unicodeScalars.count))
+                message.recordTranscript(.reasoning, text: delta)
+                message.reasoning = reasoning
+            })
         synchronizeActive(context.conversationID)
     }
 
@@ -848,10 +868,12 @@ final class ChatService {
     ) {
         guard owns(context.runID) else { return }
         freezeReasoningDuration(context)
-        _ = mutateMessage(context, mutation: {
-            $0.status = status
-            $0.finishReason = finishReason
-        })
+        _ = mutateMessage(
+            context,
+            mutation: {
+                $0.status = status
+                $0.finishReason = finishReason
+            })
         apply(usage: usage, to: context)
         runState.phase = status == .complete ? .completed : .interrupted(finishReason)
         terminalCleanup(context)
@@ -866,11 +888,13 @@ final class ChatService {
     ) {
         guard owns(context.runID) else { return }
         freezeReasoningDuration(context)
-        _ = mutateMessage(context, mutation: {
-            $0.status = status
-            $0.finishReason = finishReason
-            $0.errorMessage = message
-        })
+        _ = mutateMessage(
+            context,
+            mutation: {
+                $0.status = status
+                $0.finishReason = finishReason
+                $0.errorMessage = message
+            })
         lastError = message
         lastErrorConversationID = context.conversationID
         apply(usage: usage, to: context)
@@ -896,7 +920,8 @@ final class ChatService {
         phase: PlaygroundRunPhase? = nil
     ) -> Bool {
         guard let backup = regenerationBackups.removeValue(forKey: context.runID),
-              mutateMessage(context, mutation: { $0 = backup }) else { return false }
+            mutateMessage(context, mutation: { $0 = backup })
+        else { return false }
         reasoningActiveRunID = nil
         let notice = discardedText.isEmpty || phase != nil ? message : "\(message) Your previous reply was kept."
         lastError = notice
@@ -911,8 +936,9 @@ final class ChatService {
     /// original reply's stored row must not be overwritten by an empty one.
     private func regenerationAwaitingOutput(_ context: PlaygroundRunContext) -> Bool {
         guard regenerationBackups[context.runID] != nil,
-              let message = conversations.first(where: { $0.id == context.conversationID })?
-                .messages.first(where: { $0.id == context.assistantMessageID }) else { return false }
+            let message = conversations.first(where: { $0.id == context.conversationID })?
+                .messages.first(where: { $0.id == context.assistantMessageID })
+        else { return false }
         return message.content.isEmpty && (message.images ?? []).isEmpty
     }
 
@@ -921,10 +947,11 @@ final class ChatService {
         // Stable run IDs keep model accounting idempotent. Mixed Agent usage
         // gets separate priced/unpriced rows, retaining its known lower bound
         // and request counts without re-recording independently billed helpers.
-        (usageLedger ?? .shared).record(context.mode == .agent ? .agent : .chat,
-                                  model: index.map { conversations[$0].modelId } ?? "",
-                                  usage: usage,
-                                  eventID: context.runID.uuidString)
+        (usageLedger ?? .shared).record(
+            context.mode == .agent ? .agent : .chat,
+            model: index.map { conversations[$0].modelId } ?? "",
+            usage: usage,
+            eventID: context.runID.uuidString)
         guard let usage, let index else { return }
         lastUsage = usage
         conversations[index].totalCost += usage.knownCostSubtotal
@@ -934,7 +961,8 @@ final class ChatService {
             tokensPerSecond = Double(completion) / elapsed
         }
         if attachToMessage,
-           let messageIndex = conversations[index].messages.firstIndex(where: { $0.id == context.assistantMessageID }) {
+            let messageIndex = conversations[index].messages.firstIndex(where: { $0.id == context.assistantMessageID })
+        {
             conversations[index].messages[messageIndex].usage = MessageUsage(usage, elapsed: elapsed)
         }
         synchronizeActive(context.conversationID)
@@ -948,7 +976,10 @@ final class ChatService {
         guard owns(context.runID) else { return }
         let now = ContinuousClock.now
         if !force, let lastCheckpoint,
-           lastCheckpoint.duration(to: now) < Self.streamCheckpointInterval { return }
+            lastCheckpoint.duration(to: now) < Self.streamCheckpointInterval
+        {
+            return
+        }
         guard let conversation = conversations.first(where: { $0.id == context.conversationID }) else { return }
         let rows = runRows(context)
         guard !rows.isEmpty else { return }
@@ -1014,6 +1045,7 @@ final class ChatService {
         let finishReason = conversations.first(where: { $0.id == context.conversationID })?
             .messages.first(where: { $0.id == context.assistantMessageID })?.finishReason
         let elapsed = Int(Date().timeIntervalSince(context.startedAt) * 1_000)
+        // swift-format-ignore
         ORBLog.stream.info("run end mode=\(context.mode.rawValue, privacy: .public) run=\(context.runID, privacy: .public) outcome=\(outcome, privacy: .public) finish=\(finishReason ?? "none", privacy: .public) after \(elapsed, privacy: .public) ms")
     }
 
@@ -1103,9 +1135,10 @@ final class ChatService {
             return
         }
         guard let conversationID = activeConversation?.id,
-              let index = conversations.firstIndex(where: { $0.id == conversationID }),
-              let assistantIndex = conversations[index].messages.lastIndex(where: { $0.role == "assistant" }),
-              let userIndex = conversations[index].messages[..<assistantIndex].lastIndex(where: { $0.role == "user" }) else { return }
+            let index = conversations.firstIndex(where: { $0.id == conversationID }),
+            let assistantIndex = conversations[index].messages.lastIndex(where: { $0.role == "assistant" }),
+            let userIndex = conversations[index].messages[..<assistantIndex].lastIndex(where: { $0.role == "user" })
+        else { return }
         let previousAssistant = conversations[index].messages[assistantIndex]
         let prompt = conversations[index].messages[userIndex].content
         conversations[index].modelId = modelId
@@ -1138,8 +1171,9 @@ final class ChatService {
         flushPendingEdits()
         prepareActiveConversation(modelId: modelId, mode: .agent)
         guard let conversationID = activeConversation?.id,
-              let index = conversations.firstIndex(where: { $0.id == conversationID }),
-              commitEdit(edit, in: conversationID) else { return }
+            let index = conversations.firstIndex(where: { $0.id == conversationID }),
+            commitEdit(edit, in: conversationID)
+        else { return }
         let userMessage = ChatMessage(role: "user", content: text)
         conversations[index].messages.append(userMessage)
         if conversations[index].messages.count == 1 { conversations[index].title = Self.derivedTitle(text) }
@@ -1192,7 +1226,8 @@ final class ChatService {
         let opMode = OPMode.isEnabled()
         let policy = ToolPolicy.agentSession(fullComputerAccess: fullComputerAccess, mcpServers: mcpServerProvider(), opMode: opMode)
         lastAgentPolicy = policy
-        let orbControl: (@Sendable (String, String) async -> NativeAgentToolResult)? = opMode
+        let orbControl: (@Sendable (String, String) async -> NativeAgentToolResult)? =
+            opMode
             ? makeORBControlExecutor() : nil
         streamTask = Task { [weak self] in
             guard let self else { return }
@@ -1220,16 +1255,20 @@ final class ChatService {
                 // capped rather than naturally concluded.
                 // Preserve text the user already saw during earlier tool turns;
                 // replacing it with only the final turn makes prose disappear.
-                let visibleResponse = self.agentPendingContent.hasSuffix(result.response)
+                let visibleResponse =
+                    self.agentPendingContent.hasSuffix(result.response)
                     ? self.agentPendingContent
                     : (self.agentPendingContent.isEmpty ? result.response : self.agentPendingContent + "\n\n" + result.response)
-                let body = result.hitToolBudget
+                let body =
+                    result.hitToolBudget
                     ? visibleResponse + "\n\n---\n_Note: this run reached its tool-call budget, so the summary above may be incomplete._"
                     : visibleResponse
-                _ = self.mutateMessage(context, mutation: { message in
-                    message.recordTranscript(.text, text: String(body.unicodeScalars.dropFirst(message.content.unicodeScalars.count)))
-                    message.content = body
-                })
+                _ = self.mutateMessage(
+                    context,
+                    mutation: { message in
+                        message.recordTranscript(.text, text: String(body.unicodeScalars.dropFirst(message.content.unicodeScalars.count)))
+                        message.content = body
+                    })
                 self.synchronizeActive(context.conversationID)
                 self.agentHistories[conversationID] = result.history
                 self.finish(
@@ -1302,7 +1341,8 @@ final class ChatService {
             let addedCharacters: Int
             if let index = agentToolPreviews.firstIndex(where: { $0.id == call.id }) {
                 let previous = agentToolPreviews[index]
-                addedCharacters = max(0, call.arguments.count - previous.arguments.count)
+                addedCharacters =
+                    max(0, call.arguments.count - previous.arguments.count)
                     + max(0, call.name.count - previous.name.count)
                 agentToolPreviews[index] = call
             } else {
@@ -1312,12 +1352,15 @@ final class ChatService {
             agentToolPreviewCoalescer?.submit(agentToolPreviews, addedCharacters: addedCharacters)
         case .toolExecutionStarted(let call):
             agentToolPreviewCoalescer?.flush()
-            _ = mutateMessage(context, mutation: { message in
-                guard var calls = message.toolCalls,
-                      let index = calls.firstIndex(where: { $0.id == call.id }) else { return }
-                calls[index].isExecuting = true
-                message.toolCalls = calls
-            })
+            _ = mutateMessage(
+                context,
+                mutation: { message in
+                    guard var calls = message.toolCalls,
+                        let index = calls.firstIndex(where: { $0.id == call.id })
+                    else { return }
+                    calls[index].isExecuting = true
+                    message.toolCalls = calls
+                })
             synchronizeActive(context.conversationID)
             runState.phase = .executingTool(call.name)
             activityLabel = "Running \(call.name)…"
@@ -1326,15 +1369,20 @@ final class ChatService {
             // A call refused without a prompt (e.g. denied for the session)
             // must not leave the strip saying it waits for approval.
             if runState.phase.isAwaitingApproval { runState.phase = .executingTool(call.name) }
-            _ = mutateMessage(context, mutation: { message in
-                guard var calls = message.toolCalls,
-                      let index = calls.firstIndex(where: { $0.id == call.id }) else { return }
-                calls[index].result = result.content
-                calls[index].isError = result.isError
-                calls[index].isExecuting = false
-                message.toolCalls = calls
-            })
-            insertMessage(ChatMessage(role: "tool", content: result.content, toolCallId: call.id, toolName: call.name), before: context.assistantMessageID, conversationID: context.conversationID)
+            _ = mutateMessage(
+                context,
+                mutation: { message in
+                    guard var calls = message.toolCalls,
+                        let index = calls.firstIndex(where: { $0.id == call.id })
+                    else { return }
+                    calls[index].result = result.content
+                    calls[index].isError = result.isError
+                    calls[index].isExecuting = false
+                    message.toolCalls = calls
+                })
+            insertMessage(
+                ChatMessage(role: "tool", content: result.content, toolCallId: call.id, toolName: call.name), before: context.assistantMessageID,
+                conversationID: context.conversationID)
             // Persist on the same time budget as streamed content instead of
             // forcing a SQLite write per tool result — a tool-heavy run would
             // otherwise hit the disk once per call. The final state is always
@@ -1371,14 +1419,17 @@ final class ChatService {
             // Live tail of a running command. The runner throttles these to a
             // few per second; `.toolResult` replaces it with the full result.
             var changed = false
-            _ = mutateMessage(context, mutation: { message in
-                guard var calls = message.toolCalls,
-                      let index = calls.firstIndex(where: { $0.id == call.id }),
-                      calls[index].isExecuting, calls[index].result != tail else { return }
-                calls[index].result = tail
-                message.toolCalls = calls
-                changed = true
-            })
+            _ = mutateMessage(
+                context,
+                mutation: { message in
+                    guard var calls = message.toolCalls,
+                        let index = calls.firstIndex(where: { $0.id == call.id }),
+                        calls[index].isExecuting, calls[index].result != tail
+                    else { return }
+                    calls[index].result = tail
+                    message.toolCalls = calls
+                    changed = true
+                })
             if changed { synchronizeActive(context.conversationID) }
         default: break
         }
@@ -1419,11 +1470,12 @@ final class ChatService {
                     cards[index].arguments = call.arguments
                     cards[index].argumentsSummary = String(call.arguments.prefix(200))
                 } else {
-                    cards.append(.init(
-                        id: call.id, name: call.name,
-                        argumentsSummary: String(call.arguments.prefix(200)),
-                        arguments: call.arguments
-                    ))
+                    cards.append(
+                        .init(
+                            id: call.id, name: call.name,
+                            argumentsSummary: String(call.arguments.prefix(200)),
+                            arguments: call.arguments
+                        ))
                 }
             }
             message.toolCalls = cards
@@ -1434,13 +1486,15 @@ final class ChatService {
 
     private func publishAgentContent(_ content: String, context: PlaygroundRunContext) {
         guard owns(context.runID) else { return }
-        _ = mutateMessage(context, mutation: { message in
-            // A later delta can extend the last grapheme (accent, ZWJ, CRLF).
-            // Scalar offsets preserve the exact suffix without normalization.
-            let delta = String(content.unicodeScalars.dropFirst(message.content.unicodeScalars.count))
-            message.recordTranscript(.text, text: delta)
-            message.content = content
-        })
+        _ = mutateMessage(
+            context,
+            mutation: { message in
+                // A later delta can extend the last grapheme (accent, ZWJ, CRLF).
+                // Scalar offsets preserve the exact suffix without normalization.
+                let delta = String(content.unicodeScalars.dropFirst(message.content.unicodeScalars.count))
+                message.recordTranscript(.text, text: delta)
+                message.content = content
+            })
         streamingContent = content
         contentPublishCount += 1
         synchronizeActive(context.conversationID)
@@ -1498,14 +1552,16 @@ final class ChatService {
 
     private func mutateMessage(_ context: PlaygroundRunContext, mutation: (inout ChatMessage) -> Void) -> Bool {
         guard let conversationIndex = conversations.firstIndex(where: { $0.id == context.conversationID }),
-              let messageIndex = conversations[conversationIndex].messages.firstIndex(where: { $0.id == context.assistantMessageID }) else { return false }
+            let messageIndex = conversations[conversationIndex].messages.firstIndex(where: { $0.id == context.assistantMessageID })
+        else { return false }
         mutation(&conversations[conversationIndex].messages[messageIndex])
         return true
     }
 
     private func insertMessage(_ message: ChatMessage, before messageID: UUID, conversationID: UUID) {
         guard let conversationIndex = conversations.firstIndex(where: { $0.id == conversationID }),
-              let messageIndex = conversations[conversationIndex].messages.firstIndex(where: { $0.id == messageID }) else { return }
+            let messageIndex = conversations[conversationIndex].messages.firstIndex(where: { $0.id == messageID })
+        else { return }
         conversations[conversationIndex].messages.insert(message, at: messageIndex)
         runInsertedMessageIDs.insert(message.id)
         synchronizeActive(conversationID)
@@ -1513,7 +1569,8 @@ final class ChatService {
 
     private func synchronizeActive(_ conversationID: UUID) {
         guard activeConversation?.id == conversationID,
-              let conversation = conversations.first(where: { $0.id == conversationID }) else { return }
+            let conversation = conversations.first(where: { $0.id == conversationID })
+        else { return }
         activeConversation = conversation
     }
 
@@ -1552,21 +1609,23 @@ final class ChatService {
                 // model turn of the run), so replaying them here would splice
                 // unrelated, partly unsigned blocks into one turn and the
                 // provider answers HTTP 400. They are a continuity hint only.
-                history.append(.init(
-                    role: "assistant",
-                    content: nil,
-                    toolCalls: apiCalls
-                ))
+                history.append(
+                    .init(
+                        role: "assistant",
+                        content: nil,
+                        toolCalls: apiCalls
+                    ))
                 for call in pairedCalls {
                     guard let result = toolResults[call.id] else { continue }
                     history.append(.init(role: "tool", content: result.content, toolCallId: call.id, name: call.name))
                 }
             }
             if !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, message.status != .failed {
-                history.append(.init(
-                    role: "assistant",
-                    content: message.content
-                ))
+                history.append(
+                    .init(
+                        role: "assistant",
+                        content: message.content
+                    ))
             }
         }
         return history
@@ -1577,8 +1636,7 @@ final class ChatService {
             pendingPromptSave?.task.cancel()
             pendingPromptSave = nil
         }
-        do { try saveRecord(conversationID) }
-        catch { lastError = "Could not save conversation: \(error.localizedDescription)" }
+        do { try saveRecord(conversationID) } catch { lastError = "Could not save conversation: \(error.localizedDescription)" }
     }
 
     /// Conversation row plus just `rows` (CORE-4). No rows → the conversation
@@ -1600,8 +1658,9 @@ final class ChatService {
     /// Conversation row only (title/model/prompt/totals) — no message rows.
     private func persistMeta(_ conversationID: UUID) {
         guard let conversation = conversations.first(where: { $0.id == conversationID }) else { return }
-        do { try store.saveConversationMeta(.init(conversation: conversation, agentHistory: agentHistories[conversationID] ?? [])) }
-        catch { lastError = "Could not save conversation: \(error.localizedDescription)" }
+        do { try store.saveConversationMeta(.init(conversation: conversation, agentHistory: agentHistories[conversationID] ?? [])) } catch {
+            lastError = "Could not save conversation: \(error.localizedDescription)"
+        }
     }
 
     private func saveRecord(_ conversationID: UUID) throws {

@@ -1,10 +1,14 @@
-import Testing
 import Foundation
 import SQLite3
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
-private func cm(_ id: String, prompt: String = "0.000001", cache: String? = nil, pricing: Pricing? = nil, maxOut: Int? = nil, iq: Double? = nil, cutoff: String? = nil, params: [String] = []) -> ModelInfo {
+private func cm(
+    _ id: String, prompt: String = "0.000001", cache: String? = nil, pricing: Pricing? = nil, maxOut: Int? = nil, iq: Double? = nil, cutoff: String? = nil,
+    params: [String] = []
+) -> ModelInfo {
     ModelInfo(
         id: id, canonicalSlug: nil, huggingFaceId: nil, name: "N \(id)", created: nil, description: nil, contextLength: 1000,
         architecture: Architecture(modality: nil, inputModalities: ["text"], outputModalities: ["text"], tokenizer: nil, instructType: nil),
@@ -20,7 +24,8 @@ private func cm(_ id: String, prompt: String = "0.000001", cache: String? = nil,
 struct ComparePanelDataTests {
     @Test("New rows: max output, cache price, intelligence, cutoff, parameters")
     func rows() {
-        let c = ComparisonColumn.make(model: cm("a/1", cache: "0.0000001", maxOut: 64_000, iq: 61.25, cutoff: "2025-06", params: ["tools", "seed"]), endpoints: nil)
+        let c = ComparisonColumn.make(
+            model: cm("a/1", cache: "0.0000001", maxOut: 64_000, iq: 61.25, cutoff: "2025-06", params: ["tools", "seed"]), endpoints: nil)
         #expect(c.maxOutput == "64K")
         #expect(c.cachePrice == "$0.10 / 1M")
         #expect(c.intelligence == "61.2" || c.intelligence == "61.3")

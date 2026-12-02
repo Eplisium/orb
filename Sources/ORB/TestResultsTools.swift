@@ -6,9 +6,11 @@ import ORBCore
 // Pure functions so each rule is unit-testable without the view.
 
 enum TestResultsCSV {
-    static let header = ["id", "timestamp", "scenario_id", "scenario_title", "category", "model_id",
-                         "result", "cost_usd", "latency_ms", "prompt_tokens", "completion_tokens",
-                         "total_tokens", "error", "output_path", "ttft_ms", "tokens_per_sec"]
+    static let header = [
+        "id", "timestamp", "scenario_id", "scenario_title", "category", "model_id",
+        "result", "cost_usd", "latency_ms", "prompt_tokens", "completion_tokens",
+        "total_tokens", "error", "output_path", "ttft_ms", "tokens_per_sec",
+    ]
 
     /// RFC 4180: CRLF line endings; fields containing comma, quote, CR or LF
     /// are quoted with embedded quotes doubled. Unknown cost (stored as 0) is
@@ -27,7 +29,7 @@ enum TestResultsCSV {
                 String(r.latencyMs), String(r.promptTokens), String(r.completionTokens),
                 String(r.totalTokens), safeText(r.errorMessage ?? ""), safeText(r.outputPath ?? ""),
                 r.ttftMs.map(String.init) ?? "",
-                r.tokensPerSec.map { String(format: "%.2f", $0) } ?? ""
+                r.tokensPerSec.map { String(format: "%.2f", $0) } ?? "",
             ]
             if includeResponses { values.append(safeText(r.response)) }
             lines.append(values.map(field).joined(separator: ","))
@@ -63,8 +65,10 @@ enum TestRerunPlanner {
     /// per-scenario batches. A pair whose *latest* result passed is skipped
     /// (it was already rerun successfully). Order: scenarios by most recent
     /// failure, models by first appearance; chunks respect the model cap.
-    static func batches(from results: [TestRunResult],
-                        cap: Int = TestBatchSelection.maximumModels) -> [TestRerunBatch] {
+    static func batches(
+        from results: [TestRunResult],
+        cap: Int = TestBatchSelection.maximumModels
+    ) -> [TestRerunBatch] {
         let newestFirst = results.sorted { $0.timestamp > $1.timestamp }
         var seenPairs = Set<String>()
         var scenarioOrder: [String] = []
@@ -128,8 +132,10 @@ enum ModelLeaderboard {
 
     /// Leaderboard input from full experiment records: user cancellations
     /// are not model failures, so they are excluded (TESTS-7).
-    static func summaries(_ records: [ExperimentRunRecord], mode: ModeFilter = .all,
-                          scenarioID: String? = nil) -> [ExperimentRunSummary] {
+    static func summaries(
+        _ records: [ExperimentRunRecord], mode: ModeFilter = .all,
+        scenarioID: String? = nil
+    ) -> [ExperimentRunSummary] {
         records.filter { record in
             guard record.completionStatus != .cancelled else { return false }
             if let scenarioID, record.scenarioID != scenarioID { return false }
@@ -140,9 +146,10 @@ enum ModelLeaderboard {
             case .projectBuilds: return !isText
             }
         }.map {
-            ExperimentRunSummary(modelID: $0.modelID, verdict: $0.verdict.rawValue,
-                                 latencySeconds: max(0, $0.finishedAt.timeIntervalSince($0.startedAt)),
-                                 knownCost: $0.spend.knownCostUSD)
+            ExperimentRunSummary(
+                modelID: $0.modelID, verdict: $0.verdict.rawValue,
+                latencySeconds: max(0, $0.finishedAt.timeIntervalSince($0.startedAt)),
+                knownCost: $0.spend.knownCostUSD)
         }
     }
 
@@ -158,9 +165,10 @@ enum ModelLeaderboard {
             let latencies: [Double] = items.map(\.latencySeconds)
             let knownCost: Double = items.compactMap(\.knownCost).reduce(0, +)
             let unknownCostRuns = items.filter { $0.knownCost == nil }.count
-            rows.append(ModelLeaderboardRow(
-                modelID: model, runs: items.count, passed: passed, unverified: unverified,
-                medianLatency: median(latencies), knownCost: knownCost, unknownCostRuns: unknownCostRuns))
+            rows.append(
+                ModelLeaderboardRow(
+                    modelID: model, runs: items.count, passed: passed, unverified: unverified,
+                    medianLatency: median(latencies), knownCost: knownCost, unknownCostRuns: unknownCostRuns))
         }
         return rows.sorted(by: ranksBefore)
     }
@@ -199,8 +207,11 @@ enum ProjectHTMLFinder {
     static func find(in root: URL, maxDepth: Int = maxDepth, limit: Int = maxResults) -> [URL] {
         let fm = FileManager.default
         let base = root.standardizedFileURL.resolvingSymlinksInPath()
-        guard let enumerator = fm.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
-                                             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        guard
+            let enumerator = fm.enumerator(
+                at: base, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants])
+        else { return [] }
         var found: [URL] = []
         for case let url as URL in enumerator {
             let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])

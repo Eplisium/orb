@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -29,11 +30,13 @@ private actor ToolRecorder {
 struct NativeAgentRunnerStreamingTests {
     @Test("final text is observable before completion")
     func streamedFinalText() async throws {
-        let client = AgentFixtureClient([[
-            .contentDelta(choiceIndex: 0, text: "hel"),
-            .contentDelta(choiceIndex: 0, text: "lo"),
-            .finishReason(choiceIndex: 0, reason: "stop")
-        ]])
+        let client = AgentFixtureClient([
+            [
+                .contentDelta(choiceIndex: 0, text: "hel"),
+                .contentDelta(choiceIndex: 0, text: "lo"),
+                .finishReason(choiceIndex: 0, reason: "stop"),
+            ]
+        ])
         let events = EventRecorder()
         let result = try await NativeAgentRunner.run(
             prompt: "hi", modelId: "test/model", apiKey: "fixture", workspace: "/tmp",
@@ -47,13 +50,16 @@ struct NativeAgentRunnerStreamingTests {
 
     @Test("split tool fragments assemble and execute once")
     func splitToolCall() async throws {
-        let client = AgentFixtureClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "read_", arguments: "{\"pa"),
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: nil, type: nil, name: "file", arguments: "th\":\"a\"}"),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [
-            .contentDelta(choiceIndex: 0, text: "done"), .finishReason(choiceIndex: 0, reason: "stop")
-        ]])
+        let client = AgentFixtureClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call-1", type: "function", name: "read_", arguments: "{\"pa"),
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: nil, type: nil, name: "file", arguments: "th\":\"a\"}"),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ],
+            [
+                .contentDelta(choiceIndex: 0, text: "done"), .finishReason(choiceIndex: 0, reason: "stop"),
+            ],
+        ])
         let tools = ToolRecorder()
         _ = try await NativeAgentRunner.run(
             prompt: "read", modelId: "test/model", apiKey: "fixture", workspace: "/tmp",
@@ -69,11 +75,13 @@ struct NativeAgentRunnerStreamingTests {
 
     @Test("two calls retain IDs and sequential result order")
     func orderedCalls() async throws {
-        let client = AgentFixtureClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "a", type: "function", name: "read_file", arguments: "{}"),
-            .toolCallFragment(choiceIndex: 0, toolIndex: 1, id: "b", type: "function", name: "list_directory", arguments: "{}"),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [.contentDelta(choiceIndex: 0, text: "ok"), .done]])
+        let client = AgentFixtureClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "a", type: "function", name: "read_file", arguments: "{}"),
+                .toolCallFragment(choiceIndex: 0, toolIndex: 1, id: "b", type: "function", name: "list_directory", arguments: "{}"),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ], [.contentDelta(choiceIndex: 0, text: "ok"), .done],
+        ])
         let tools = ToolRecorder()
         let result = try await NativeAgentRunner.run(
             prompt: "go", modelId: "m", apiKey: "fixture", workspace: "/tmp", fullComputerAccess: true,
@@ -85,13 +93,16 @@ struct NativeAgentRunnerStreamingTests {
 
     @Test("empty phantom tool entries do not fail an otherwise valid turn")
     func ignoresEmptyPhantomToolEntries() async throws {
-        let client = AgentFixtureClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "real", type: "function", name: "run_command", arguments: "{}"),
-            .toolCallFragment(choiceIndex: 0, toolIndex: 1, id: "phantom", type: "function", name: nil, arguments: ""),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [
-            .contentDelta(choiceIndex: 0, text: "done"), .finishReason(choiceIndex: 0, reason: "stop")
-        ]])
+        let client = AgentFixtureClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "real", type: "function", name: "run_command", arguments: "{}"),
+                .toolCallFragment(choiceIndex: 0, toolIndex: 1, id: "phantom", type: "function", name: nil, arguments: ""),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ],
+            [
+                .contentDelta(choiceIndex: 0, text: "done"), .finishReason(choiceIndex: 0, reason: "stop"),
+            ],
+        ])
         let tools = ToolRecorder()
         let events = EventRecorder()
 
@@ -104,10 +115,11 @@ struct NativeAgentRunnerStreamingTests {
 
         #expect(result.response == "done")
         #expect(await tools.calls.map(\.id) == ["real"])
-        #expect(await !events.values.contains { event in
-            guard case .toolCallUpdated(let call) = event else { return false }
-            return call.id == "phantom"
-        })
+        #expect(
+            await !events.values.contains { event in
+                guard case .toolCallUpdated(let call) = event else { return false }
+                return call.id == "phantom"
+            })
     }
 
     // Wave 1 (AGENT-7): a cut-off call is still never executed, but it now
@@ -124,17 +136,17 @@ struct NativeAgentRunnerStreamingTests {
                     name: "run_command",
                     arguments: "{\"command\":\"touch /tmp/orb-truncated\"}"
                 ),
-                .finishReason(choiceIndex: 0, reason: "length")
+                .finishReason(choiceIndex: 0, reason: "length"),
             ],
-            [.contentDelta(choiceIndex: 0, text: "done"), .finishReason(choiceIndex: 0, reason: "stop")]
+            [.contentDelta(choiceIndex: 0, text: "done"), .finishReason(choiceIndex: 0, reason: "stop")],
         ])
         let tools = ToolRecorder()
 
         let result = try await NativeAgentRunner.run(
-                prompt: "run it", modelId: "test/model", apiKey: "test-key", workspace: "/tmp",
-                fullComputerAccess: true, history: [], client: client,
-                toolExecutor: { try await tools.execute($0) }, missingApproval: .autoApprove, onEvent: { _ in }
-            )
+            prompt: "run it", modelId: "test/model", apiKey: "test-key", workspace: "/tmp",
+            fullComputerAccess: true, history: [], client: client,
+            toolExecutor: { try await tools.execute($0) }, missingApproval: .autoApprove, onEvent: { _ in }
+        )
         #expect(result.response == "done")
         #expect(result.toolMessages.first?.content.contains("cut off") == true)
 
@@ -143,13 +155,16 @@ struct NativeAgentRunnerStreamingTests {
 
     @Test("a malformed call does not discard valid sibling calls")
     func recoversFromOneBadCall() async throws {
-        let client = AgentFixtureClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "good", type: "function", name: "run_command", arguments: "{\"command\":\"ls\"}"),
-            .toolCallFragment(choiceIndex: 0, toolIndex: 1, id: "bad", type: "function", name: "run_command", arguments: "{\"command\":"),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [
-            .contentDelta(choiceIndex: 0, text: "recovered"), .finishReason(choiceIndex: 0, reason: "stop")
-        ]])
+        let client = AgentFixtureClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "good", type: "function", name: "run_command", arguments: "{\"command\":\"ls\"}"),
+                .toolCallFragment(choiceIndex: 0, toolIndex: 1, id: "bad", type: "function", name: "run_command", arguments: "{\"command\":"),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ],
+            [
+                .contentDelta(choiceIndex: 0, text: "recovered"), .finishReason(choiceIndex: 0, reason: "stop"),
+            ],
+        ])
         let tools = ToolRecorder()
 
         let result = try await NativeAgentRunner.run(
@@ -168,11 +183,13 @@ struct NativeAgentRunnerStreamingTests {
 
     @Test("provider argument quirks are normalized before execution")
     func normalizesProviderQuirks() async throws {
-        let client = AgentFixtureClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "a", type: "function", name: "run_command", arguments: "{\"command\":\"uptime\"}   "),
-            .toolCallFragment(choiceIndex: 0, toolIndex: 1, id: "b", type: "function", name: "list_directory", arguments: ""),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [.contentDelta(choiceIndex: 0, text: "ok"), .finishReason(choiceIndex: 0, reason: "stop")]])
+        let client = AgentFixtureClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "a", type: "function", name: "run_command", arguments: "{\"command\":\"uptime\"}   "),
+                .toolCallFragment(choiceIndex: 0, toolIndex: 1, id: "b", type: "function", name: "list_directory", arguments: ""),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ], [.contentDelta(choiceIndex: 0, text: "ok"), .finishReason(choiceIndex: 0, reason: "stop")],
+        ])
         let tools = ToolRecorder()
 
         _ = try await NativeAgentRunner.run(
@@ -190,9 +207,11 @@ struct NativeAgentRunnerStreamingTests {
     func summedUsage() async throws {
         let one = ChatUsage(promptTokens: 10, completionTokens: 2, totalTokens: 12, cost: 0.1)
         let two = ChatUsage(promptTokens: 20, completionTokens: 3, totalTokens: 23, cost: 0.2)
-        let client = AgentFixtureClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "a", type: "function", name: "x", arguments: "{}"), .usage(one), .done
-        ], [.contentDelta(choiceIndex: 0, text: "ok"), .usage(two), .done]])
+        let client = AgentFixtureClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "a", type: "function", name: "x", arguments: "{}"), .usage(one), .done,
+            ], [.contentDelta(choiceIndex: 0, text: "ok"), .usage(two), .done],
+        ])
         let result = try await NativeAgentRunner.run(
             prompt: "go", modelId: "m", apiKey: "fixture", workspace: "/tmp", fullComputerAccess: true,
             history: [], client: client, toolExecutor: { _ in .init(content: "ok", isError: false) }, onEvent: { _ in }
@@ -205,13 +224,16 @@ struct NativeAgentRunnerStreamingTests {
 
     @Test("a tool-call id reused on a later turn is renamed and every call stays paired")
     func reusedIdsAreRenamed() async throws {
-        let client = AgentFixtureClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call_0", type: "function", name: "run_command", arguments: "{}"),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call_0", type: "function", name: "run_command", arguments: "{}"),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [.contentDelta(choiceIndex: 0, text: "ok"), .done]])
+        let client = AgentFixtureClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call_0", type: "function", name: "run_command", arguments: "{}"),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ],
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "call_0", type: "function", name: "run_command", arguments: "{}"),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ], [.contentDelta(choiceIndex: 0, text: "ok"), .done],
+        ])
         let tools = ToolRecorder()
         let result = try await NativeAgentRunner.run(
             prompt: "go", modelId: "test/model", apiKey: "test-key", workspace: "/tmp",
@@ -231,13 +253,16 @@ struct NativeAgentRunnerStreamingTests {
 
     @Test("an id reused after a rejected call is renamed and its tool message is paired")
     func reusedIdAfterRejection() async throws {
-        let client = AgentFixtureClient([[
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "t1", type: "function", name: "run_command", arguments: #"{\"#),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [
-            .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "t1", type: "function", name: "run_command", arguments: "{}"),
-            .finishReason(choiceIndex: 0, reason: "tool_calls")
-        ], [.contentDelta(choiceIndex: 0, text: "ok"), .done]])
+        let client = AgentFixtureClient([
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "t1", type: "function", name: "run_command", arguments: #"{\"#),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ],
+            [
+                .toolCallFragment(choiceIndex: 0, toolIndex: 0, id: "t1", type: "function", name: "run_command", arguments: "{}"),
+                .finishReason(choiceIndex: 0, reason: "tool_calls"),
+            ], [.contentDelta(choiceIndex: 0, text: "ok"), .done],
+        ])
         let tools = ToolRecorder()
         let result = try await NativeAgentRunner.run(
             prompt: "go", modelId: "test/model", apiKey: "test-key", workspace: "/tmp",

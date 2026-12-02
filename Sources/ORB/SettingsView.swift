@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// Settings: General (appearance, prices, notifications, security, updates,
 /// about), Accounts & Keys, Usage & Credits, MCP and Advanced (network,
@@ -148,13 +148,17 @@ struct SettingsView: View {
 
     private var securitySection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SettingsSectionHeader("Security", symbol: "lock.fill",
-                                  subtitle: LockCopy.settingsDescription(biometric: appLock.biometricName))
+            SettingsSectionHeader(
+                "Security", symbol: "lock.fill",
+                subtitle: LockCopy.settingsDescription(biometric: appLock.biometricName))
 
-            Toggle("Require unlock at launch", isOn: Binding(
-                get: { appLock.isEnabled },
-                set: { appLock.setEnabled($0) }
-            ))
+            Toggle(
+                "Require unlock at launch",
+                isOn: Binding(
+                    get: { appLock.isEnabled },
+                    set: { appLock.setEnabled($0) }
+                )
+            )
             .toggleStyle(.switch)
 
             Picker("Auto-lock when idle", selection: $idleMinutes) {
@@ -189,14 +193,19 @@ struct SettingsView: View {
     private var opModeControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             SettingsSubheading("OP Mode")
-            Text("Skips the approval prompt for risky agent tools: terminal commands, computer control and MCP tools. The agent can then run them without asking. It does not change what the agent is allowed to use: Web Only and Computer Access still apply.")
-                .orbFont(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle("Run risky tools without asking", isOn: Binding(
-                get: { opMode },
-                set: { on in if on { confirmOPMode = true } else { opMode = false } }
-            ))
+            Text(
+                "Skips the approval prompt for risky agent tools: terminal commands, computer control and MCP tools. The agent can then run them without asking. It does not change what the agent is allowed to use: Web Only and Computer Access still apply."
+            )
+            .orbFont(.footnote)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            Toggle(
+                "Run risky tools without asking",
+                isOn: Binding(
+                    get: { opMode },
+                    set: { on in if on { confirmOPMode = true } else { opMode = false } }
+                )
+            )
             .toggleStyle(.switch)
             if opMode {
                 SettingsNotice(kind: .warning, message: "OP Mode is on. Agent commands run immediately.")
@@ -218,8 +227,9 @@ struct SettingsView: View {
 
     private var updatesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SettingsSectionHeader("Updates", symbol: "arrow.down.circle",
-                                  subtitle: "ORB asks GitHub (no account, no keys sent) whether a newer release of ORB exists. Nothing is downloaded or installed automatically.")
+            SettingsSectionHeader(
+                "Updates", symbol: "arrow.down.circle",
+                subtitle: "ORB asks GitHub (no account, no keys sent) whether a newer release of ORB exists. Nothing is downloaded or installed automatically.")
             Toggle("Check for updates once a day", isOn: $autoCheckUpdates)
                 .toggleStyle(.switch)
             HStack(spacing: 10) {
@@ -243,8 +253,9 @@ struct SettingsView: View {
 
     private var apiKeySection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SettingsSectionHeader("Inference Key", symbol: "key.fill",
-                                  subtitle: ManagementKeyPanel.inferenceExplanation)
+            SettingsSectionHeader(
+                "Inference Key", symbol: "key.fill",
+                subtitle: ManagementKeyPanel.inferenceExplanation)
 
             SettingsStatusRow(
                 tone: inference.hasKey ? .ok : .attention,
@@ -324,7 +335,9 @@ struct SettingsView: View {
         guard inference.canSave else { return }
         let trimmed = inference.trimmedDraft
         var failure: String?
-        if keySave.run({ failure = KeychainManager.saveAPIKey(trimmed); return failure }) {
+        if keySave.run({
+            failure = KeychainManager.saveAPIKey(trimmed); return failure
+        }) {
             inference.didSave(masked: KeychainManager.maskedKey)
             Task { await refreshAccount() }
         } else {
@@ -341,8 +354,9 @@ struct SettingsView: View {
 
     private var managementKeySection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SettingsSectionHeader("Management Key", symbol: "lock.shield",
-                                  subtitle: ManagementKeyPanel.explanation)
+            SettingsSectionHeader(
+                "Management Key", symbol: "lock.shield",
+                subtitle: ManagementKeyPanel.explanation)
 
             SettingsStatusRow(
                 tone: account.hasManagementKey ? .ok : .neutral,
@@ -413,8 +427,10 @@ struct SettingsView: View {
 
     private var creditsSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SettingsSectionHeader("OpenRouter Account · Balance", symbol: "dollarsign.circle.fill",
-                                  subtitle: "Account-wide, from OpenRouter. Includes every app and device using your keys.") {
+            SettingsSectionHeader(
+                "OpenRouter Account · Balance", symbol: "dollarsign.circle.fill",
+                subtitle: "Account-wide, from OpenRouter. Includes every app and device using your keys."
+            ) {
                 SettingsRefreshButton(isLoading: account.isLoadingCredits, help: "Refresh credits") {
                     Task { await account.fetchCredits() }
                 }
@@ -427,12 +443,15 @@ struct SettingsView: View {
             } else if let credits = account.credits {
                 let usedShare = credits.totalCredits > 0 ? min(credits.totalUsage / credits.totalCredits, 1) : 0
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
-                    CreditCard(title: "Remaining", value: ORBMoney.format(credits.remaining), icon: "wallet.bifold.fill",
-                               color: credits.remaining > 0 ? ORBTheme.success : ORBTheme.danger)
+                    CreditCard(
+                        title: "Remaining", value: ORBMoney.format(credits.remaining), icon: "wallet.bifold.fill",
+                        color: credits.remaining > 0 ? ORBTheme.success : ORBTheme.danger)
                     CreditCard(title: "Total purchased", value: ORBMoney.format(credits.totalCredits), icon: "banknote.fill", color: ORBTheme.accent)
-                    CreditCard(title: "Used (all time)", value: ORBMoney.format(credits.totalUsage), icon: "chart.line.downtrend.xyaxis", color: ORBTheme.warning)
-                    CreditCard(title: "Used share", value: credits.totalCredits > 0 ? String(format: "%.1f%%", usedShare * 100) : "—",
-                               icon: "percent", color: ORBTheme.info)
+                    CreditCard(
+                        title: "Used (all time)", value: ORBMoney.format(credits.totalUsage), icon: "chart.line.downtrend.xyaxis", color: ORBTheme.warning)
+                    CreditCard(
+                        title: "Used share", value: credits.totalCredits > 0 ? String(format: "%.1f%%", usedShare * 100) : "—",
+                        icon: "percent", color: ORBTheme.info)
                 }
 
                 if credits.totalCredits > 0 {
@@ -471,8 +490,10 @@ struct SettingsView: View {
 
     private var activitySection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SettingsSectionHeader("OpenRouter Account · Last 30 Days", symbol: "chart.bar.fill",
-                                  subtitle: "Account-wide activity reported by OpenRouter for the last 30 UTC days.") {
+            SettingsSectionHeader(
+                "OpenRouter Account · Last 30 Days", symbol: "chart.bar.fill",
+                subtitle: "Account-wide activity reported by OpenRouter for the last 30 UTC days."
+            ) {
                 SettingsRefreshButton(isLoading: account.isLoadingActivity, help: "Refresh activity") {
                     Task { await account.fetchActivity() }
                 }
@@ -555,8 +576,10 @@ struct SettingsView: View {
 
     private var keyInfoSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SettingsSectionHeader("Current Inference Key", symbol: "gauge.with.dots.needle.67percent",
-                                  subtitle: "Limits and spend OpenRouter reports for the inference key above.") {
+            SettingsSectionHeader(
+                "Current Inference Key", symbol: "gauge.with.dots.needle.67percent",
+                subtitle: "Limits and spend OpenRouter reports for the inference key above."
+            ) {
                 SettingsRefreshButton(isLoading: false, help: "Refresh key info") {
                     Task { await directory.fetchKeyInfo() }
                 }
@@ -622,8 +645,10 @@ struct SettingsView: View {
 
     private var storageSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SettingsSectionHeader("Storage & Diagnostics", symbol: "internaldrive",
-                                  subtitle: "Disk space ORB's own data uses on this Mac.") {
+            SettingsSectionHeader(
+                "Storage & Diagnostics", symbol: "internaldrive",
+                subtitle: "Disk space ORB's own data uses on this Mac."
+            ) {
                 SettingsRefreshButton(isLoading: storage.isMeasuring, help: "Measure again") {
                     Task { await storage.refresh() }
                 }
@@ -634,7 +659,8 @@ struct SettingsView: View {
                 Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
                     storageRow("Database", StorageFormat.bytes(report.databaseBytes))
                     storageRow("Database journal (WAL)", StorageFormat.bytes(report.walBytes))
-                    storageRow("Saved media", "\(StorageFormat.bytes(report.assetsBytes)) · \(report.assetFileCount) file\(report.assetFileCount == 1 ? "" : "s")")
+                    storageRow(
+                        "Saved media", "\(StorageFormat.bytes(report.assetsBytes)) · \(report.assetFileCount) file\(report.assetFileCount == 1 ? "" : "s")")
                     storageRow("Recovery backups", "\(StorageFormat.bytes(report.recoveryBackupBytes)) · \(report.recoveryBackupCount)")
                     Divider().gridCellUnsizedAxes(.horizontal)
                     storageRow("Total", StorageFormat.bytes(report.totalBytes), emphasized: true)
@@ -682,8 +708,10 @@ struct SettingsView: View {
 
     private var providersSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            SettingsSectionHeader("Provider Directory", symbol: "building.2.fill",
-                                  subtitle: "Read-only: the inference providers that serve models on OpenRouter.") {
+            SettingsSectionHeader(
+                "Provider Directory", symbol: "building.2.fill",
+                subtitle: "Read-only: the inference providers that serve models on OpenRouter."
+            ) {
                 SettingsRefreshButton(isLoading: false, help: "Refresh providers") {
                     Task { await directory.fetchProviders() }
                 }
@@ -798,19 +826,23 @@ struct ManagementKeyPanel {
     // MARK: Copy (section 7.7 — confirmations name the exact target and effect)
 
     /// Inference-key copy: what it powers, and explicitly what it doesn't.
-    static let inferenceExplanation = "Your OpenRouter inference (API) key is stored in the macOS Keychain. ORB uses it for Chat, Agent, and Generate (images, video, speech, embeddings). Account-wide credits and activity need the optional management key below."
+    static let inferenceExplanation =
+        "Your OpenRouter inference (API) key is stored in the macOS Keychain. ORB uses it for Chat, Agent, and Generate (images, video, speech, embeddings). Account-wide credits and activity need the optional management key below."
 
-    static let explanation = "Optional. A management key unlocks account-wide credits, usage activity, and administration on OpenRouter. Chat and media generation keep working with your inference key — they never use this one."
+    static let explanation =
+        "Optional. A management key unlocks account-wide credits, usage activity, and administration on OpenRouter. Chat and media generation keep working with your inference key — they never use this one."
 
     static let removeTitle = "Remove the management key?"
 
-    static let removeMessage = "Credits, activity, and administration will be unavailable until another management key is saved. Chat keeps working with your inference key."
+    static let removeMessage =
+        "Credits, activity, and administration will be unavailable until another management key is saved. Chat keeps working with your inference key."
 
     static let removeButtonLabel = "Remove Management Key"
 
     /// Removing the inference key leaves the management key, and with it
     /// credits and activity, untouched; the confirmation says so.
-    static let removeInferenceMessage = "Chat, Agent, and Generate will be unavailable until another inference key is saved. Credits and activity use the management key and are not affected."
+    static let removeInferenceMessage =
+        "Chat, Agent, and Generate will be unavailable until another inference key is saved. Credits and activity use the management key and are not affected."
 
     static let creditsEmptyMessage = "Click the refresh button to load your credits."
 
@@ -881,4 +913,3 @@ struct CreditCard: View {
         .accessibilityElement(children: .combine)
     }
 }
-

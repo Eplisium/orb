@@ -87,6 +87,7 @@ actor MCPHTTPConnection: MCPServerConnection {
             try check(gen)
             isReady = true
             finishStartup(gen, with: nil)
+            // swift-format-ignore
             ORBLog.mcp.info("remote server connected name=\(self.config.name, privacy: .private) tools=\(self.tools.count, privacy: .public) after \(ORBLog.milliseconds(since: startedAt), privacy: .public) ms")
         } catch {
             let failure: Error = Task.isCancelled ? CancellationError() : error
@@ -96,6 +97,7 @@ actor MCPHTTPConnection: MCPServerConnection {
                 closeSession(with: failure, sendDelete: true)
                 if !(failure is CancellationError) { lastError = failure.localizedDescription }
             }
+            // swift-format-ignore
             ORBLog.mcp.error("remote server connect failed name=\(self.config.name, privacy: .private) error=\(ORBLog.kind(of: failure), privacy: .public) after \(ORBLog.milliseconds(since: startedAt), privacy: .public) ms")
             throw failure
         }
@@ -152,12 +154,12 @@ actor MCPHTTPConnection: MCPServerConnection {
                 "capabilities": .object([
                     "tools": .object([:]),
                     "resources": .object([:]),
-                    "prompts": .object([:])
+                    "prompts": .object([:]),
                 ]),
                 "clientInfo": .object([
                     "name": .string("ORB"),
-                    "version": .string("1.0.0")
-                ])
+                    "version": .string("1.0.0"),
+                ]),
             ]),
             timeout: initializeTimeout,
             generation: gen
@@ -165,7 +167,8 @@ actor MCPHTTPConnection: MCPServerConnection {
         try check(gen)
         let object = result.objectValue ?? [:]
         guard let version = object["protocolVersion"]?.stringValue,
-              Self.supportedProtocolVersions.contains(version) else {
+            Self.supportedProtocolVersions.contains(version)
+        else {
             throw MCPError.protocolError(
                 "the server requires MCP protocol version \(object["protocolVersion"]?.stringValue ?? "(none)"), which ORB does not support over HTTP"
             )
@@ -304,7 +307,7 @@ actor MCPHTTPConnection: MCPServerConnection {
             "jsonrpc": .string("2.0"),
             "id": .number(Double(id)),
             "method": .string(method),
-            "params": params
+            "params": params,
         ])
         guard let request = makeRequest(httpMethod: "POST", body: envelope, timeout: limit) else {
             throw MCPError.notConnected
@@ -363,16 +366,18 @@ actor MCPHTTPConnection: MCPServerConnection {
 
     /// Sends a notification or a reply (no response expected beyond 202).
     private func post(notification method: String, params: JSONValue, generation gen: Int) async throws {
-        try await post(.object([
-            "jsonrpc": .string("2.0"),
-            "method": .string(method),
-            "params": params
-        ]), label: method, generation: gen)
+        try await post(
+            .object([
+                "jsonrpc": .string("2.0"),
+                "method": .string(method),
+                "params": params,
+            ]), label: method, generation: gen)
     }
 
     private func post(_ envelope: JSONValue, label: String, generation gen: Int) async throws {
         guard let transport, generation == gen,
-              let request = makeRequest(httpMethod: "POST", body: envelope, timeout: .seconds(10)) else {
+            let request = makeRequest(httpMethod: "POST", body: envelope, timeout: .seconds(10))
+        else {
             throw MCPError.notConnected
         }
         let hadSession = sessionID != nil
@@ -492,15 +497,16 @@ actor MCPHTTPConnection: MCPServerConnection {
     private func handleServerMessage(method: String, id: JSONValue?, generation gen: Int) {
         guard generation == gen else { return }
         if let id {
-            let reply: JSONValue = method == "ping"
+            let reply: JSONValue =
+                method == "ping"
                 ? .object(["jsonrpc": .string("2.0"), "id": id, "result": .object([:])])
                 : .object([
                     "jsonrpc": .string("2.0"),
                     "id": id,
                     "error": .object([
                         "code": .number(-32601),
-                        "message": .string("Method not found: \(method)")
-                    ])
+                        "message": .string("Method not found: \(method)"),
+                    ]),
                 ])
             Task { [weak self] in try? await self?.post(reply, label: "reply/" + method, generation: gen) }
             return
@@ -572,7 +578,8 @@ actor MCPHTTPConnection: MCPServerConnection {
     /// A JSON-RPC error for request `id` carried by an HTTP error response.
     private static func errorReply(in body: Data, for id: Int) -> MCPError? {
         guard let object = JSONValue.parse(String(decoding: body, as: UTF8.self))?.objectValue,
-              let error = object["error"]?.objectValue else { return nil }
+            let error = object["error"]?.objectValue
+        else { return nil }
         if case .number(let raw)? = object["id"], Int(exactly: raw) != id { return nil }
         return MCPWire.serverError(error)
     }
@@ -582,7 +589,8 @@ actor MCPHTTPConnection: MCPServerConnection {
         case 401, 403:
             return "the server rejected ORB's credentials (HTTP \(status)). Check the bearer token in MCP settings."
         case 300..<400:
-            return "the server redirected to \(location ?? "another address") (HTTP \(status)). ORB does not follow redirects for MCP servers; enter the final URL."
+            return
+                "the server redirected to \(location ?? "another address") (HTTP \(status)). ORB does not follow redirects for MCP servers; enter the final URL."
         case 404:
             return "nothing answers at this URL (HTTP 404). Check the server URL."
         case 405:
@@ -599,8 +607,9 @@ actor MCPHTTPConnection: MCPServerConnection {
         let text = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw MCPError.launchFailed("enter the server URL.") }
         guard let url = URL(string: text),
-              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = url.host(percentEncoded: false), !host.isEmpty else {
+            let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+            let host = url.host(percentEncoded: false), !host.isEmpty
+        else {
             throw MCPError.launchFailed("\"\(text)\" is not an http:// or https:// URL.")
         }
         guard url.user == nil, url.password == nil else {

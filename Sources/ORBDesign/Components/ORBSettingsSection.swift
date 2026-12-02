@@ -13,8 +13,10 @@ package struct SettingsSectionHeader<Accessory: View>: View {
     var subtitle: String?
     @ViewBuilder var accessory: () -> Accessory
 
-    package init(_ title: String, symbol: String, subtitle: String? = nil,
-         @ViewBuilder accessory: @escaping () -> Accessory) {
+    package init(
+        _ title: String, symbol: String, subtitle: String? = nil,
+        @ViewBuilder accessory: @escaping () -> Accessory
+    ) {
         self.title = title
         self.symbol = symbol
         self.subtitle = subtitle

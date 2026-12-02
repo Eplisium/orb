@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
-import SwiftUI
 import ORBCore
+import SwiftUI
 
 // Test Suite execution and model routing.
 
@@ -26,7 +26,8 @@ enum TestModelRoute: Equatable {
 
     static func resolve(_ model: ModelInfo) -> Self? {
         guard model.inputModalities.contains("text"),
-              model.outputModalities.contains("text"), !model.hasExpired else { return nil }
+            model.outputModalities.contains("text"), !model.hasExpired
+        else { return nil }
         return model.supportsTools ? .project : .text
     }
 }
@@ -39,8 +40,10 @@ enum TestBatchLaunchPlan: Equatable {
     case needsModels
     case invalidCeiling
 
-    static func resolve(scenario: TestScenario?, modelIDs: Set<String>, ceilingText: String,
-                        locale: Locale = .current) -> TestBatchLaunchPlan {
+    static func resolve(
+        scenario: TestScenario?, modelIDs: Set<String>, ceilingText: String,
+        locale: Locale = .current
+    ) -> TestBatchLaunchPlan {
         guard let scenario else { return .needsScenario }
         guard !modelIDs.isEmpty else { return .needsModels }
         guard let ceiling = TestSpendCeilingParser.parse(ceilingText, locale: locale) else { return .invalidCeiling }
@@ -69,7 +72,8 @@ enum TestSpendCeilingParser {
         let formatter = NumberFormatter()
         formatter.locale = locale
         formatter.numberStyle = .decimal
-        let value = formatter.number(from: cleaned)?.doubleValue
+        let value =
+            formatter.number(from: cleaned)?.doubleValue
             ?? Double(cleaned)
             ?? Double(cleaned.replacingOccurrences(of: ",", with: "."))
         guard let value, value.isFinite, value > 0 else { return nil }
@@ -200,8 +204,10 @@ final class TestRunner {
     /// but far below the interactive agent's 100-turn backstop (TESTS-3).
     static let projectMaximumTurns = 30
 
-    private func runProject(prompt: String, modelID: String, key: String, directory: URL,
-                            systemPrompt: String, activity: @escaping @MainActor @Sendable (String) -> Void) async throws -> NativeAgentRunResult {
+    private func runProject(
+        prompt: String, modelID: String, key: String, directory: URL,
+        systemPrompt: String, activity: @escaping @MainActor @Sendable (String) -> Void
+    ) async throws -> NativeAgentRunResult {
         // Each model run gets a fresh approval scope. OP Mode is deliberately
         // not honored here: a model-comparison batch is not an unattended Agent run.
         let approvals = ApprovalCoordinator()
@@ -330,7 +336,9 @@ final class TestRunner {
         self.credential = credential
         self.saveResult = saveResult
         self.saveExperiment = saveExperiment
-        self.outputRoot = outputRoot ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        self.outputRoot =
+            outputRoot
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("ORB/TestProjects", isDirectory: true)
     }
 
@@ -358,16 +366,20 @@ final class TestRunner {
     }
 
     /// Synchronous ownership prevents duplicate starts across UI Tasks.
-    func start(scenario: TestScenario, modelIDs: [String], models: [ModelInfo], userInput: String? = nil,
-               ceilingUSD: Double? = nil) {
+    func start(
+        scenario: TestScenario, modelIDs: [String], models: [ModelInfo], userInput: String? = nil,
+        ceilingUSD: Double? = nil
+    ) {
         start(plan: [(scenario, modelIDs)], models: models, userInput: userInput, ceilingUSD: ceilingUSD)
     }
 
     /// Runs several (scenario, models) batches back to back — used by
     /// "Rerun failed/unverified". Each batch obeys the model cap; the spend
     /// ceiling and unknown-cost stop apply across the whole plan.
-    func start(plan rawPlan: [(scenario: TestScenario, modelIDs: [String])], models: [ModelInfo],
-               userInput: String? = nil, ceilingUSD: Double? = nil) {
+    func start(
+        plan rawPlan: [(scenario: TestScenario, modelIDs: [String])], models: [ModelInfo],
+        userInput: String? = nil, ceilingUSD: Double? = nil
+    ) {
         guard !isRunning else { return }
         let plan = rawPlan.map { ($0.scenario, TestBatchSelection.eligibleIDs($0.modelIDs, catalog: models)) }
             .filter { !$0.1.isEmpty }
@@ -375,7 +387,7 @@ final class TestRunner {
         guard plan.allSatisfy({ $0.1.count <= TestBatchSelection.maximumModels }) else {
             batchNotice = "Select at most \(TestBatchSelection.maximumModels) models."; return
         }
-        if let ceilingUSD, (!ceilingUSD.isFinite || ceilingUSD <= 0) {
+        if let ceilingUSD, !ceilingUSD.isFinite || ceilingUSD <= 0 {
             batchNotice = "Enter a positive spend ceiling."; return
         }
         let requested = rawPlan.reduce(0) { $0 + $1.modelIDs.count }
@@ -427,7 +439,8 @@ final class TestRunner {
                     // A failure before any billed request (no key, ineligible
                     // model, HTTP rejection) costs nothing: keep comparing.
                     if ceilingUSD != nil, case .unknown(let subtotal) = spend {
-                        self.batchNotice = subtotal > 0
+                        self.batchNotice =
+                            subtotal > 0
                             ? "Provider did not report cost for every request (known spend ≥ \(TestResultsTable.costText(subtotal))); remaining models skipped."
                             : "Provider did not report cost; remaining models skipped."
                         break planLoop
@@ -439,7 +452,9 @@ final class TestRunner {
             self.activityLabel = ""
             self.isRunning = false
             self.activeTask = nil
-            StudioNotifier.shared.finished(section: SidebarSection.testSuite.rawValue, title: "Test run finished", body: "\(self.batchCompleted) of \(self.batchTotal) model run\(self.batchTotal == 1 ? "" : "s") completed.")
+            StudioNotifier.shared.finished(
+                section: SidebarSection.testSuite.rawValue, title: "Test run finished",
+                body: "\(self.batchCompleted) of \(self.batchTotal) model run\(self.batchTotal == 1 ? "" : "s") completed.")
         }
     }
 
@@ -490,25 +505,28 @@ final class TestRunner {
                 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
                 directory = root
                 let systemPrompt = """
-                \(scenario.systemPrompt)
+                    \(scenario.systemPrompt)
 
-                Build a complete working project in \(root.path). Use write_file, verify with list_directory,
-                and build/test with run_command if applicable. Keep files in the workspace.
-                Shell commands require user approval and are NOT sandboxed. If approval is denied,
-                continue without executing the command and report what remains unverified.
-                For web projects, create an index.html that opens in a browser. Summarize actual work.
-                """
-                let run: AgentRun = agentRun ?? { [self] prompt, model, key, directory, system, activity in
-                    try await runProject(prompt: prompt, modelID: model, key: key, directory: directory,
-                                         systemPrompt: system, activity: activity)
-                }
+                    Build a complete working project in \(root.path). Use write_file, verify with list_directory,
+                    and build/test with run_command if applicable. Keep files in the workspace.
+                    Shell commands require user approval and are NOT sandboxed. If approval is denied,
+                    continue without executing the command and report what remains unverified.
+                    For web projects, create an index.html that opens in a browser. Summarize actual work.
+                    """
+                let run: AgentRun =
+                    agentRun ?? { [self] prompt, model, key, directory, system, activity in
+                        try await runProject(
+                            prompt: prompt, modelID: model, key: key, directory: directory,
+                            systemPrompt: system, activity: activity)
+                    }
                 let result = try await run(prompt, modelID, key, root, systemPrompt) { [weak self] label in
                     self?.activityLabel = label
                     self?.activityLog.append(ActivityEntry(text: label, icon: "gearshape"))
                 }
                 response = result.response
                 usage = result.usage
-                lastRunSpend = result.reportedTotalCost.map(TestRunSpend.known)
+                lastRunSpend =
+                    result.reportedTotalCost.map(TestRunSpend.known)
                     ?? .unknown(knownSubtotal: result.knownTotalCostSubtotal)
                 knownCostForDisplay = result.knownTotalCostSubtotal
                 status = result.hitToolBudget ? .exhausted : .completed
@@ -517,7 +535,8 @@ final class TestRunner {
                 }
             } else {
                 activityLabel = "Streaming text response…"
-                let request = OpenRouterRequest(apiKey: key, model: modelID,
+                let request = OpenRouterRequest(
+                    apiKey: key, model: modelID,
                     messages: [.init(role: "system", content: scenario.systemPrompt), .init(role: "user", content: prompt)],
                     tools: nil, toolChoice: nil, temperature: 0.3)
                 let requestStarted = Date()
@@ -541,10 +560,12 @@ final class TestRunner {
                 }
                 let finished = Date()
                 ttftMs = TestStreamTiming.ttftMs(requestStarted: requestStarted, firstToken: firstTokenAt)
-                tokensPerSec = TestStreamTiming.tokensPerSecond(completionTokens: textUsage?.completionTokens,
-                                                                firstToken: firstTokenAt, finished: finished)
+                tokensPerSec = TestStreamTiming.tokensPerSecond(
+                    completionTokens: textUsage?.completionTokens,
+                    firstToken: firstTokenAt, finished: finished)
                 usage = textUsage
-                lastRunSpend = textUsage?.cost.flatMap { $0.isFinite && $0 >= 0 ? TestRunSpend.known($0) : nil }
+                lastRunSpend =
+                    textUsage?.cost.flatMap { $0.isFinite && $0 >= 0 ? TestRunSpend.known($0) : nil }
                     ?? .unknown(knownSubtotal: textUsage?.knownCostSubtotal ?? 0)
                 knownCostForDisplay = textUsage?.knownCostSubtotal ?? 0
             }
@@ -559,12 +580,17 @@ final class TestRunner {
                 evaluationMode: evaluationMode)
             saveExperiment(record)
             let passed = record.verdict == .passed
-            let message: String? = passed ? nil : (record.verdict == .unverified
-                ? Self.unverifiedMessage
-                : status == .exhausted ? "Response truncated or tool budget exhausted."
-                : record.artifactChecks.first(where: { !$0.passed })?.detail ??
-                  record.assertions.first(where: { !$0.passed })?.detail ?? "Evaluation failed.")
-            return TestRunResult(scenarioId: scenario.id, scenarioTitle: scenario.title,
+            let message: String? =
+                passed
+                ? nil
+                : (record.verdict == .unverified
+                    ? Self.unverifiedMessage
+                    : status == .exhausted
+                        ? "Response truncated or tool budget exhausted."
+                        : record.artifactChecks.first(where: { !$0.passed })?.detail ?? record.assertions.first(where: { !$0.passed })?.detail
+                            ?? "Evaluation failed.")
+            return TestRunResult(
+                scenarioId: scenario.id, scenarioTitle: scenario.title,
                 category: scenario.category, modelId: modelID, response: response,
                 promptTokens: usage?.promptTokens ?? 0, completionTokens: usage?.completionTokens ?? 0,
                 totalTokens: usage?.totalTokens ?? 0, cost: knownCostForDisplay,
@@ -592,7 +618,8 @@ final class TestRunner {
                 if inFlightUnpriced {
                     usageLedger.record(.testSuite, model: modelID, cost: nil, eventID: "\(runEventID):in-flight")
                 }
-                lastRunSpend = projectTurnsStarted == 0 || (projectUsage == nil && !inFlightUnpriced)
+                lastRunSpend =
+                    projectTurnsStarted == 0 || (projectUsage == nil && !inFlightUnpriced)
                     ? .noRequest : .unknown(knownSubtotal: projectUsage?.knownCostSubtotal ?? 0)
             } else if streamStarted {
                 // Usage nil records one explicitly unpriced request, never free.
@@ -601,13 +628,16 @@ final class TestRunner {
             } else {
                 lastRunSpend = .noRequest
             }
-            saveExperiment(ExperimentEvaluation.record(scenario: scenario, modelID: modelID,
-                policy: projectBuild ? .projectBuild : ToolPolicy(capabilities: []),
-                projectDirectory: directory, response: "", usage: partial,
-                completionStatus: cancelled ? .cancelled : .failed, startedAt: started,
-                finishedAt: Date(), errorMessage: message,
-                evaluationMode: projectBuild ? .projectBuild : .textResponse))
-            return TestRunResult(scenarioId: scenario.id, scenarioTitle: scenario.title, category: scenario.category,
+            saveExperiment(
+                ExperimentEvaluation.record(
+                    scenario: scenario, modelID: modelID,
+                    policy: projectBuild ? .projectBuild : ToolPolicy(capabilities: []),
+                    projectDirectory: directory, response: "", usage: partial,
+                    completionStatus: cancelled ? .cancelled : .failed, startedAt: started,
+                    finishedAt: Date(), errorMessage: message,
+                    evaluationMode: projectBuild ? .projectBuild : .textResponse))
+            return TestRunResult(
+                scenarioId: scenario.id, scenarioTitle: scenario.title, category: scenario.category,
                 modelId: modelID, response: "", promptTokens: partial?.promptTokens ?? 0,
                 completionTokens: partial?.completionTokens ?? 0, totalTokens: partial?.totalTokens ?? 0,
                 cost: partial?.knownCostSubtotal ?? 0, latencyMs: modelLatencyMs(since: started),
@@ -620,9 +650,12 @@ final class TestRunner {
         max(0, Int((Date().timeIntervalSince(started) - approvalWaitSeconds) * 1000))
     }
 
-    private func failure(_ message: String, scenario: TestScenario, modelID: String, started: Date,
-                         outputPath: String? = nil) -> TestRunResult {
-        TestRunResult(scenarioId: scenario.id, scenarioTitle: scenario.title, category: scenario.category,
+    private func failure(
+        _ message: String, scenario: TestScenario, modelID: String, started: Date,
+        outputPath: String? = nil
+    ) -> TestRunResult {
+        TestRunResult(
+            scenarioId: scenario.id, scenarioTitle: scenario.title, category: scenario.category,
             modelId: modelID, response: "", promptTokens: 0, completionTokens: 0,
             totalTokens: 0, cost: 0, latencyMs: Int(Date().timeIntervalSince(started) * 1000),
             success: false, errorMessage: message, outputPath: outputPath)
@@ -665,7 +698,9 @@ final class TestRunner {
 private enum TestStreamFailure: LocalizedError {
     case message(String)
     var errorDescription: String? {
-        switch self { case .message(let message): return message }
+        switch self {
+        case .message(let message): return message
+        }
     }
 }
 

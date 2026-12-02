@@ -62,9 +62,11 @@ package final class RemoteFileList {
                     files += page.data.filter { known.insert($0.id).inserted }
                     let repeatedCursor = page.cursor.map(consumedCursors.contains) ?? false
                     hasMore = page.hasMore == true && page.cursor != nil && !repeatedCursor
-                    pageError = page.hasMore == true && !hasMore
-                        ? (repeatedCursor ? "Pagination repeated a cursor; stopped to avoid a loop."
-                                          : "Pagination returned no new cursor; stopped to avoid a loop.")
+                    pageError =
+                        page.hasMore == true && !hasMore
+                        ? (repeatedCursor
+                            ? "Pagination repeated a cursor; stopped to avoid a loop."
+                            : "Pagination returned no new cursor; stopped to avoid a loop.")
                         : nil
                 } else {
                     // The first page is authoritative, but duplicate identities
@@ -77,8 +79,7 @@ package final class RemoteFileList {
                 if let cursor { consumedCursors.insert(cursor) }
                 if let next = page.cursor { consumedCursors.insert(next) }
                 nextCursor = page.cursor
-            } catch is CancellationError { }
-            catch {
+            } catch is CancellationError {} catch {
                 guard generation == identity else { return }
                 pageError = error.localizedDescription
             }

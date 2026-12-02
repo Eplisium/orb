@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -12,11 +13,15 @@ struct MCPLiveConnectionTests {
     /// Resolves the mock server, skipping if node is unavailable.
     private static func serverConfig() -> MCPServerConfig? {
         let candidates = [NSHomeDirectory() + "/.local/bin/node", "/usr/local/bin/node", "/opt/homebrew/bin/node"]
-        guard let node = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
-            ?? ProcessInfo.processInfo.environment["NODE_BINARY"] else { return nil }
-        guard let script = Bundle.module.url(
-            forResource: "mock-mcp-server", withExtension: "mjs", subdirectory: "Fixtures"
-        ) else { return nil }
+        guard
+            let node = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+                ?? ProcessInfo.processInfo.environment["NODE_BINARY"]
+        else { return nil }
+        guard
+            let script = Bundle.module.url(
+                forResource: "mock-mcp-server", withExtension: "mjs", subdirectory: "Fixtures"
+            )
+        else { return nil }
         return MCPServerConfig(name: "mock", command: node, args: [script.path])
     }
 
@@ -24,7 +29,9 @@ struct MCPLiveConnectionTests {
     /// Node is not installed.
     static var nodeAvailable: Bool { serverConfig() != nil }
 
-    @Test("connects, handshakes, and lists tools over real stdio", .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
+    @Test(
+        "connects, handshakes, and lists tools over real stdio",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
     func connectAndList() async throws {
         let config = try #require(Self.serverConfig())
         let connection = MCPConnection(config: config)
@@ -58,7 +65,9 @@ struct MCPLiveConnectionTests {
         #expect(result.isError == false)
     }
 
-    @Test("nested arguments reach the server unmodified", .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
+    @Test(
+        "nested arguments reach the server unmodified",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
     func nestedArguments() async throws {
         let config = try #require(Self.serverConfig())
         let connection = MCPConnection(config: config)
@@ -69,14 +78,16 @@ struct MCPLiveConnectionTests {
             name: "echo",
             arguments: .object([
                 "message": .string("MiXeD"),
-                "opts": .object(["mode": .string("upper")])
+                "opts": .object(["mode": .string("upper")]),
             ])
         )
         // Only possible if the nested object survived serialization.
         #expect(result.content == "MIXED")
     }
 
-    @Test("a tool-level error is surfaced without killing the connection", .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
+    @Test(
+        "a tool-level error is surfaced without killing the connection",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
     func toolError() async throws {
         let config = try #require(Self.serverConfig())
         let connection = MCPConnection(config: config)
@@ -94,7 +105,9 @@ struct MCPLiveConnectionTests {
         #expect(after.content == "still alive")
     }
 
-    @Test("a JSON-RPC error response throws rather than returning bad data", .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
+    @Test(
+        "a JSON-RPC error response throws rather than returning bad data",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
     func protocolError() async throws {
         let config = try #require(Self.serverConfig())
         let connection = MCPConnection(config: config)
@@ -106,7 +119,9 @@ struct MCPLiveConnectionTests {
         }
     }
 
-    @Test("concurrent calls are matched to their own responses", .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
+    @Test(
+        "concurrent calls are matched to their own responses",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
     func concurrentCalls() async throws {
         let config = try #require(Self.serverConfig())
         let connection = MCPConnection(config: config)
@@ -133,7 +148,9 @@ struct MCPLiveConnectionTests {
         }
     }
 
-    @Test("the registry exposes MCP tools as OpenRouter definitions", .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
+    @Test(
+        "the registry exposes MCP tools as OpenRouter definitions",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"))
     func registryProbe() async throws {
         let config = try #require(Self.serverConfig())
         let outcome = await MCPRegistry.shared.probe(config)
@@ -157,7 +174,9 @@ struct MCPLiveConnectionTests {
         return try JSONDecoder().decode(CancelReport.self, from: Data(result.content.utf8))
     }
 
-    @Test("cancelling a hanging call returns promptly, notifies the server, and spares other calls", .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"), .timeLimit(.minutes(1)))
+    @Test(
+        "cancelling a hanging call returns promptly, notifies the server, and spares other calls",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"), .timeLimit(.minutes(1)))
     func cancelledCallIsPromptAndScoped() async throws {
         let config = try #require(Self.serverConfig())
         let connection = MCPConnection(config: config)
@@ -209,7 +228,9 @@ struct MCPLiveConnectionTests {
         _ = await other.result
     }
 
-    @Test("a call cancelled before it is registered never reaches the server", .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"), .timeLimit(.minutes(1)))
+    @Test(
+        "a call cancelled before it is registered never reaches the server",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY) for the mock MCP server"), .timeLimit(.minutes(1)))
     func cancelBeforeRegistration() async throws {
         let config = try #require(Self.serverConfig())
         let connection = MCPConnection(config: config)
@@ -219,8 +240,7 @@ struct MCPLiveConnectionTests {
         let task = Task { () -> Result<NativeAgentToolResult, Error> in
             // Already cancelled when the request is issued.
             withUnsafeCurrentTask { $0?.cancel() }
-            do { return .success(try await connection.callTool(name: "hang", arguments: .object([:]))) }
-            catch { return .failure(error) }
+            do { return .success(try await connection.callTool(name: "hang", arguments: .object([:]))) } catch { return .failure(error) }
         }
         let outcome = await task.value
         if case .success = outcome { Issue.record("pre-cancelled call must not succeed") }
@@ -233,9 +253,10 @@ struct MCPLiveConnectionTests {
         #expect(echo.content == "ok")
     }
 
-    @Test("native reply timeout notifies the server without closing the connection",
-          .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY)"),
-          .timeLimit(.minutes(1)))
+    @Test(
+        "native reply timeout notifies the server without closing the connection",
+        .enabled(if: MCPLiveConnectionTests.nodeAvailable, "requires node (or NODE_BINARY)"),
+        .timeLimit(.minutes(1)))
     func nativeReplyTimeoutIsScoped() async throws {
         let connection = MCPConnection(
             config: try #require(Self.serverConfig()), secretStore: InMemoryCredentialStore(),

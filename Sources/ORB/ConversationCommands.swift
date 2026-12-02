@@ -1,6 +1,6 @@
 import AppKit
-import SwiftUI
 import ORBCore
+import SwiftUI
 
 /// Actions the focused playground (Chat or Agent) exposes to the menu bar.
 /// Each is nil when unavailable, which disables its menu item.

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -47,17 +48,22 @@ struct ExtendedGenerateContractTests {
     func videoReferences() throws {
         var request = VideoGenRequest(model: "video/model")
         #expect(try object(request)["input_references"] == nil)
-        request.inputReferences = [.image(url: "https://example.com/i.png"), .audio(url: "https://example.com/a.mp3"), .video(url: "https://example.com/v.mp4")]
+        request.inputReferences = [
+            .image(url: "https://example.com/i.png"), .audio(url: "https://example.com/a.mp3"), .video(url: "https://example.com/v.mp4"),
+        ]
         let references = try #require(object(request)["input_references"] as? [[String: Any]])
         for (index, type) in ["image", "audio", "video"].enumerated() {
             #expect(references[index]["type"] as? String == "\(type)_url")
-            #expect((references[index]["\(type)_url"] as? [String: String])?["url"] == ["https://example.com/i.png", "https://example.com/a.mp3", "https://example.com/v.mp4"][index])
+            #expect(
+                (references[index]["\(type)_url"] as? [String: String])?["url"]
+                    == ["https://example.com/i.png", "https://example.com/a.mp3", "https://example.com/v.mp4"][index])
         }
     }
 
     @Test("nullable video model capabilities retain supported sizes and passthrough names")
     func videoCapabilities() throws {
-        let json = #"{"data":[{"id":"v/m","name":"Video","supported_sizes":["1280x720"],"allowed_passthrough_parameters":["style"],"canonical_slug":"v/m","creativity":[1,2],"upscale_factor":{"min":1,"max":4}},{"id":"v/other","name":"Other","supported_sizes":null}]}"#
+        let json =
+            #"{"data":[{"id":"v/m","name":"Video","supported_sizes":["1280x720"],"allowed_passthrough_parameters":["style"],"canonical_slug":"v/m","creativity":[1,2],"upscale_factor":{"min":1,"max":4}},{"id":"v/other","name":"Other","supported_sizes":null}]}"#
         let list = try JSONDecoder().decode(VideoGenModelList.self, from: Data(json.utf8))
         #expect(list.data[0].supportedSizes == ["1280x720"])
         #expect(list.data[0].allowedPassthroughParameters == ["style"])
@@ -89,7 +95,8 @@ struct ExtendedGenerateContractTests {
 
     @Test("transcription optional usage, segments and words decode without inventing values")
     func transcriptionResponse() throws {
-        let detailed = #"{"text":"Hello","usage":{"cost":0.01,"input_tokens":2,"output_tokens":3,"seconds":1.2,"total_tokens":5},"segments":[{"id":0,"start":0,"end":1,"text":"Hello","speaker":1}],"words":[{"word":"Hello","start":0,"end":1,"confidence":0.98}],"confidence":0.94}"#
+        let detailed =
+            #"{"text":"Hello","usage":{"cost":0.01,"input_tokens":2,"output_tokens":3,"seconds":1.2,"total_tokens":5},"segments":[{"id":0,"start":0,"end":1,"text":"Hello","speaker":1}],"words":[{"word":"Hello","start":0,"end":1,"confidence":0.98}],"confidence":0.94}"#
         let response = try JSONDecoder().decode(TranscriptionResponse.self, from: Data(detailed.utf8))
         #expect(response.usage?.totalTokens == 5)
         #expect(response.segments?.first?.speaker == 1)

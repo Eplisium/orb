@@ -1,29 +1,35 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 @Suite("Asset publication failures", .serialized)
 @MainActor
 struct AssetPublicationFailureTests {
-    @Test("Rejected ownership COMMIT leaves live state, durable owners, Undo and JSON unchanged",
-          arguments: [LibraryOwnershipPhase.removalCommit, .restoreCommit])
+    @Test(
+        "Rejected ownership COMMIT leaves live state, durable owners, Undo and JSON unchanged",
+        arguments: [LibraryOwnershipPhase.removalCommit, .restoreCommit])
     func ownershipCommitRejected(phase: LibraryOwnershipPhase) async throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let fixture = try makeLegacyFixture(root: root)
         let fault = AssetPublicationCommitFault(index: fixture.index)
         var enabled = false
-        let store = try SavedCreationsStore(assetStore: fixture.assets, indexURL: fixture.index,
-            now: { Date(timeIntervalSince1970: 1000) }, failpoint: {
+        let store = try SavedCreationsStore(
+            assetStore: fixture.assets, indexURL: fixture.index,
+            now: { Date(timeIntervalSince1970: 1000) },
+            failpoint: {
                 if enabled && $0 == phase { fault.arm() }
             })
         let removal: LibraryRemoval?
         if phase == .restoreCommit {
             removal = try await store.removeWithUndo(ids: [fixture.first.id])
             #expect(removal?.creations == [fixture.first])
-        } else { removal = nil }
+        } else {
+            removal = nil
+        }
         let observer = try openDatabase(root)
         let before = try durableState(observer)
         let beforeJSON = try Data(contentsOf: fixture.index)
@@ -72,22 +78,27 @@ struct AssetPublicationFailureTests {
         try await finalizeAllAndExpectLegacyRetention(store, fixture: fixture, database: observer)
     }
 
-    @Test("Rejected JSON acknowledgement COMMIT is committed success with warning and usable token state",
-          arguments: [LibraryOwnershipPhase.removalCommit, .restoreCommit])
+    @Test(
+        "Rejected JSON acknowledgement COMMIT is committed success with warning and usable token state",
+        arguments: [LibraryOwnershipPhase.removalCommit, .restoreCommit])
     func exportAcknowledgementCommitRejected(operation: LibraryOwnershipPhase) async throws {
         let root = try makeRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let fixture = try makeLegacyFixture(root: root)
         let fault = AssetPublicationCommitFault(index: fixture.index)
         var enabled = false
-        let store = try SavedCreationsStore(assetStore: fixture.assets, indexURL: fixture.index,
-            now: { Date(timeIntervalSince1970: 1000) }, failpoint: {
+        let store = try SavedCreationsStore(
+            assetStore: fixture.assets, indexURL: fixture.index,
+            now: { Date(timeIntervalSince1970: 1000) },
+            failpoint: {
                 if enabled && $0 == .exportAcknowledgement { fault.arm() }
             })
         let priorRemoval: LibraryRemoval?
         if operation == .restoreCommit {
             priorRemoval = try await store.removeWithUndo(ids: [fixture.first.id])
-        } else { priorRemoval = nil }
+        } else {
+            priorRemoval = nil
+        }
         let observer = try openDatabase(root)
         let before = try manifestRow(observer)
         let beforeRevision = try #require(Int64(before[2]))
@@ -190,17 +201,20 @@ struct AssetPublicationFailureTests {
         try bytes.write(to: file)
         // Pre-existing bytes, unattached metadata and v1 JSON must remain a
         // legacy-blocked root, not be silently promoted to managed ownership.
-        let record = AssetRecord(id: UUID(), relativePath: relativePath, remoteReference: nil,
-                                 mimeType: "text/plain", sizeBytes: bytes.count, checksum: checksum,
-                                 jobID: nil, messageID: nil, retention: .keep,
-                                 createdAt: Date(timeIntervalSince1970: 10))
+        let record = AssetRecord(
+            id: UUID(), relativePath: relativePath, remoteReference: nil,
+            mimeType: "text/plain", sizeBytes: bytes.count, checksum: checksum,
+            jobID: nil, messageID: nil, retention: .keep,
+            createdAt: Date(timeIntervalSince1970: 10))
         try db.saveAssetRecordChecked(record)
-        let first = SavedCreation(id: UUID(), kind: .transcript, modelID: "fixture/first", prompt: nil,
-                                  mimeType: "text/plain", createdAt: Date(timeIntervalSince1970: 20),
-                                  assetPath: relativePath, checksum: checksum)
-        let second = SavedCreation(id: UUID(), kind: .transcript, modelID: "fixture/second", prompt: nil,
-                                   mimeType: "text/plain", createdAt: Date(timeIntervalSince1970: 10),
-                                   assetPath: relativePath, checksum: checksum)
+        let first = SavedCreation(
+            id: UUID(), kind: .transcript, modelID: "fixture/first", prompt: nil,
+            mimeType: "text/plain", createdAt: Date(timeIntervalSince1970: 20),
+            assetPath: relativePath, checksum: checksum)
+        let second = SavedCreation(
+            id: UUID(), kind: .transcript, modelID: "fixture/second", prompt: nil,
+            mimeType: "text/plain", createdAt: Date(timeIntervalSince1970: 10),
+            assetPath: relativePath, checksum: checksum)
         let index = root.appendingPathComponent("creations.json")
         try JSONEncoder().encode(AssetPublicationManifest(version: 1, creations: [first, second])).write(to: index)
         try #require(!FileManager.default.fileExists(atPath: root.appendingPathComponent(".Assets.orb-catalog").path))
@@ -210,8 +224,9 @@ struct AssetPublicationFailureTests {
         defer { sqlite3_finalize(statement) }
         try #require(sqlite3_step(statement) == SQLITE_ROW)
         try #require(sqlite3_column_type(statement, 0) == SQLITE_NULL, "Fixture must start with an unbound legacy root")
-        return AssetPublicationLegacyFixture(database: db, assets: assets, index: index,
-                                             first: first, second: second, bytes: bytes)
+        return AssetPublicationLegacyFixture(
+            database: db, assets: assets, index: index,
+            first: first, second: second, bytes: bytes)
     }
 
     private func manifestRow(_ db: DatabaseManager) throws -> [String] {
@@ -228,19 +243,22 @@ struct AssetPublicationFailureTests {
             db.libraryRows("SELECT * FROM library_imports ORDER BY operation_id;"),
             db.libraryRows("SELECT * FROM assets ORDER BY id;"),
             db.libraryRows("SELECT * FROM asset_deletions ORDER BY checksum,relative_path;"),
-            db.libraryRows("SELECT * FROM asset_catalog ORDER BY singleton;")
+            db.libraryRows("SELECT * FROM asset_catalog ORDER BY singleton;"),
         ]
     }
 
     private func expectUndo(_ db: DatabaseManager, removal: LibraryRemoval) throws {
-        let rows = try db.libraryRows("SELECT creation_id,payload,checksum,relative_path,expires_at FROM library_undo WHERE token=? AND manifest_id=? ORDER BY creation_id;",
-                                     [removal.token.id.uuidString, removal.token.manifestID.uuidString])
+        let rows = try db.libraryRows(
+            "SELECT creation_id,payload,checksum,relative_path,expires_at FROM library_undo WHERE token=? AND manifest_id=? ORDER BY creation_id;",
+            [removal.token.id.uuidString, removal.token.manifestID.uuidString])
         #expect(try rows.map { try db.decodeLibraryCreation($0) } == removal.creations.sorted { $0.id.uuidString < $1.id.uuidString })
         #expect(rows.allSatisfy { Double($0[4]) == removal.expiresAt.timeIntervalSince1970 })
     }
 
-    private func expectManifest(_ fixture: AssetPublicationLegacyFixture, database: DatabaseManager,
-                                equals expected: [SavedCreation]) throws {
+    private func expectManifest(
+        _ fixture: AssetPublicationLegacyFixture, database: DatabaseManager,
+        equals expected: [SavedCreation]
+    ) throws {
         let manifest = try JSONDecoder().decode(AssetPublicationManifest.self, from: Data(contentsOf: fixture.index))
         let row = try manifestRow(database)
         #expect(manifest.version == 2)
@@ -254,19 +272,24 @@ struct AssetPublicationFailureTests {
         #expect(try database.libraryRows("SELECT reclamation_mode FROM asset_catalog;") == [["legacy_blocked"]])
     }
 
-    private func expectReopened(_ fixture: AssetPublicationLegacyFixture, database: DatabaseManager,
-                                equals expected: [SavedCreation]) throws {
+    private func expectReopened(
+        _ fixture: AssetPublicationLegacyFixture, database: DatabaseManager,
+        equals expected: [SavedCreation]
+    ) throws {
         let assets = AssetStore(baseDirectory: fixture.assets.baseDirectory, database: database)
-        let reopened = try SavedCreationsStore(assetStore: assets, indexURL: fixture.index,
-                                               now: { Date(timeIntervalSince1970: 1000) })
+        let reopened = try SavedCreationsStore(
+            assetStore: assets, indexURL: fixture.index,
+            now: { Date(timeIntervalSince1970: 1000) })
         #expect(reopened.creations == expected)
         #expect(reopened.exportWarning == nil)
         #expect(reopened.reclamationStatus.contains("Legacy"))
         try expectManifest(fixture, database: database, equals: expected)
     }
 
-    private func finalizeAllAndExpectLegacyRetention(_ store: SavedCreationsStore,
-        fixture: AssetPublicationLegacyFixture, database: DatabaseManager) async throws {
+    private func finalizeAllAndExpectLegacyRetention(
+        _ store: SavedCreationsStore,
+        fixture: AssetPublicationLegacyFixture, database: DatabaseManager
+    ) async throws {
         let removal = try await store.removeWithUndo(ids: [fixture.first.id, fixture.second.id])
         #expect(removal.creations == [fixture.first, fixture.second])
         try await store.finalize(removal.token)
@@ -312,15 +335,17 @@ private final class AssetPublicationCommitFault {
     func arm() { armed = true; rejectNext = true }
 
     func install(on database: DatabaseManager) {
-        sqlite3_commit_hook(database.db, { context in
-            guard let context else { return 0 }
-            let fault = Unmanaged<AssetPublicationCommitFault>.fromOpaque(context).takeUnretainedValue()
-            guard fault.rejectNext else { return 0 }
-            fault.rejectNext = false
-            fault.observedAtCommit = try? Data(contentsOf: fault.index)
-            fault.rejected = true
-            return 1
-        }, Unmanaged.passUnretained(self).toOpaque())
+        sqlite3_commit_hook(
+            database.db,
+            { context in
+                guard let context else { return 0 }
+                let fault = Unmanaged<AssetPublicationCommitFault>.fromOpaque(context).takeUnretainedValue()
+                guard fault.rejectNext else { return 0 }
+                fault.rejectNext = false
+                fault.observedAtCommit = try? Data(contentsOf: fault.index)
+                fault.rejected = true
+                return 1
+            }, Unmanaged.passUnretained(self).toOpaque())
     }
 
     func uninstall(from database: DatabaseManager) {

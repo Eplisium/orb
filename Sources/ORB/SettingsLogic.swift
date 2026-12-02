@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Settings logic (Phase 7)
 //
@@ -212,7 +212,8 @@ enum UsageSeries {
 // MARK: Save status
 
 enum SaveStatus: Equatable {
-    case idle, saving, saved, failed(String)
+    case idle, saving, saved
+    case failed(String)
 
     var text: String {
         switch self {
@@ -306,8 +307,9 @@ struct PriceUnitSettingsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ORBMetrics.spacingSM) {
-            SettingsSectionHeader("Prices", symbol: "dollarsign.circle",
-                                  subtitle: "Applies to the model list, details, Compare and exports. Filters stay in $ per 1M tokens.")
+            SettingsSectionHeader(
+                "Prices", symbol: "dollarsign.circle",
+                subtitle: "Applies to the model list, details, Compare and exports. Filters stay in $ per 1M tokens.")
             Picker("Show token prices", selection: $unit) {
                 ForEach(PriceUnit.allCases) { Text($0.title).tag($0) }
             }
@@ -360,9 +362,11 @@ struct AppearanceSettingsSection: View {
             }
             .labelsHidden()
             .frame(maxWidth: 380, alignment: .leading)
-            Text("Compact makes buttons, pickers and fields smaller. ORB always follows your Mac's Reduce Motion setting; “Reduce” turns animations down even when the system hasn't.")
-                .orbFont(.footnote).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Compact makes buttons, pickers and fields smaller. ORB always follows your Mac's Reduce Motion setting; “Reduce” turns animations down even when the system hasn't."
+            )
+            .orbFont(.footnote).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -387,13 +391,13 @@ struct NotificationSettingsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ORBMetrics.spacingSM) {
-            SettingsSectionHeader("Notifications", symbol: "bell",
-                                  subtitle: "ORB notifies you when a long job finishes while you are in another app or page. It stays quiet if you are already looking at it.")
+            SettingsSectionHeader(
+                "Notifications", symbol: "bell",
+                subtitle: "ORB notifies you when a long job finishes while you are in another app or page. It stays quiet if you are already looking at it.")
             Toggle("Play a sound when a job finishes", isOn: $sound)
         }
     }
 }
-
 
 /// OP Mode: the agent runs risky tools (terminal, computer control, MCP) without
 /// asking first. Off by default. It never widens what the agent may use: the

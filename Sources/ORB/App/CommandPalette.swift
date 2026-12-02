@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import ORBDesign
+import SwiftUI
 
 /// ⌘K command palette: fuzzy search over sections, actions, the model
 /// catalog (favourites first) and conversations by last activity. Ranking
@@ -45,8 +45,12 @@ struct CommandPaletteView: View {
             highlighted = flat.first?.id
         }
         .onChange(of: query) { _, _ in highlighted = flat.first?.id }
-        .onKeyPress(.downArrow) { move(1); return .handled }
-        .onKeyPress(.upArrow) { move(-1); return .handled }
+        .onKeyPress(.downArrow) {
+            move(1); return .handled
+        }
+        .onKeyPress(.upArrow) {
+            move(-1); return .handled
+        }
         .onExitCommand { dismiss() }
     }
 

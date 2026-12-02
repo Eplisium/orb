@@ -1,6 +1,6 @@
+import Darwin
 import Foundation
 import SQLite3
-import Darwin
 
 /// Proof is a committed catalog origin AND an exclusively-created directory.
 /// A pathname or empty directory alone never authorizes reclamation.
@@ -16,10 +16,11 @@ private struct AssetRootClaim: Codable {
     static func readDirectory(_ root: URL, catalogID: String) -> AssetRootClaim? {
         var info = stat()
         guard lstat(root.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFDIR else { return nil }
-        return AssetRootClaim(version: 1, catalogID: catalogID, root: root.path,
-                              device: UInt64(UInt32(bitPattern: info.st_dev)), inode: UInt64(info.st_ino),
-                              birthSeconds: Int64(info.st_birthtimespec.tv_sec),
-                              birthNanoseconds: Int64(info.st_birthtimespec.tv_nsec))
+        return AssetRootClaim(
+            version: 1, catalogID: catalogID, root: root.path,
+            device: UInt64(UInt32(bitPattern: info.st_dev)), inode: UInt64(info.st_ino),
+            birthSeconds: Int64(info.st_birthtimespec.tv_sec),
+            birthNanoseconds: Int64(info.st_birthtimespec.tv_nsec))
     }
 
     func matches(_ current: AssetRootClaim) -> Bool {
@@ -71,31 +72,32 @@ extension DatabaseManager {
         try addColumnIfMissing(table: "asset_catalog", column: "reclamation_mode", definition: "TEXT CHECK(reclamation_mode IN ('managed','legacy_blocked'))")
         try addColumnIfMissing(table: "asset_catalog", column: "ownership_protocol", definition: "INTEGER NOT NULL DEFAULT 0")
         try addColumnIfMissing(table: "asset_catalog", column: "root_claim", definition: "TEXT")
-        try execChecked("""
-        CREATE TABLE IF NOT EXISTS asset_deletion_quarantine (
-          catalog_id TEXT NOT NULL, checksum TEXT NOT NULL, relative_path TEXT NOT NULL,
-          root TEXT NOT NULL, reason TEXT NOT NULL, quarantined_at REAL NOT NULL,
-          PRIMARY KEY(catalog_id, checksum, relative_path));
-        CREATE TABLE IF NOT EXISTS library_manifests (
-          manifest_id TEXT PRIMARY KEY, catalog_id TEXT NOT NULL,
-          canonical_index TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL CHECK(revision >= 0),
-          exported_revision INTEGER NOT NULL DEFAULT -1, state TEXT NOT NULL DEFAULT 'registered' CHECK(state IN ('registered','retired')));
-        CREATE TABLE IF NOT EXISTS library_creations (
-          manifest_id TEXT NOT NULL REFERENCES library_manifests(manifest_id), creation_id TEXT NOT NULL,
-          payload TEXT NOT NULL, checksum TEXT NOT NULL, relative_path TEXT NOT NULL,
-          PRIMARY KEY(manifest_id, creation_id));
-        CREATE TABLE IF NOT EXISTS library_undo (
-          token TEXT NOT NULL, manifest_id TEXT NOT NULL REFERENCES library_manifests(manifest_id),
-          creation_id TEXT NOT NULL, payload TEXT NOT NULL, checksum TEXT NOT NULL, relative_path TEXT NOT NULL,
-          expires_at REAL NOT NULL, PRIMARY KEY(token, creation_id));
-        CREATE TABLE IF NOT EXISTS library_imports (
-          operation_id TEXT PRIMARY KEY, manifest_id TEXT NOT NULL REFERENCES library_manifests(manifest_id),
-          checksum TEXT NOT NULL, relative_path TEXT NOT NULL, lease_until REAL NOT NULL,
-          staging_checksum TEXT NOT NULL, staging_path TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS library_creations_checksum ON library_creations(checksum, relative_path);
-        CREATE INDEX IF NOT EXISTS library_undo_checksum ON library_undo(checksum, relative_path);
-        CREATE INDEX IF NOT EXISTS library_imports_checksum ON library_imports(checksum, relative_path);
-        """)
+        try execChecked(
+            """
+            CREATE TABLE IF NOT EXISTS asset_deletion_quarantine (
+              catalog_id TEXT NOT NULL, checksum TEXT NOT NULL, relative_path TEXT NOT NULL,
+              root TEXT NOT NULL, reason TEXT NOT NULL, quarantined_at REAL NOT NULL,
+              PRIMARY KEY(catalog_id, checksum, relative_path));
+            CREATE TABLE IF NOT EXISTS library_manifests (
+              manifest_id TEXT PRIMARY KEY, catalog_id TEXT NOT NULL,
+              canonical_index TEXT NOT NULL UNIQUE, revision INTEGER NOT NULL CHECK(revision >= 0),
+              exported_revision INTEGER NOT NULL DEFAULT -1, state TEXT NOT NULL DEFAULT 'registered' CHECK(state IN ('registered','retired')));
+            CREATE TABLE IF NOT EXISTS library_creations (
+              manifest_id TEXT NOT NULL REFERENCES library_manifests(manifest_id), creation_id TEXT NOT NULL,
+              payload TEXT NOT NULL, checksum TEXT NOT NULL, relative_path TEXT NOT NULL,
+              PRIMARY KEY(manifest_id, creation_id));
+            CREATE TABLE IF NOT EXISTS library_undo (
+              token TEXT NOT NULL, manifest_id TEXT NOT NULL REFERENCES library_manifests(manifest_id),
+              creation_id TEXT NOT NULL, payload TEXT NOT NULL, checksum TEXT NOT NULL, relative_path TEXT NOT NULL,
+              expires_at REAL NOT NULL, PRIMARY KEY(token, creation_id));
+            CREATE TABLE IF NOT EXISTS library_imports (
+              operation_id TEXT PRIMARY KEY, manifest_id TEXT NOT NULL REFERENCES library_manifests(manifest_id),
+              checksum TEXT NOT NULL, relative_path TEXT NOT NULL, lease_until REAL NOT NULL,
+              staging_checksum TEXT NOT NULL, staging_path TEXT NOT NULL);
+            CREATE INDEX IF NOT EXISTS library_creations_checksum ON library_creations(checksum, relative_path);
+            CREATE INDEX IF NOT EXISTS library_undo_checksum ON library_undo(checksum, relative_path);
+            CREATE INDEX IF NOT EXISTS library_imports_checksum ON library_imports(checksum, relative_path);
+            """)
         // An upgrade cannot mint new-storage provenance. Reconcile old cleanup
         // transactionally now; startup or a later bind can retry after failure.
         // The nonpersistent fallback has no usable asset operations to reconcile.
@@ -157,7 +159,8 @@ extension DatabaseManager {
         if catalog[1] == "managed" {
             let claim = try? JSONDecoder().decode(AssetRootClaim.self, from: Data(catalog[4].utf8))
             if provenCatalog, markerExists, catalog[0] == root.path, catalog[3] == "1",
-               let claim, let current = AssetRootClaim.readDirectory(root, catalogID: catalog[2]), claim.matches(current) {
+                let claim, let current = AssetRootClaim.readDirectory(root, catalogID: catalog[2]), claim.matches(current)
+            {
                 return
             }
             // Missing/corrupt proof or a replaced directory revokes reclamation.
@@ -166,11 +169,13 @@ extension DatabaseManager {
             return
         }
         if catalog[1] == "legacy_blocked" { return }
-        let hasRows = try !libraryRows("""
+        let hasRows = try !libraryRows(
+            """
             SELECT 1 FROM assets UNION ALL SELECT 1 FROM asset_library_pins
             UNION ALL SELECT 1 FROM asset_deletions UNION ALL SELECT 1 FROM asset_deletion_quarantine
             UNION ALL SELECT 1 FROM library_manifests LIMIT 1;
-            """).isEmpty
+            """
+        ).isEmpty
         if provenCatalog && catalog[0].isEmpty && catalog[1].isEmpty && catalog[4].isEmpty && !markerExists && !hasRows {
             try FileManager.default.createDirectory(at: root.deletingLastPathComponent(), withIntermediateDirectories: true)
             if mkdir(root.path, S_IRWXU) == 0 {
@@ -202,13 +207,15 @@ extension DatabaseManager {
     func quarantineLegacyAssetDeletions(reason: String = "Legacy ownership is incomplete", root: String = "") throws {
         try requireAssetReservation()
         guard try !libraryManagedRoot() else { return }
-        try libraryExecute("""
+        try libraryExecute(
+            """
             INSERT OR IGNORE INTO asset_deletion_quarantine(catalog_id,checksum,relative_path,root,reason,quarantined_at)
             SELECT c.identity,d.checksum,d.relative_path,COALESCE(c.root,?),?,?
             FROM asset_deletions d CROSS JOIN asset_catalog c WHERE c.singleton=1;
             """, [root, reason, String(Date().timeIntervalSince1970)])
         // Do not discard anything unless its exact diagnostic row was preserved.
-        try libraryExecute("""
+        try libraryExecute(
+            """
             DELETE FROM asset_deletions WHERE EXISTS (
               SELECT 1 FROM asset_deletion_quarantine q JOIN asset_catalog c ON c.identity=q.catalog_id
               WHERE c.singleton=1 AND q.checksum=asset_deletions.checksum AND q.relative_path=asset_deletions.relative_path);
@@ -242,28 +249,35 @@ extension DatabaseManager {
         SavedCreationsError.unavailable(detail)
     }
     func librarySnapshot(_ id: UUID) throws -> LibrarySnapshot {
-        let rows = try libraryRows("SELECT catalog_id, canonical_index, revision FROM library_manifests WHERE manifest_id=? AND state='registered';", [id.uuidString])
+        let rows = try libraryRows(
+            "SELECT catalog_id, canonical_index, revision FROM library_manifests WHERE manifest_id=? AND state='registered';", [id.uuidString])
         guard let row = rows.first, let revision = Int64(row[2]), revision >= 0,
-              UUID(uuidString: row[0]) != nil, row[1].hasPrefix("/"),
-              try libraryRows("SELECT identity FROM asset_catalog WHERE singleton=1;").first?.first == row[0] else {
+            UUID(uuidString: row[0]) != nil, row[1].hasPrefix("/"),
+            try libraryRows("SELECT identity FROM asset_catalog WHERE singleton=1;").first?.first == row[0]
+        else {
             throw libraryConflict("Unknown or foreign Library identity")
         }
-        let creations = try libraryRows("SELECT creation_id,payload,checksum,relative_path FROM library_creations WHERE manifest_id=?;", [id.uuidString]).map { try decodeLibraryCreation($0) }
-        return LibrarySnapshot(manifestID: id, catalogID: row[0], index: row[1], revision: revision,
-                               creations: creations.sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt > $1.createdAt })
+        let creations = try libraryRows("SELECT creation_id,payload,checksum,relative_path FROM library_creations WHERE manifest_id=?;", [id.uuidString]).map {
+            try decodeLibraryCreation($0)
+        }
+        return LibrarySnapshot(
+            manifestID: id, catalogID: row[0], index: row[1], revision: revision,
+            creations: creations.sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt > $1.createdAt })
     }
     func decodeLibraryCreation(_ row: [String]) throws -> SavedCreation {
         guard row.count >= 4, let data = row[1].data(using: .utf8) else { throw libraryConflict("Invalid Library payload") }
         let item = try JSONDecoder().decode(SavedCreation.self, from: data)
         guard item.id.uuidString == row[0], item.checksum == row[2], item.assetPath == row[3],
-              AssetStore.validContentPath(item.assetPath, checksum: item.checksum) else { throw libraryConflict("Invalid Library ownership row") }
+            AssetStore.validContentPath(item.assetPath, checksum: item.checksum)
+        else { throw libraryConflict("Invalid Library ownership row") }
         return item
     }
     func insertLibraryCreation(_ item: SavedCreation, manifestID: UUID) throws {
         guard AssetStore.validContentPath(item.assetPath, checksum: item.checksum) else { throw libraryConflict("Invalid creation path") }
         let payload = String(decoding: try JSONEncoder().encode(item), as: UTF8.self)
-        try libraryExecute("INSERT INTO library_creations(manifest_id,creation_id,payload,checksum,relative_path) VALUES (?,?,?,?,?);",
-                           [manifestID.uuidString, item.id.uuidString, payload, item.checksum, item.assetPath])
+        try libraryExecute(
+            "INSERT INTO library_creations(manifest_id,creation_id,payload,checksum,relative_path) VALUES (?,?,?,?,?);",
+            [manifestID.uuidString, item.id.uuidString, payload, item.checksum, item.assetPath])
     }
     func requireLibraryRevision(_ id: UUID, _ revision: Int64) throws {
         guard try librarySnapshot(id).revision == revision else { throw libraryConflict("Library changed in another window; Refresh before editing") }
@@ -275,7 +289,10 @@ extension DatabaseManager {
     }
     func libraryHasOwner(checksum: String, path: String? = nil) throws -> Bool {
         if try hasQuarantinedAsset(checksum: checksum, path: path) { return true }
-        let paths = try libraryRows("SELECT relative_path FROM assets WHERE checksum=? UNION SELECT relative_path FROM asset_deletions WHERE checksum=?;", [checksum, checksum]).map { $0[0] } + (path.map { [$0] } ?? [])
+        let paths =
+            try libraryRows(
+                "SELECT relative_path FROM assets WHERE checksum=? UNION SELECT relative_path FROM asset_deletions WHERE checksum=?;", [checksum, checksum]
+            ).map { $0[0] } + (path.map { [$0] } ?? [])
         for table in ["library_creations", "library_undo", "library_imports"] {
             if try !libraryRows("SELECT 1 FROM \(table) WHERE checksum=? LIMIT 1;", [checksum]).isEmpty { return true }
             for p in paths where try !libraryRows("SELECT 1 FROM \(table) WHERE relative_path=? LIMIT 1;", [p]).isEmpty { return true }
@@ -288,17 +305,24 @@ extension DatabaseManager {
     }
     func libraryManagedRoot() throws -> Bool {
         dbLock.lock(); defer { dbLock.unlock() }
-        guard let row = try libraryRows("SELECT identity,root,root_claim FROM asset_catalog WHERE singleton=1 AND ownership_protocol=1 AND reclamation_mode='managed';").first,
-              UUID(uuidString: row[0]) != nil, row[1].hasPrefix("/"),
-              try libraryRows("SELECT identity,version,database_path FROM asset_catalog_origin WHERE singleton=1;").first == [row[0], "1", catalogStorageIdentity],
-              let claim = try? JSONDecoder().decode(AssetRootClaim.self, from: Data(row[2].utf8)),
-              let current = AssetRootClaim.readDirectory(URL(fileURLWithPath: row[1]), catalogID: row[0]) else { return false }
+        guard
+            let row = try libraryRows(
+                "SELECT identity,root,root_claim FROM asset_catalog WHERE singleton=1 AND ownership_protocol=1 AND reclamation_mode='managed';"
+            ).first,
+            UUID(uuidString: row[0]) != nil, row[1].hasPrefix("/"),
+            try libraryRows("SELECT identity,version,database_path FROM asset_catalog_origin WHERE singleton=1;").first == [
+                row[0], "1", catalogStorageIdentity,
+            ],
+            let claim = try? JSONDecoder().decode(AssetRootClaim.self, from: Data(row[2].utf8)),
+            let current = AssetRootClaim.readDirectory(URL(fileURLWithPath: row[1]), catalogID: row[0])
+        else { return false }
         let root = URL(fileURLWithPath: row[1])
         let marker = root.deletingLastPathComponent().appendingPathComponent(".\(root.lastPathComponent).orb-catalog")
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: marker.path),
-              attributes[.type] as? FileAttributeType == .typeRegular,
-              let bytes = try? Data(contentsOf: marker),
-              bytes == Data((row[0] + "\n" + catalogStorageIdentity).utf8) else { return false }
+            attributes[.type] as? FileAttributeType == .typeRegular,
+            let bytes = try? Data(contentsOf: marker),
+            bytes == Data((row[0] + "\n" + catalogStorageIdentity).utf8)
+        else { return false }
         return claim.matches(current)
     }
 
@@ -310,16 +334,22 @@ extension DatabaseManager {
             let records = try loadAssetRecordsChecked(checksum: checksum)
             let entries = Set(records.map(\.relativePath) + candidates.filter { $0.checksum == checksum }.map(\.relativePath))
             guard try !hasAttachedAssetRecord(checksum: checksum),
-                  try libraryRows("SELECT 1 FROM assets WHERE checksum=? AND library_managed=0 LIMIT 1;", [checksum]).isEmpty else { continue }
+                try libraryRows("SELECT 1 FROM assets WHERE checksum=? AND library_managed=0 LIMIT 1;", [checksum]).isEmpty
+            else { continue }
             var blocked = false
             for path in entries {
                 guard AssetStore.validContentPath(path, checksum: checksum) else { throw libraryConflict("Invalid cleanup candidate") }
                 if try libraryHasOwner(checksum: checksum, path: path) { blocked = true }
-                if try !libraryRows("SELECT 1 FROM assets WHERE relative_path=? AND (checksum<>? OR library_managed=0 OR job_id IS NOT NULL OR message_id IS NOT NULL OR remote_reference IS NOT NULL) LIMIT 1;", [path, checksum]).isEmpty { blocked = true }
+                if try !libraryRows(
+                    "SELECT 1 FROM assets WHERE relative_path=? AND (checksum<>? OR library_managed=0 OR job_id IS NOT NULL OR message_id IS NOT NULL OR remote_reference IS NOT NULL) LIMIT 1;",
+                    [path, checksum]
+                ).isEmpty {
+                    blocked = true
+                }
             }
             if blocked { continue }
             for path in entries {
-                try libraryExecute("INSERT OR IGNORE INTO asset_deletions(checksum,relative_path) VALUES (?,?);", [checksum,path])
+                try libraryExecute("INSERT OR IGNORE INTO asset_deletions(checksum,relative_path) VALUES (?,?);", [checksum, path])
             }
             try libraryExecute("DELETE FROM assets WHERE checksum=? AND library_managed=1;", [checksum])
         }
@@ -333,15 +363,22 @@ extension DatabaseManager {
             _ = try decodeLibraryCreation(row)
             guard let expiry = Double(row[4]), expiry.isFinite else { throw libraryConflict("Invalid Undo expiry") }
         }
-        for row in try libraryRows("SELECT operation_id,manifest_id,checksum,relative_path,lease_until,staging_checksum,staging_path FROM library_imports WHERE lease_until<=?;", [time]) {
+        for row in try libraryRows(
+            "SELECT operation_id,manifest_id,checksum,relative_path,lease_until,staging_checksum,staging_path FROM library_imports WHERE lease_until<=?;",
+            [time])
+        {
             guard let operationID = UUID(uuidString: row[0]), let manifestID = UUID(uuidString: row[1]),
-                  AssetStore.validContentPath(row[3], checksum: row[2]),
-                  let expiry = Double(row[4]), expiry.isFinite else { throw libraryConflict("Invalid import lease") }
+                AssetStore.validContentPath(row[3], checksum: row[2]),
+                let expiry = Double(row[4]), expiry.isFinite
+            else { throw libraryConflict("Invalid import lease") }
             let token = LibraryImportToken(id: operationID, manifestID: manifestID, revision: 0, checksum: row[2], path: row[3])
             guard row[5] == token.stagingChecksum, row[6] == token.stagingPath else { throw libraryConflict("Invalid staging identity") }
             _ = try librarySnapshot(manifestID)
         }
-        var candidates = try libraryRows("SELECT checksum,relative_path FROM library_undo WHERE expires_at<=? UNION SELECT checksum,relative_path FROM library_imports WHERE lease_until<=?;", [time,time]).map { AssetDeletionEntry(checksum: $0[0], relativePath: $0[1]) }
+        var candidates = try libraryRows(
+            "SELECT checksum,relative_path FROM library_undo WHERE expires_at<=? UNION SELECT checksum,relative_path FROM library_imports WHERE lease_until<=?;",
+            [time, time]
+        ).map { AssetDeletionEntry(checksum: $0[0], relativePath: $0[1]) }
         // Library staging names are deterministic from the leased operation so a
         // crash during copying cannot leave untracked random .tmp files forever.
         candidates += try libraryRows("SELECT staging_checksum,staging_path FROM library_imports WHERE lease_until<=?;", [time]).map {

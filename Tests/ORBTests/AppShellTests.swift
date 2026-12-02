@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import ORB
 
 @Suite("Phase 2 shell: fuzzy matcher")
@@ -42,8 +43,9 @@ struct PaletteIndexTests {
         PaletteIndex(
             favoriteModels: (0..<models).map { PaletteModel(id: "p/model-\($0)", name: "Model \($0)") },
             conversations: (0..<conversations).map {
-                PaletteConversation(id: UUID(), title: "Talk \($0)", mode: $0.isMultiple(of: 2) ? .chat : .agent,
-                                    createdAt: Date(timeIntervalSince1970: Double($0)))
+                PaletteConversation(
+                    id: UUID(), title: "Talk \($0)", mode: $0.isMultiple(of: 2) ? .chat : .agent,
+                    createdAt: Date(timeIntervalSince1970: Double($0)))
             }
         )
     }
@@ -68,9 +70,10 @@ struct PaletteIndexTests {
     @Test("Sections never include Account and follow sidebar order")
     func sectionsOrder() {
         let items = index(models: 0, conversations: 0).results(query: "")[0].items
-        #expect(items.compactMap { item -> SidebarSection? in
-            if case .section(let s) = item.action { return s } else { return nil }
-        } == ShellShortcuts.sidebarOrder)
+        #expect(
+            items.compactMap { item -> SidebarSection? in
+                if case .section(let s) = item.action { return s } else { return nil }
+            } == ShellShortcuts.sidebarOrder)
         #expect(!ShellShortcuts.sidebarOrder.contains(.account))
     }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -9,7 +10,9 @@ struct SavedCreationsTests {
     private func fixture() throws -> (URL, AssetStore, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ORB-creations-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return (root, AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: DatabaseManager()), root.appendingPathComponent("creations.json"))
+        return (
+            root, AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: DatabaseManager()), root.appendingPathComponent("creations.json")
+        )
     }
 
     @Test("save, reopen, list and read bytes with durable metadata")
@@ -36,7 +39,8 @@ struct SavedCreationsTests {
         let ids = try await withThrowingTaskGroup(of: UUID.self) { group in
             for number in 0..<20 {
                 group.addTask {
-                    let creation = try await store.save(Data("item-\(number)".utf8),
+                    let creation = try await store.save(
+                        Data("item-\(number)".utf8),
                         mimeType: "text/plain", kind: .transcript, modelID: "test", prompt: nil)
                     return creation.id
                 }
@@ -79,7 +83,8 @@ struct SavedCreationsTests {
     func unregisteredPath() throws {
         let (root, assets, index) = try fixture()
         defer { try? FileManager.default.removeItem(at: root) }
-        let item = SavedCreation(id: UUID(), kind: .image, modelID: "offline", prompt: nil,
+        let item = SavedCreation(
+            id: UUID(), kind: .image, modelID: "offline", prompt: nil,
             mimeType: "image/png", createdAt: Date(timeIntervalSince1970: 1),
             assetPath: "../../private", checksum: String(repeating: "a", count: 64))
         struct Legacy: Encodable { let version = 1; let creations: [SavedCreation] }
@@ -161,7 +166,9 @@ struct SavedCreationsDeleteTests {
     private func fixture() throws -> (URL, AssetStore, URL) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("ORB-del-\(UUID())", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        return (root, AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: DatabaseManager()), root.appendingPathComponent("creations.json"))
+        return (
+            root, AssetStore(baseDirectory: root.appendingPathComponent("Assets"), database: DatabaseManager()), root.appendingPathComponent("creations.json")
+        )
     }
 
     @Test("managed removal and token Undo preserve owners then reclaim unowned bytes")

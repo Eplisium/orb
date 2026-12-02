@@ -1,6 +1,6 @@
+import Darwin
 import Foundation
 import Observation
-import Darwin
 
 package struct SavedCreation: Identifiable, Codable, Equatable, Sendable {
     package enum Kind: String, Codable, CaseIterable, Sendable { case image, video, audio, transcript, embedding }
@@ -38,7 +38,9 @@ package struct SavedCreation: Identifiable, Codable, Equatable, Sendable {
 }
 
 package enum SavedCreationsError: Error, LocalizedError {
-    case invalidIndex(String), unavailable(String), managedExportDestination
+    case invalidIndex(String)
+    case unavailable(String)
+    case managedExportDestination
     package var errorDescription: String? {
         switch self {
         case .invalidIndex(let detail): return "The saved creations index is invalid: \(detail). It was not replaced."
@@ -62,8 +64,7 @@ private struct CreationsManifest: Codable {
 @Observable
 package final class SavedCreationsStore {
     package static let shared: SavedCreationsStore = {
-        do { return try SavedCreationsStore() }
-        catch { return SavedCreationsStore(loadFailure: error) }
+        do { return try SavedCreationsStore() } catch { return SavedCreationsStore(loadFailure: error) }
     }()
     package private(set) var creations: [SavedCreation] = []
     package private(set) var exportWarning: String?
@@ -94,9 +95,11 @@ package final class SavedCreationsStore {
     private static func defaultIndexURL() -> URL {
         AssetStore.defaultBaseDirectory().deletingLastPathComponent().appendingPathComponent("creations.json")
     }
-    package init(assetStore: AssetStore = AssetStore(), indexURL: URL? = nil,
-         now: @escaping () -> Date = Date.init, undoDuration: TimeInterval = 8,
-         failpoint: @escaping (LibraryOwnershipPhase) throws -> Void = { _ in }) throws {
+    package init(
+        assetStore: AssetStore = AssetStore(), indexURL: URL? = nil,
+        now: @escaping () -> Date = Date.init, undoDuration: TimeInterval = 8,
+        failpoint: @escaping (LibraryOwnershipPhase) throws -> Void = { _ in }
+    ) throws {
         self.assetStore = assetStore
         let requested = indexURL ?? Self.defaultIndexURL()
         // Resolve existing ancestors even when the index does not exist yet.
@@ -136,9 +139,13 @@ package final class SavedCreationsStore {
             try assetStore.database.librarySnapshot(before.manifestID)
         }
         adopt(latest)
-        if let savedID, let linked = latest.creations.first(where: {
-            $0.id == savedID && $0.kind == .video && ($0.videoRemoteID == nil || $0.videoRemoteID == remoteID)
-        }) { return linked }
+        if let savedID,
+            let linked = latest.creations.first(where: {
+                $0.id == savedID && $0.kind == .video && ($0.videoRemoteID == nil || $0.videoRemoteID == remoteID)
+            })
+        {
+            return linked
+        }
         return latest.creations.first { $0.kind == .video && $0.videoRemoteID == remoteID }
     }
 
@@ -147,7 +154,8 @@ package final class SavedCreationsStore {
         let opened = try assetStore.withCatalogReservation { () -> LibrarySnapshot in
             let base = assetStore.canonicalBaseDirectory.path
             guard indexURL.path != base, !indexURL.path.hasPrefix(base + "/"),
-                  !assetStore.metadataFileURLs.contains(where: { $0.resolvingSymlinksInPath().standardizedFileURL.path == indexURL.path }) else {
+                !assetStore.metadataFileURLs.contains(where: { $0.resolvingSymlinksInPath().standardizedFileURL.path == indexURL.path })
+            else {
                 throw SavedCreationsError.unavailable("index overlaps managed asset storage")
             }
             if let row = try db.libraryRows("SELECT manifest_id FROM library_manifests WHERE canonical_index=?;", [indexURL.path]).first {
@@ -158,7 +166,8 @@ package final class SavedCreationsStore {
             let manifest = try payload.map { try JSONDecoder().decode(CreationsManifest.self, from: $0) }
             if let manifest {
                 guard manifest.version == 1, Set(manifest.creations.map(\.id)).count == manifest.creations.count,
-                      manifest.creations.allSatisfy({ AssetStore.validContentPath($0.assetPath, checksum: $0.checksum) }) else {
+                    manifest.creations.allSatisfy({ AssetStore.validContentPath($0.assetPath, checksum: $0.checksum) })
+                else {
                     throw SavedCreationsError.invalidIndex("unregistered identity, unsupported version, duplicate IDs or untrusted paths")
                 }
             }
@@ -169,7 +178,8 @@ package final class SavedCreationsStore {
             guard let catalog = try db.libraryRows("SELECT identity FROM asset_catalog WHERE singleton=1;").first?.first else {
                 throw db.libraryConflict("Missing catalog identity")
             }
-            try db.libraryExecute("INSERT INTO library_manifests(manifest_id,catalog_id,canonical_index,revision) VALUES (?,?,?,0);", [id.uuidString,catalog,indexURL.path])
+            try db.libraryExecute(
+                "INSERT INTO library_manifests(manifest_id,catalog_id,canonical_index,revision) VALUES (?,?,?,0);", [id.uuidString, catalog, indexURL.path])
             if let manifest {
                 // Seeing one legacy manifest never establishes global completeness.
                 try db.libraryExecute("UPDATE asset_catalog SET reclamation_mode='legacy_blocked' WHERE singleton=1;")
@@ -187,21 +197,27 @@ package final class SavedCreationsStore {
             try publish(data: data, source: nil, mimeType: mimeType, kind: kind, modelID: modelID, prompt: prompt, videoRemoteID: nil)
         }
     }
-    package func save(fileAt source: URL, mimeType: String, kind: SavedCreation.Kind, modelID: String, prompt: String?, videoRemoteID: String? = nil) async throws -> SavedCreation {
+    package func save(fileAt source: URL, mimeType: String, kind: SavedCreation.Kind, modelID: String, prompt: String?, videoRemoteID: String? = nil)
+        async throws -> SavedCreation
+    {
         try await serialized { [self] in
             try publish(data: nil, source: source, mimeType: mimeType, kind: kind, modelID: modelID, prompt: prompt, videoRemoteID: videoRemoteID)
         }
     }
-    private func publish(data: Data?, source: URL?, mimeType: String, kind: SavedCreation.Kind,
-                         modelID: String, prompt: String?, videoRemoteID: String?) throws -> SavedCreation {
+    private func publish(
+        data: Data?, source: URL?, mimeType: String, kind: SavedCreation.Kind,
+        modelID: String, prompt: String?, videoRemoteID: String?
+    ) throws -> SavedCreation {
         let before = try requireSnapshot()
-        let item = try assetStore.publishLibraryCreation(data: data, source: source, snapshot: before,
+        let item = try assetStore.publishLibraryCreation(
+            data: data, source: source, snapshot: before,
             mimeType: mimeType, kind: kind, modelID: modelID, prompt: prompt, videoRemoteID: videoRemoteID,
             now: now, failpoint: failpoint)
         // Publication COMMIT succeeded. Later refresh/export failures are warnings,
         // not failed saves (which would cause duplicate paid-output retries).
         creations.insert(item, at: 0)
-        snapshot = LibrarySnapshot(manifestID: before.manifestID, catalogID: before.catalogID,
+        snapshot = LibrarySnapshot(
+            manifestID: before.manifestID, catalogID: before.catalogID,
             index: before.index, revision: before.revision + 1, creations: creations)
         maintenanceAndExport()
         return item
@@ -213,7 +229,8 @@ package final class SavedCreationsStore {
             let removal = try assetStore.removeLibraryCreations(snapshot: before, ids: ids, now: now(), undoDuration: undoDuration, failpoint: failpoint)
             let removedIDs = Set(removal.creations.map(\.id))
             creations.removeAll { removedIDs.contains($0.id) }
-            snapshot = LibrarySnapshot(manifestID: before.manifestID, catalogID: before.catalogID, index: before.index,
+            snapshot = LibrarySnapshot(
+                manifestID: before.manifestID, catalogID: before.catalogID, index: before.index,
                 revision: before.revision + (removedIDs.isEmpty ? 0 : 1), creations: creations)
             maintenanceAndExport()
             return removal
@@ -302,7 +319,8 @@ package final class SavedCreationsStore {
                 let latest = try assetStore.database.librarySnapshot(before.manifestID)
                 adopt(latest)
                 let managed = try assetStore.database.libraryManagedRoot()
-                reclamationStatus = managed
+                reclamationStatus =
+                    managed
                     ? "Managed storage: maintenance reclaims unowned files after Undo expires, while Library is open or on its next open/save. Shared or standalone files remain protected."
                     : "Legacy storage: removed files are retained. Reclamation requires migration to a new managed root; the old root is not deleted."
                 try exportSnapshot(latest)
@@ -322,13 +340,19 @@ package final class SavedCreationsStore {
         if let payload = try Self.readIndexFile(indexURL) {
             let existing = try JSONDecoder().decode(CreationsManifest.self, from: payload)
             guard Set(existing.creations.map(\.id)).count == existing.creations.count,
-                  existing.creations.allSatisfy({ AssetStore.validContentPath($0.assetPath, checksum: $0.checksum) }) else {
+                existing.creations.allSatisfy({ AssetStore.validContentPath($0.assetPath, checksum: $0.checksum) })
+            else {
                 throw SavedCreationsError.invalidIndex("untrusted export paths or duplicate identities")
             }
-            guard existing.version == 1 || (existing.version == 2 && existing.manifestID == value.manifestID && existing.catalogID == value.catalogID && (existing.revision ?? Int64.max) <= value.revision) else {
+            guard
+                existing.version == 1
+                    || (existing.version == 2 && existing.manifestID == value.manifestID && existing.catalogID == value.catalogID
+                        && (existing.revision ?? Int64.max) <= value.revision)
+            else {
                 throw SavedCreationsError.invalidIndex("foreign identity or future revision")
             }
-            currentExport = existing.version == 2 && existing.revision == value.revision
+            currentExport =
+                existing.version == 2 && existing.revision == value.revision
                 && existing.creations == value.creations
         }
         try FileManager.default.createDirectory(at: indexURL.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -336,8 +360,9 @@ package final class SavedCreationsStore {
         // Keep compatible legacy sidecars unchanged; the committed registry is
         // the authoritative binding. New sidecars include both identities.
         if !currentExport {
-            let manifest = CreationsManifest(version: 2, manifestID: value.manifestID, catalogID: value.catalogID,
-                                             revision: value.revision, creations: value.creations)
+            let manifest = CreationsManifest(
+                version: 2, manifestID: value.manifestID, catalogID: value.catalogID,
+                revision: value.revision, creations: value.creations)
             try failpoint(.exportWrite)
             try JSONEncoder().encode(manifest).write(to: indexURL, options: .atomic)
         }
@@ -350,7 +375,8 @@ package final class SavedCreationsStore {
         // and validating the actual file and its binding above.
         if exported != value.revision {
             try failpoint(.exportAcknowledgement)
-            try assetStore.database.libraryExecute("UPDATE library_manifests SET exported_revision=? WHERE manifest_id=?;", [String(value.revision),value.manifestID.uuidString])
+            try assetStore.database.libraryExecute(
+                "UPDATE library_manifests SET exported_revision=? WHERE manifest_id=?;", [String(value.revision), value.manifestID.uuidString])
         }
     }
     private func serialized<T: Sendable>(_ work: @escaping @MainActor () async throws -> T) async throws -> T {
@@ -409,8 +435,10 @@ package final class SavedCreationsStore {
     /// a staged copy with link(2) is atomic and exclusive, including a destination
     /// created after enumeration/copy. It fails closed on filesystems without hard
     /// links instead of falling back to an overwrite-capable operation.
-    package func exportExclusive(_ creation: SavedCreation, to destination: URL,
-                         beforePublication: (URL) throws -> Void = { _ in }) throws {
+    package func exportExclusive(
+        _ creation: SavedCreation, to destination: URL,
+        beforePublication: (URL) throws -> Void = { _ in }
+    ) throws {
         try assetStore.withCatalogReservation {
             let target = try validateExportDestination(destination)
             let staged = target.deletingLastPathComponent().appendingPathComponent(".orb-export-\(UUID().uuidString)")
@@ -437,7 +465,8 @@ package final class SavedCreationsStore {
     }
     func data(for creation: SavedCreation) async throws -> Data {
         _ = try validatedFileURL(path: creation.assetPath, checksum: creation.checksum)
-        let record = AssetRecord(id: creation.id, relativePath: creation.assetPath, remoteReference: nil,
+        let record = AssetRecord(
+            id: creation.id, relativePath: creation.assetPath, remoteReference: nil,
             mimeType: creation.mimeType, sizeBytes: 0, checksum: creation.checksum, jobID: nil,
             messageID: nil, retention: .keep, createdAt: creation.createdAt)
         return try await assetStore.data(for: record)

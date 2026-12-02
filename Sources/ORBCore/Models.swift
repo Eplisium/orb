@@ -109,8 +109,9 @@ package struct ModelInfo: Codable, Identifiable, Hashable {
         guard p == 0 && c == 0 else { return false }
         // Image/audio models often price tokens at zero and charge per image,
         // per image token, per audio unit or per request instead.
-        return !Pricing.hasPositive(pricing?.image, pricing?.imageOutput, pricing?.audio,
-                                    pricing?.audioOutput, pricing?.request)
+        return !Pricing.hasPositive(
+            pricing?.image, pricing?.imageOutput, pricing?.audio,
+            pricing?.audioOutput, pricing?.request)
     }
 
     package var modalityLabel: String {
@@ -385,8 +386,10 @@ struct PricingOverride: Codable, Hashable {
         case inputCacheWrite = "input_cache_write"
     }
 
-    init(minPromptTokens: Int? = nil, utcStart: Int? = nil, utcEnd: Int? = nil, utcDays: [String]? = nil,
-         prompt: String? = nil, completion: String? = nil, inputCacheRead: String? = nil, inputCacheWrite: String? = nil) {
+    init(
+        minPromptTokens: Int? = nil, utcStart: Int? = nil, utcEnd: Int? = nil, utcDays: [String]? = nil,
+        prompt: String? = nil, completion: String? = nil, inputCacheRead: String? = nil, inputCacheWrite: String? = nil
+    ) {
         self.minPromptTokens = minPromptTokens; self.utcStart = utcStart; self.utcEnd = utcEnd; self.utcDays = utcDays
         self.prompt = prompt; self.completion = completion; self.inputCacheRead = inputCacheRead; self.inputCacheWrite = inputCacheWrite
     }
@@ -947,8 +950,10 @@ package struct MessageUsage: Codable, Equatable, Sendable {
     /// Completion tokens per second of wall time for the run.
     package var tokensPerSecond: Double?
 
-    init(promptTokens: Int? = nil, completionTokens: Int? = nil, totalTokens: Int? = nil,
-         reasoningTokens: Int? = nil, cost: Double? = nil, tokensPerSecond: Double? = nil) {
+    init(
+        promptTokens: Int? = nil, completionTokens: Int? = nil, totalTokens: Int? = nil,
+        reasoningTokens: Int? = nil, cost: Double? = nil, tokensPerSecond: Double? = nil
+    ) {
         self.promptTokens = promptTokens
         self.completionTokens = completionTokens
         self.totalTokens = totalTokens
@@ -973,11 +978,15 @@ package struct MessageUsage: Codable, Equatable, Sendable {
     /// Compact footer text, e.g. "1,204 tokens · $0.0031 · 42 tok/s".
     package var summary: String {
         var parts: [String] = []
-        if let totalTokens { parts.append("\(totalTokens.formatted()) tokens") }
-        else if let completionTokens { parts.append("\(completionTokens.formatted()) out") }
+        if let totalTokens {
+            parts.append("\(totalTokens.formatted()) tokens")
+        } else if let completionTokens {
+            parts.append("\(completionTokens.formatted()) out")
+        }
         if let unpricedRequestCount, unpricedRequestCount > 0 {
             if knownCostSubtotal > 0 {
-                let amount = knownCostSubtotal < 0.01
+                let amount =
+                    knownCostSubtotal < 0.01
                     ? String(format: "$%.4f", knownCostSubtotal) : String(format: "$%.2f", knownCostSubtotal)
                 parts.append("\(amount) known")
             }
@@ -1148,9 +1157,11 @@ package struct ChatUsage: Codable, Equatable, Sendable {
         }
     }
 
-    init(promptTokens: Int?, completionTokens: Int?, totalTokens: Int?, cost: Double?,
-         cachedTokens: Int? = nil, reasoningTokens: Int? = nil,
-         audioTokens: Int? = nil, videoTokens: Int? = nil) {
+    init(
+        promptTokens: Int?, completionTokens: Int?, totalTokens: Int?, cost: Double?,
+        cachedTokens: Int? = nil, reasoningTokens: Int? = nil,
+        audioTokens: Int? = nil, videoTokens: Int? = nil
+    ) {
         self.promptTokens = promptTokens
         self.completionTokens = completionTokens
         self.totalTokens = totalTokens
@@ -1179,7 +1190,8 @@ package struct ChatUsage: Codable, Equatable, Sendable {
         // …but some providers also send the flat keys top-level.
         cachedTokens = try c.decodeIfPresent(Int.self, forKey: .cachedTokens) ?? promptDetails?.cachedTokens
         reasoningTokens = try c.decodeIfPresent(Int.self, forKey: .reasoningTokens) ?? completionDetails?.reasoningTokens
-        audioTokens = try c.decodeIfPresent(Int.self, forKey: .audioTokens)
+        audioTokens =
+            try c.decodeIfPresent(Int.self, forKey: .audioTokens)
             ?? promptDetails?.audioTokens ?? completionDetails?.audioTokens
         videoTokens = try c.decodeIfPresent(Int.self, forKey: .videoTokens) ?? promptDetails?.videoTokens
         let serverDetails = try c.decodeIfPresent(ServerToolDetails.self, forKey: .serverToolUseDetails)

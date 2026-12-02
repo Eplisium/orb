@@ -1,22 +1,27 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
 @Suite("W1 core: JSONValue.jsonText")
 struct W1CoreJSONValueTests {
-    @Test("top-level strings are escaped and round-trip", arguments: [
-        "a\"b\nc", "back\\slash", "tab\there", "quote \" and newline \n", "emoji 🎉 / slash", "nul\u{0}byte", "",
-    ])
+    @Test(
+        "top-level strings are escaped and round-trip",
+        arguments: [
+            "a\"b\nc", "back\\slash", "tab\there", "quote \" and newline \n", "emoji 🎉 / slash", "nul\u{0}byte", "",
+        ])
     func topLevelStringRoundTrips(_ text: String) throws {
         let json = JSONValue.string(text).jsonText
         #expect(JSONValue.parse(json) == .string(text), "jsonText: \(json)")
         #expect(json.hasPrefix("\"") && json.hasSuffix("\""))
     }
 
-    @Test("non-finite numbers become null at top level and when nested", arguments: [
-        Double.nan, .infinity, -.infinity,
-    ])
+    @Test(
+        "non-finite numbers become null at top level and when nested",
+        arguments: [
+            Double.nan, .infinity, -.infinity,
+        ])
     func nonFiniteNumbersAreNull(_ number: Double) throws {
         #expect(JSONValue.number(number).jsonText == "null")
         let nested = JSONValue.object(["value": .number(number), "list": .array([.number(1), .number(number)])])

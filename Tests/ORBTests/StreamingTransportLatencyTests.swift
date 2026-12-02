@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -126,13 +127,13 @@ struct StreamingTransportLatencyTests {
                 if headerDelay > 0 { Thread.sleep(forTimeInterval: headerDelay) }
 
                 let header = """
-                HTTP/1.1 200 OK\r
-                Content-Type: text/event-stream\r
-                Cache-Control: no-cache\r
-                Transfer-Encoding: chunked\r
-                \r
+                    HTTP/1.1 200 OK\r
+                    Content-Type: text/event-stream\r
+                    Cache-Control: no-cache\r
+                    Transfer-Encoding: chunked\r
+                    \r
 
-                """
+                    """
                 _ = header.withCString { Darwin.send(client, $0, strlen($0), 0) }
 
                 var gaveUp = false
@@ -201,10 +202,12 @@ struct StreamingTransportLatencyTests {
         // server was still holding back everything after it (the next chunk,
         // or EOF for the last one). A buffering transport withholds chunk 0
         // until more bytes or EOF arrive, so the very first wait times out.
-        #expect(server.acknowledgements == [true, true, true, true],
-                "chunks not delivered before the server sent more: \(server.acknowledgements) — transport is buffering")
-        #expect(deliveries >= 4,
-                "expected one delivery per lockstep chunk, got \(deliveries)")
+        #expect(
+            server.acknowledgements == [true, true, true, true],
+            "chunks not delivered before the server sent more: \(server.acknowledgements) — transport is buffering")
+        #expect(
+            deliveries >= 4,
+            "expected one delivery per lockstep chunk, got \(deliveries)")
     }
 
     @Test("a chunk far smaller than any internal buffer is still delivered promptly")
@@ -228,8 +231,9 @@ struct StreamingTransportLatencyTests {
         }
 
         #expect(received == chunk)
-        #expect(server.acknowledgements == [true],
-                "tiny chunk was withheld until the body closed — transport is buffering")
+        #expect(
+            server.acknowledgements == [true],
+            "tiny chunk was withheld until the body closed — transport is buffering")
     }
 
     @Test("cancelling a body reader releases it before the next network chunk")
@@ -242,8 +246,7 @@ struct StreamingTransportLatencyTests {
             do {
                 for try await _ in body { signal.yield(()) }
                 return true
-            } catch is CancellationError { return true }
-            catch { return false }
+            } catch is CancellationError { return true } catch { return false }
         }
         var iterator = firstChunk.makeAsyncIterator()
         _ = await iterator.next()

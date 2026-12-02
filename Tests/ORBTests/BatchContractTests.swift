@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -60,7 +61,8 @@ struct BatchContractTests {
 
         // Full-byte equality against the documented example, including the
         // `custom_id` before `body` item shape.
-        let expected = #"{"endpoint":"/v1/chat/completions","model":"openai/gpt-4o","requests":[{"custom_id":"req-0001","body":{"messages":[{"content":"Summarize OpenRouter in one sentence.","role":"user"}]}},{"custom_id":"req-0002","body":{"messages":[{"content":"Second request.","role":"user"}]}}]}"#
+        let expected =
+            #"{"endpoint":"/v1/chat/completions","model":"openai/gpt-4o","requests":[{"custom_id":"req-0001","body":{"messages":[{"content":"Summarize OpenRouter in one sentence.","role":"user"}]}},{"custom_id":"req-0002","body":{"messages":[{"content":"Second request.","role":"user"}]}}]}"#
         #expect(text == expected)
     }
 
@@ -87,24 +89,30 @@ struct BatchContractTests {
             try OrderedBatchEnvelopeSerializer.validate(emptyRequests)
         }
 
-        let duplicate = BatchEnvelope(endpoint: .messages, model: "m", requests: [
-            BatchRequestItem(customID: "req-1", body: .object([:])),
-            BatchRequestItem(customID: "req-1", body: .object([:])),
-        ])
+        let duplicate = BatchEnvelope(
+            endpoint: .messages, model: "m",
+            requests: [
+                BatchRequestItem(customID: "req-1", body: .object([:])),
+                BatchRequestItem(customID: "req-1", body: .object([:])),
+            ])
         #expect(throws: BatchAdapterError.invalidEnvelope("duplicate custom_id: req-1")) {
             try OrderedBatchEnvelopeSerializer.validate(duplicate)
         }
 
-        let blank = BatchEnvelope(endpoint: .messages, model: "m", requests: [
-            BatchRequestItem(customID: "", body: .object([:])),
-        ])
+        let blank = BatchEnvelope(
+            endpoint: .messages, model: "m",
+            requests: [
+                BatchRequestItem(customID: "", body: .object([:]))
+            ])
         #expect(throws: BatchAdapterError.invalidEnvelope("custom_id must not be empty")) {
             try OrderedBatchEnvelopeSerializer.validate(blank)
         }
 
-        let noModel = BatchEnvelope(endpoint: .messages, model: "", requests: [
-            BatchRequestItem(customID: "req-1", body: .object([:])),
-        ])
+        let noModel = BatchEnvelope(
+            endpoint: .messages, model: "",
+            requests: [
+                BatchRequestItem(customID: "req-1", body: .object([:]))
+            ])
         #expect(throws: BatchAdapterError.invalidEnvelope("model must not be empty")) {
             try OrderedBatchEnvelopeSerializer.validate(noModel)
         }
@@ -115,21 +123,21 @@ struct BatchContractTests {
     @Test("submit posts the ordered envelope to the v1 batches path and returns the 202-shaped record")
     func submitCapture() async throws {
         let fixture = """
-        {
-          "id": "batch_123",
-          "object": "batch",
-          "endpoint": "/v1/chat/completions",
-          "model": "openai/gpt-4o",
-          "completion_window": "24h",
-          "status": "validating",
-          "created_at": 1782097200,
-          "finalized_at": null,
-          "request_counts": {"total": 1, "completed": 0, "failed": 0},
-          "usage": null,
-          "results": null,
-          "error": null
-        }
-        """
+            {
+              "id": "batch_123",
+              "object": "batch",
+              "endpoint": "/v1/chat/completions",
+              "model": "openai/gpt-4o",
+              "completion_window": "24h",
+              "status": "validating",
+              "created_at": 1782097200,
+              "finalized_at": null,
+              "request_counts": {"total": 1, "completed": 0, "failed": 0},
+              "usage": null,
+              "results": null,
+              "error": null
+            }
+            """
         let (adapter, mock) = makeAdapter(responses: [.json(fixture)])
         let envelope = BatchEnvelope(
             endpoint: .chatCompletions,
@@ -169,40 +177,40 @@ struct BatchContractTests {
         // Results deliberately listed out of submission order (req-0003,
         // req-0001, req-0002) with one error-populated item.
         let fixture = """
-        {
-          "id": "batch_123",
-          "object": "batch",
-          "endpoint": "/v1/messages",
-          "model": "anthropic/claude-3.5-sonnet",
-          "completion_window": "24h",
-          "status": "completed",
-          "created_at": 1782097200,
-          "finalized_at": 1782100800,
-          "request_counts": {"total": 3, "completed": 2, "failed": 1},
-          "usage": {"prompt_tokens": 20, "completion_tokens": 40, "total_tokens": 60, "cost": 0.000225, "is_byok": false},
-          "results": [
             {
-              "id": "batch_req_3",
-              "custom_id": "req-0003",
-              "response": null,
-              "error": {"code": "invalid_request", "message": "per-item failure"}
-            },
-            {
-              "id": "batch_req_1",
-              "custom_id": "req-0001",
-              "response": {"status_code": 200, "request_id": "request_1", "body": {"answer": "first"}},
-              "error": null
-            },
-            {
-              "id": "batch_req_2",
-              "custom_id": "req-0002",
-              "response": {"status_code": 200, "request_id": "request_2", "body": {"answer": "second"}},
+              "id": "batch_123",
+              "object": "batch",
+              "endpoint": "/v1/messages",
+              "model": "anthropic/claude-3.5-sonnet",
+              "completion_window": "24h",
+              "status": "completed",
+              "created_at": 1782097200,
+              "finalized_at": 1782100800,
+              "request_counts": {"total": 3, "completed": 2, "failed": 1},
+              "usage": {"prompt_tokens": 20, "completion_tokens": 40, "total_tokens": 60, "cost": 0.000225, "is_byok": false},
+              "results": [
+                {
+                  "id": "batch_req_3",
+                  "custom_id": "req-0003",
+                  "response": null,
+                  "error": {"code": "invalid_request", "message": "per-item failure"}
+                },
+                {
+                  "id": "batch_req_1",
+                  "custom_id": "req-0001",
+                  "response": {"status_code": 200, "request_id": "request_1", "body": {"answer": "first"}},
+                  "error": null
+                },
+                {
+                  "id": "batch_req_2",
+                  "custom_id": "req-0002",
+                  "response": {"status_code": 200, "request_id": "request_2", "body": {"answer": "second"}},
+                  "error": null
+                }
+              ],
               "error": null
             }
-          ],
-          "error": null
-        }
-        """
+            """
         let (adapter, mock) = makeAdapter(responses: [.json(fixture)])
         let record = try await adapter.batch(id: "batch_123")
 
@@ -240,15 +248,19 @@ struct BatchContractTests {
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-key")
     }
 
-    @Test("A01: per-item success requires an explicit 2xx status", arguments: [
-        "{}", "{\"status_code\":null}", "{\"status_code\":199}",
-        "{\"status_code\":200}", "{\"status_code\":204}", "{\"status_code\":299}",
-        "{\"status_code\":300}", "{\"status_code\":429}", "{\"status_code\":500}"
-    ])
+    @Test(
+        "A01: per-item success requires an explicit 2xx status",
+        arguments: [
+            "{}", "{\"status_code\":null}", "{\"status_code\":199}",
+            "{\"status_code\":200}", "{\"status_code\":204}", "{\"status_code\":299}",
+            "{\"status_code\":300}", "{\"status_code\":429}", "{\"status_code\":500}",
+        ])
     func itemSuccessRequiresStatus(response: String) throws {
-        let item = try JSONDecoder().decode(BatchResultItem.self, from: Data(
-            "{\"custom_id\":\"fixture\",\"response\":\(response),\"error\":null}".utf8
-        ))
+        let item = try JSONDecoder().decode(
+            BatchResultItem.self,
+            from: Data(
+                "{\"custom_id\":\"fixture\",\"response\":\(response),\"error\":null}".utf8
+            ))
         let expected = ["{\"status_code\":200}", "{\"status_code\":204}", "{\"status_code\":299}"].contains(response)
         #expect(item.succeeded == expected)
         // Decoding remains permissive; classification does not discard data.
@@ -257,7 +269,8 @@ struct BatchContractTests {
 
     @Test("A01: a completed batch can contain failed or malformed individual results")
     func completedBatchDoesNotImplyItemSuccess() async throws {
-        let fixture = #"{"id":"batch_mixed","status":"completed","results":[{"custom_id":"http-error","response":{"status_code":500,"body":{"error":"retained"}}},{"custom_id":"missing-status","response":{}},{"custom_id":"both","response":{"status_code":200},"error":{"message":"conflict"}},{"custom_id":"neither"},{"custom_id":"valid","response":{"status_code":200,"body":["opaque",1]},"error":null}]}"#
+        let fixture =
+            #"{"id":"batch_mixed","status":"completed","results":[{"custom_id":"http-error","response":{"status_code":500,"body":{"error":"retained"}}},{"custom_id":"missing-status","response":{}},{"custom_id":"both","response":{"status_code":200},"error":{"message":"conflict"}},{"custom_id":"neither"},{"custom_id":"valid","response":{"status_code":200,"body":["opaque",1]},"error":null}]}"#
         let (adapter, mock) = makeAdapter(responses: [.json(fixture)])
         let record = try await adapter.batch(id: "batch_mixed")
         #expect(record.batchStatus == .completed)
@@ -276,29 +289,29 @@ struct BatchContractTests {
     @Test("list applies the documented query parameters, including repeated status filters")
     func listCapture() async throws {
         let fixture = """
-        {
-          "object": "list",
-          "data": [
             {
-              "id": "batch_9f2c1e",
-              "object": "batch",
-              "endpoint": "/v1/chat/completions",
-              "model": "openai/gpt-4o",
-              "completion_window": "24h",
-              "status": "completed",
-              "created_at": 1787836000,
-              "finalized_at": 1787837000,
-              "request_counts": {"total": 100, "completed": 100, "failed": 0},
-              "usage": {"prompt_tokens": 51200, "completion_tokens": 20480, "total_tokens": 71680},
-              "results": null,
-              "error": null
+              "object": "list",
+              "data": [
+                {
+                  "id": "batch_9f2c1e",
+                  "object": "batch",
+                  "endpoint": "/v1/chat/completions",
+                  "model": "openai/gpt-4o",
+                  "completion_window": "24h",
+                  "status": "completed",
+                  "created_at": 1787836000,
+                  "finalized_at": 1787837000,
+                  "request_counts": {"total": 100, "completed": 100, "failed": 0},
+                  "usage": {"prompt_tokens": 51200, "completion_tokens": 20480, "total_tokens": 71680},
+                  "results": null,
+                  "error": null
+                }
+              ],
+              "first_id": "batch_9f2c1e",
+              "last_id": "batch_9f2c1e",
+              "has_more": true
             }
-          ],
-          "first_id": "batch_9f2c1e",
-          "last_id": "batch_9f2c1e",
-          "has_more": true
-        }
-        """
+            """
         let (adapter, mock) = makeAdapter(responses: [.json(fixture)])
         let list = try await adapter.list(
             limit: 2,
@@ -343,15 +356,15 @@ struct BatchContractTests {
     @Test("deleting a terminal batch purges it and reports the documented outcome")
     func terminalDelete() async throws {
         let fixture = """
-        {
-          "id": "batch_123",
-          "object": "batch",
-          "deletion": {
-            "openrouter": "deleted",
-            "upstream": {"provider": "Anthropic", "status": "deleted"}
-          }
-        }
-        """
+            {
+              "id": "batch_123",
+              "object": "batch",
+              "deletion": {
+                "openrouter": "deleted",
+                "upstream": {"provider": "Anthropic", "status": "deleted"}
+              }
+            }
+            """
         let (adapter, mock) = makeAdapter(responses: [.json(fixture)])
         let deletion = try await adapter.delete(id: "batch_123")
         #expect(deletion.deletion?.openrouter == "deleted")
@@ -367,7 +380,7 @@ struct BatchContractTests {
     @Test("deleting an in-flight batch maps the documented 409 into a typed error")
     func inFlightDeleteIs409() async {
         let (adapter, _) = makeAdapter(responses: [
-            .status(409, #"{"error":{"message":"Batch is still in flight"}}"#),
+            .status(409, #"{"error":{"message":"Batch is still in flight"}}"#)
         ])
         await #expect {
             _ = try await adapter.delete(id: "batch_inflight")

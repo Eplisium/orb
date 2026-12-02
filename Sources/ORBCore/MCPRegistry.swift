@@ -80,7 +80,8 @@ package actor MCPRegistry {
 
     package nonisolated static func loadConfigs() -> [MCPServerConfig] {
         guard let data = UserDefaults.standard.data(forKey: defaultsKey),
-              let configs = try? JSONDecoder().decode([MCPServerConfig].self, from: data) else {
+            let configs = try? JSONDecoder().decode([MCPServerConfig].self, from: data)
+        else {
             return []
         }
         return configs
@@ -130,7 +131,8 @@ package actor MCPRegistry {
                 throw MCPError.protocolError("Server \"\(name)\" is missing a \"command\".")
             }
             let transport = entry["type"]?.stringValue?.lowercased() ?? entry["transport"]?.stringValue?.lowercased()
-            let isRemote = entry["url"] != nil || entry["serverUrl"] != nil
+            let isRemote =
+                entry["url"] != nil || entry["serverUrl"] != nil
                 || ["http", "sse", "streamable-http", "streamablehttp"].contains(transport ?? "")
             guard let command = entry["command"]?.stringValue, !command.isEmpty else {
                 if isRemote {
@@ -334,7 +336,7 @@ package actor MCPRegistry {
         // Phase 2 — save all plaintext values, aborting on the first failure.
         for variable in variables.sorted() where config.secretEnv?[variable] == nil {
             let reference = MCPServerConfig.secretReference(configID: config.id, variable: variable)
-            guard let value = config.env[variable] else { continue }  // Phase 1 verified presence.
+            guard let value = config.env[variable] else { continue } // Phase 1 verified presence.
             if let error = store.saveSecret(value, forReference: reference) {
                 return (
                     configs,
@@ -392,8 +394,7 @@ package actor MCPRegistry {
         let id = UUID()
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                if Task.isCancelled { continuation.resume() }
-                else { workWaiters[id] = continuation }
+                if Task.isCancelled { continuation.resume() } else { workWaiters[id] = continuation }
             }
         } onCancel: {
             Task { await self.cancelWorkWaiter(id) }
@@ -462,7 +463,8 @@ package actor MCPRegistry {
             }
             for (key, connection) in connections {
                 guard let config = desired[key], config.isEnabled,
-                      connectedConfigs[key] == config else {
+                    connectedConfigs[key] == config
+                else {
                     connections[key] = nil
                     connectedConfigs[key] = nil
                     lastErrors[key] = nil
@@ -472,13 +474,17 @@ package actor MCPRegistry {
                 }
             }
             for key in Array(lastErrors.keys)
-                where desired[key]?.isEnabled != true || desired[key] != failedConfigs[key] {
+            where desired[key]?.isEnabled != true || desired[key] != failedConfigs[key] {
                 lastErrors[key] = nil
                 failedConfigs[key] = nil
             }
             for config in snapshot where config.isEnabled && desired[config.name] == config {
-                if let name, config.name != name && config.id != requestedID
-                    && !previouslyLiveNames.contains(config.name) && !previouslyLiveIDs.contains(config.id) { continue }
+                if let name,
+                    config.name != name && config.id != requestedID
+                        && !previouslyLiveNames.contains(config.name) && !previouslyLiveIDs.contains(config.id)
+                {
+                    continue
+                }
                 await connectLocked(config)
             }
             // No await between this check and returning/releasing the gate.
@@ -580,12 +586,13 @@ package actor MCPRegistry {
         defer { await connection.shutdown() }
         do {
             try await connection.connect()
-            return .success(MCPProbeReport(
-                serverInfo: await connection.serverInfo,
-                tools: await connection.tools,
-                resources: await connection.resources,
-                prompts: await connection.prompts
-            ))
+            return .success(
+                MCPProbeReport(
+                    serverInfo: await connection.serverInfo,
+                    tools: await connection.tools,
+                    resources: await connection.resources,
+                    prompts: await connection.prompts
+                ))
         } catch {
             return .failure(error)
         }
@@ -601,9 +608,10 @@ package actor MCPRegistry {
             guard await connection.isRunning else { continue }
             all += await connection.tools
         }
-        let currentNames = Set(snapshot.compactMap { name, connection in
-            isCurrentConnection(connection, named: name) ? name : nil
-        })
+        let currentNames = Set(
+            snapshot.compactMap { name, connection in
+                isCurrentConnection(connection, named: name) ? name : nil
+            })
         return all.filter { currentNames.contains($0.serverName) }.sorted { $0.qualifiedName < $1.qualifiedName }
     }
 
@@ -617,11 +625,12 @@ package actor MCPRegistry {
         guard await ensureStarted() else { return [] }
         let snapshot = connections
         var definitions = await availableTools().map { descriptor in
-            AgentToolDefinition(function: .init(
-                name: descriptor.qualifiedName,
-                description: "[\(descriptor.serverName)] \(descriptor.description)",
-                parameters: .raw(descriptor.inputSchema)
-            ))
+            AgentToolDefinition(
+                function: .init(
+                    name: descriptor.qualifiedName,
+                    description: "[\(descriptor.serverName)] \(descriptor.description)",
+                    parameters: .raw(descriptor.inputSchema)
+                ))
         }
 
         // One bridge pair per server that publishes resources/prompts. Names
@@ -633,20 +642,23 @@ package actor MCPRegistry {
             let name = MCPToolNaming.readResourceTool(server: server)
             guard !realTools.contains(name) else { continue }
             let catalog = entries.prefix(40).map { "\($0.uri) — \($0.name)" }.joined(separator: "; ")
-            definitions.append(AgentToolDefinition(function: .init(
-                name: name,
-                description: "[\(server)] Read a resource published by this MCP server. Available: \(catalog)",
-                parameters: .raw(.object([
-                    "type": .string("object"),
-                    "properties": .object([
-                        "uri": .object([
-                            "type": .string("string"),
-                            "description": .string("The resource URI to read.")
-                        ])
-                    ]),
-                    "required": .array([.string("uri")])
-                ]))
-            )))
+            definitions.append(
+                AgentToolDefinition(
+                    function: .init(
+                        name: name,
+                        description: "[\(server)] Read a resource published by this MCP server. Available: \(catalog)",
+                        parameters: .raw(
+                            .object([
+                                "type": .string("object"),
+                                "properties": .object([
+                                    "uri": .object([
+                                        "type": .string("string"),
+                                        "description": .string("The resource URI to read."),
+                                    ])
+                                ]),
+                                "required": .array([.string("uri")]),
+                            ]))
+                    )))
         }
 
         let prompts = await availablePrompts()
@@ -656,29 +668,33 @@ package actor MCPRegistry {
             let catalog = entries.prefix(40)
                 .map { "\($0.name) — \($0.description ?? "no description")" }
                 .joined(separator: "; ")
-            definitions.append(AgentToolDefinition(function: .init(
-                name: name,
-                description: "[\(server)] Expand a prompt template from this MCP server. Available: \(catalog)",
-                parameters: .raw(.object([
-                    "type": .string("object"),
-                    "properties": .object([
-                        "name": .object([
-                            "type": .string("string"),
-                            "description": .string("The prompt template name.")
-                        ]),
-                        "arguments": .object([
-                            "type": .string("object"),
-                            "description": .string("String arguments for the template.")
-                        ])
-                    ]),
-                    "required": .array([.string("name")])
-                ]))
-            )))
+            definitions.append(
+                AgentToolDefinition(
+                    function: .init(
+                        name: name,
+                        description: "[\(server)] Expand a prompt template from this MCP server. Available: \(catalog)",
+                        parameters: .raw(
+                            .object([
+                                "type": .string("object"),
+                                "properties": .object([
+                                    "name": .object([
+                                        "type": .string("string"),
+                                        "description": .string("The prompt template name."),
+                                    ]),
+                                    "arguments": .object([
+                                        "type": .string("object"),
+                                        "description": .string("String arguments for the template."),
+                                    ]),
+                                ]),
+                                "required": .array([.string("name")]),
+                            ]))
+                    )))
         }
 
-        let currentKeys = Set(snapshot.compactMap { name, connection in
-            isCurrentConnection(connection, named: name) ? MCPToolNaming.serverKey(name) : nil
-        })
+        let currentKeys = Set(
+            snapshot.compactMap { name, connection in
+                isCurrentConnection(connection, named: name) ? MCPToolNaming.serverKey(name) : nil
+            })
         return definitions.filter { definition in
             guard let route = MCPToolNaming.resolve(definition.function.name) else { return false }
             return currentKeys.contains(route.server)
@@ -695,9 +711,10 @@ package actor MCPRegistry {
             guard await connection.isRunning else { continue }
             all += await connection.resources
         }
-        let currentNames = Set(snapshot.compactMap { name, connection in
-            isCurrentConnection(connection, named: name) ? name : nil
-        })
+        let currentNames = Set(
+            snapshot.compactMap { name, connection in
+                isCurrentConnection(connection, named: name) ? name : nil
+            })
         return all.filter { currentNames.contains($0.serverName) }.sorted { $0.id < $1.id }
     }
 
@@ -709,9 +726,10 @@ package actor MCPRegistry {
             guard await connection.isRunning else { continue }
             all += await connection.prompts
         }
-        let currentNames = Set(snapshot.compactMap { name, connection in
-            isCurrentConnection(connection, named: name) ? name : nil
-        })
+        let currentNames = Set(
+            snapshot.compactMap { name, connection in
+                isCurrentConnection(connection, named: name) ? name : nil
+            })
         return all.filter { currentNames.contains($0.serverName) }.sorted { $0.id < $1.id }
     }
 
@@ -793,7 +811,8 @@ package actor MCPRegistry {
     /// True while a process launched from config `id` is registered.
     func isRunning(id: UUID) async -> Bool {
         guard let key = connectedConfigs.first(where: { $0.value.id == id })?.key,
-              let connection = connections[key] else { return false }
+            let connection = connections[key]
+        else { return false }
         return await connection.isRunning
     }
 
@@ -842,7 +861,8 @@ package actor MCPRegistry {
         let match = matches.first
         guard let connection = match?.value else {
             if let bridge, let invalid = Self.invalidBridgeArguments(bridge, parsed) { return invalid }
-            let detail = lastErrors
+            let detail =
+                lastErrors
                 .first { key, _ in
                     MCPToolNaming.serverKey(key) == route.server
                         && (failedConfigs[key].map { isDesired($0) } ?? false)

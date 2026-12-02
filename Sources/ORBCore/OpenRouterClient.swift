@@ -290,11 +290,13 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
         } catch {
             var failedStatus = 0
             if case OpenRouterClientError.http(let status, _, _) = error { failedStatus = status }
+            // swift-format-ignore
             ORBLog.network.error("request failed model=\(model, privacy: .public) status=\(failedStatus, privacy: .public) error=\(ORBLog.kind(of: error), privacy: .public) after \(ORBLog.milliseconds(since: requestStart), privacy: .public) ms")
             ORBLog.signposter.endInterval("stream", interval, "failed")
             throw error
         }
         let status = (raw.response as? HTTPURLResponse)?.statusCode ?? 0
+        // swift-format-ignore
         ORBLog.network.info("response status=\(status, privacy: .public) model=\(model, privacy: .public) after \(ORBLog.milliseconds(since: requestStart), privacy: .public) ms")
 
         return AsyncThrowingStream { continuation in
@@ -307,6 +309,7 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
                 var finishReason: String?
                 var outcome = "complete"
                 defer {
+                    // swift-format-ignore
                     ORBLog.stream.info("stream end model=\(model, privacy: .public) outcome=\(outcome, privacy: .public) finish=\(finishReason ?? "none", privacy: .public) after \(ORBLog.milliseconds(since: requestStart), privacy: .public) ms")
                     ORBLog.signposter.endInterval("stream", interval)
                 }
@@ -337,6 +340,7 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
                             if !sawFirstToken, event.isFirstTokenCandidate {
                                 sawFirstToken = true
                                 ORBLog.signposter.emitEvent("first token", id: signpostID)
+                                // swift-format-ignore
                                 ORBLog.stream.info("first token model=\(model, privacy: .public) after \(ORBLog.milliseconds(since: requestStart), privacy: .public) ms")
                             }
                             if case .done = event { terminal = true }
@@ -395,12 +399,13 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
 
     private func sanitized(_ event: OpenRouterStreamEvent, secret: String) -> OpenRouterStreamEvent {
         guard case .apiError(let error) = event else { return event }
-        return .apiError(.init(
-            code: error.code,
-            message: redacted(error.message, secret: secret),
-            errorType: error.errorType.map { redacted($0, secret: secret) },
-            providerName: error.providerName.map { redacted($0, secret: secret) }
-        ))
+        return .apiError(
+            .init(
+                code: error.code,
+                message: redacted(error.message, secret: secret),
+                errorType: error.errorType.map { redacted($0, secret: secret) },
+                providerName: error.providerName.map { redacted($0, secret: secret) }
+            ))
     }
 
     private func sanitized(_ error: Error, secret: String) -> Error {
@@ -449,7 +454,7 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
                     if remaining > 0 { body.append(chunk.prefix(remaining)) }
                     if body.count >= maxErrorBodyBytes { break }
                 }
-            } catch { /* the status remains the primary failure */ }
+            } catch { /* the status remains the primary failure */  }
             let decoded = try? JSONDecoder().decode(ErrorEnvelope.self, from: body)
             let fallback = String(decoding: body, as: UTF8.self)
             let message = redacted(decoded?.error.message ?? fallback, secret: apiKey)
@@ -477,7 +482,7 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
         guard let urlError = error as? URLError else { return false }
         return [
             .timedOut, .cannotFindHost, .cannotConnectToHost,
-            .dnsLookupFailed, .networkConnectionLost, .notConnectedToInternet
+            .dnsLookupFailed, .networkConnectionLost, .notConnectedToInternet,
         ].contains(urlError.code)
     }
 
@@ -489,7 +494,8 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
             guard retryAfter.isFinite, retryAfter <= retryPolicy.maxDelay.timeInterval else {
                 // A non-finite or absurdly large hint must not park the run
                 // (or trap building a Duration); surface the limit instead.
-                throw OpenRouterClientError.http(status: 429, message: "Rate limited; the requested retry delay is longer than ORB will wait for.", retryAfter: nil)
+                throw OpenRouterClientError.http(
+                    status: 429, message: "Rate limited; the requested retry delay is longer than ORB will wait for.", retryAfter: nil)
             }
             return .seconds(max(0, retryAfter))
         }
@@ -514,8 +520,8 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
     }
 }
 
-private extension Duration {
-    var timeInterval: TimeInterval {
+extension Duration {
+    fileprivate var timeInterval: TimeInterval {
         let parts = components
         return Double(parts.seconds) + Double(parts.attoseconds) / 1_000_000_000_000_000_000
     }
@@ -754,7 +760,8 @@ private struct RequestBody: Encodable {
     }
 }
 
-private struct StreamOptions: Encodable { let includeUsage: Bool
+private struct StreamOptions: Encodable {
+    let includeUsage: Bool
     enum CodingKeys: String, CodingKey { case includeUsage = "include_usage" }
 }
 

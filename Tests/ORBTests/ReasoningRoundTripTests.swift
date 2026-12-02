@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -13,8 +14,8 @@ import Testing
 /// summary, signed text (base64 containing `/`), an encrypted payload, an
 /// unknown extra key, and unicode in display text.
 private let fixtureDetailsJSON = """
-[{"type":"reasoning.text","text":"Step one: read the file.","id":"rs_1","format":"openrouter-reasoning","index":0},{"type":"reasoning.summary","summary":"Reading the file.","id":"rs_2","index":1},{"type":"reasoning.text","text":"héllo 🌍 signature blocks stay opaque / ok","signature":"c2ln+X/alph/52/f==","id":"rs_3","index":2},{"type":"reasoning.encrypted","data":"ZXhhY3QtYnl0ZXMt/9j/4AAQSkZJRg==","format":"anthropic-claude","id":"rs_4","index":3,"provider_custom":{"note":"keep-me","flag":true}}]
-"""
+    [{"type":"reasoning.text","text":"Step one: read the file.","id":"rs_1","format":"openrouter-reasoning","index":0},{"type":"reasoning.summary","summary":"Reading the file.","id":"rs_2","index":1},{"type":"reasoning.text","text":"héllo 🌍 signature blocks stay opaque / ok","signature":"c2ln+X/alph/52/f==","id":"rs_3","index":2},{"type":"reasoning.encrypted","data":"ZXhhY3QtYnl0ZXMt/9j/4AAQSkZJRg==","format":"anthropic-claude","id":"rs_4","index":3,"provider_custom":{"note":"keep-me","flag":true}}]
+    """
 
 private let fixtureSignature = "c2ln+X/alph/52/f=="
 private let fixtureEncrypted = "ZXhhY3QtYnl0ZXMt/9j/4AAQSkZJRg=="
@@ -81,10 +82,11 @@ struct ReasoningDetailsStreamTests {
 
         // Display delta first (flattened extraction, unchanged behavior),
         // then the full structured array.
-        #expect(events == [
-            .reasoningDelta(choiceIndex: 0, text: "héllo 🌍 signature blocks stay opaque / ok"),
-            .reasoningDetails(choiceIndex: 0, details: details),
-        ])
+        #expect(
+            events == [
+                .reasoningDelta(choiceIndex: 0, text: "héllo 🌍 signature blocks stay opaque / ok"),
+                .reasoningDetails(choiceIndex: 0, details: details),
+            ])
         #expect(details.count == 4)
         #expect(details.map(\.type) == ["reasoning.text", "reasoning.summary", "reasoning.text", "reasoning.encrypted"])
         // Exact opaque bytes: signature (with a `/`) and encrypted payload.
@@ -103,20 +105,21 @@ struct ReasoningDetailsStreamTests {
         var decoder = ServerSentEventDecoder()
         for byte in envelope { output += try decoder.consume(Data([byte])) }
         output += try decoder.finish()
-        #expect(output == [
-            .reasoningDelta(choiceIndex: 0, text: "héllo 🌍 signature blocks stay opaque / ok"),
-            .reasoningDetails(choiceIndex: 0, details: fixtureDetails()),
-        ])
+        #expect(
+            output == [
+                .reasoningDelta(choiceIndex: 0, text: "héllo 🌍 signature blocks stay opaque / ok"),
+                .reasoningDetails(choiceIndex: 0, details: fixtureDetails()),
+            ])
     }
 
     @Test("interleaved chunks assemble in wire order alongside text")
     func interleavedAssembly() throws {
         let firstChunk = """
-        [{"type":"reasoning.text","text":"thinking part one","id":"a","index":0}]
-        """
+            [{"type":"reasoning.text","text":"thinking part one","id":"a","index":0}]
+            """
         let secondChunk = """
-        [{"type":"reasoning.summary","summary":"summary","id":"b","index":1},{"type":"reasoning.encrypted","data":"\(fixtureEncrypted)","id":"c","index":2}]
-        """
+            [{"type":"reasoning.summary","summary":"summary","id":"b","index":1},{"type":"reasoning.encrypted","data":"\(fixtureEncrypted)","id":"c","index":2}]
+            """
         var decoder = ServerSentEventDecoder()
         var events: [OpenRouterStreamEvent] = []
         events += try decoder.consume(sse("{\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}"))
@@ -158,8 +161,8 @@ struct ReasoningDetailsStreamTests {
 
         // An encrypted-only chunk produces structure but no display text.
         let encryptedOnly = """
-        [{"type":"reasoning.encrypted","data":"\(fixtureEncrypted)","id":"e","index":0}]
-        """
+            [{"type":"reasoning.encrypted","data":"\(fixtureEncrypted)","id":"e","index":0}]
+            """
         var second = ServerSentEventDecoder()
         let encryptedEvents = try second.consume(detailsEnvelope(encryptedOnly)) + (try second.finish())
         #expect(encryptedEvents.count == 1)
@@ -255,9 +258,10 @@ struct ReasoningDetailsDatabaseTests {
         var conversation = ChatConversation(modelId: "test/model", mode: .chat)
         conversation.messages = [
             ChatMessage(role: "user", content: "hi"),
-            ChatMessage(role: "assistant", content: "answer", reasoning: "Step one: read the file.",
-                        reasoningStartedAt: Date(timeIntervalSince1970: 1_000), reasoningDuration: 3.25,
-                        reasoningDetails: details),
+            ChatMessage(
+                role: "assistant", content: "answer", reasoning: "Step one: read the file.",
+                reasoningStartedAt: Date(timeIntervalSince1970: 1_000), reasoningDuration: 3.25,
+                reasoningDetails: details),
         ]
         try db.saveConversationRecordChecked(conversation, agentHistoryJSON: "[]")
 
@@ -291,22 +295,22 @@ struct ReasoningDetailsDatabaseTests {
         var handle: OpaquePointer?
         #expect(sqlite3_open(url.path, &handle) == SQLITE_OK)
         let legacySQL = """
-        CREATE TABLE conversations (
-            id TEXT PRIMARY KEY, mode TEXT NOT NULL, model_id TEXT NOT NULL,
-            title TEXT NOT NULL, system_prompt TEXT DEFAULT '', total_cost REAL DEFAULT 0,
-            total_tokens INTEGER DEFAULT 0, agent_history_json TEXT DEFAULT '[]', created_at REAL NOT NULL
-        );
-        CREATE TABLE messages (
-            id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
-            content TEXT NOT NULL, tool_calls_json TEXT, tool_call_id TEXT, tool_name TEXT,
-            sort_order INTEGER NOT NULL, created_at REAL NOT NULL,
-            FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
-        );
-        INSERT INTO conversations (id, mode, model_id, title, created_at)
-        VALUES ('11111111-1111-1111-1111-111111111111', 'chat', 'legacy/model', 'legacy', 0);
-        INSERT INTO messages (id, conversation_id, role, content, sort_order, created_at)
-        VALUES ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'user', 'legacy row', 0, 0);
-        """
+            CREATE TABLE conversations (
+                id TEXT PRIMARY KEY, mode TEXT NOT NULL, model_id TEXT NOT NULL,
+                title TEXT NOT NULL, system_prompt TEXT DEFAULT '', total_cost REAL DEFAULT 0,
+                total_tokens INTEGER DEFAULT 0, agent_history_json TEXT DEFAULT '[]', created_at REAL NOT NULL
+            );
+            CREATE TABLE messages (
+                id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
+                content TEXT NOT NULL, tool_calls_json TEXT, tool_call_id TEXT, tool_name TEXT,
+                sort_order INTEGER NOT NULL, created_at REAL NOT NULL,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+            );
+            INSERT INTO conversations (id, mode, model_id, title, created_at)
+            VALUES ('11111111-1111-1111-1111-111111111111', 'chat', 'legacy/model', 'legacy', 0);
+            INSERT INTO messages (id, conversation_id, role, content, sort_order, created_at)
+            VALUES ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'user', 'legacy row', 0, 0);
+            """
         #expect(sqlite3_exec(handle, legacySQL, nil, nil, nil) == SQLITE_OK)
         sqlite3_close(handle)
 
@@ -329,24 +333,29 @@ struct ReasoningDetailsDatabaseTests {
 
 @Suite("Reasoning details unexpected field preservation")
 struct ReasoningUnexpectedFieldTests {
-    @Test("known fields preserve unexpected JSON shapes and explicit null",
-          arguments: ["id", "type", "format", "text", "summary", "signature", "data", "index"],
-          ["null", "true", "1.5", "[\"opaque\"]", "{\"opaque\":\"fixture\"}"])
+    @Test(
+        "known fields preserve unexpected JSON shapes and explicit null",
+        arguments: ["id", "type", "format", "text", "summary", "signature", "data", "index"],
+        ["null", "true", "1.5", "[\"opaque\"]", "{\"opaque\":\"fixture\"}"])
     func unexpectedFields(key: String, value: String) throws {
         let raw = Data("{\"\(key)\":\(value),\"provider_extra\":{\"keep\":true}}".utf8)
         let detail = try JSONDecoder().decode(ReasoningDetail.self, from: raw)
         #expect(detail.displayText == nil)
-        #expect(try canonicalJSON(JSONSerialization.jsonObject(with: JSONEncoder().encode(detail)))
+        #expect(
+            try canonicalJSON(JSONSerialization.jsonObject(with: JSONEncoder().encode(detail)))
                 == canonicalJSON(JSONSerialization.jsonObject(with: raw)))
     }
 
     @Test("explicit typed replacements supersede preserved malformed values")
     func typedReplacement() throws {
-        var detail = try JSONDecoder().decode(ReasoningDetail.self, from: Data("{\"text\":{\"opaque\":true},\"index\":\"unknown\",\"data\":[\"preserved\"],\"format\":null}".utf8))
+        var detail = try JSONDecoder().decode(
+            ReasoningDetail.self, from: Data("{\"text\":{\"opaque\":true},\"index\":\"unknown\",\"data\":[\"preserved\"],\"format\":null}".utf8))
         detail.text = "replacement"
         detail.index = 3
-        let expected: JSONValue = .object(["text": .string("replacement"), "index": .number(3),
-                                           "data": .array([.string("preserved")]), "format": .null])
+        let expected: JSONValue = .object([
+            "text": .string("replacement"), "index": .number(3),
+            "data": .array([.string("preserved")]), "format": .null,
+        ])
         let encoded = try JSONEncoder().encode(detail)
         #expect(try JSONDecoder().decode(JSONValue.self, from: encoded) == expected)
         let reloaded = try JSONDecoder().decode(ReasoningDetail.self, from: encoded)
@@ -357,23 +366,29 @@ struct ReasoningUnexpectedFieldTests {
     @Test("unexpected opaque fields survive stream, SQLite, and continuation encoding")
     func unexpectedContinuation() throws {
         let fixture = """
-        [{"type":"reasoning.encrypted","data":{"opaque":"fixture"},"signature":["signed",null],"index":"future-index","format":null}]
-        """
+            [{"type":"reasoning.encrypted","data":{"opaque":"fixture"},"signature":["signed",null],"index":"future-index","format":null}]
+            """
         var decoder = ServerSentEventDecoder()
         let events = try decoder.consume(detailsEnvelope(fixture))
-        let details = try #require(events.compactMap { event -> [ReasoningDetail]? in
-            if case .reasoningDetails(_, let details) = event { return details }
-            return nil
-        }.first)
-        #expect(!events.contains { if case .reasoningDelta = $0 { return true }; return false })
+        let details = try #require(
+            events.compactMap { event -> [ReasoningDetail]? in
+                if case .reasoningDetails(_, let details) = event { return details }
+                return nil
+            }.first)
+        #expect(
+            !events.contains {
+                if case .reasoningDelta = $0 { return true }; return false
+            })
         let db = DatabaseManager(path: ":memory:")
         var conversation = ChatConversation(modelId: "fixture/model", mode: .agent)
         conversation.messages = [ChatMessage(role: "assistant", content: "", reasoningDetails: details)]
         try db.saveConversationRecordChecked(conversation, agentHistoryJSON: "[]")
         let restored = try #require(db.loadMessages(for: conversation.id).first?.reasoningDetails)
-        let request = OpenRouterRequest(apiKey: "fixture", model: "fixture/model", messages: [
-            .init(role: "assistant", content: "", reasoningDetails: restored)
-        ])
+        let request = OpenRouterRequest(
+            apiKey: "fixture", model: "fixture/model",
+            messages: [
+                .init(role: "assistant", content: "", reasoningDetails: restored)
+            ])
         let body = try OpenRouterRequestEncoder.encodeBody(request, stream: true)
         let object = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
         let messages = try #require(object["messages"] as? [[String: Any]])

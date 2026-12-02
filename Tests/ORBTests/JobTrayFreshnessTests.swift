@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -49,7 +50,8 @@ struct JobTrayFreshnessTests {
         let revisionBeforeTerminal = service.jobRecordsRevision
 
         if terminalWriteFails {
-            try database.execChecked("""
+            try database.execChecked(
+                """
                 CREATE TRIGGER reject_tray_terminal_update BEFORE UPDATE ON jobs
                 BEGIN SELECT RAISE(ABORT, 'injected terminal persistence failure'); END;
                 """)
@@ -109,24 +111,28 @@ struct JobTrayFreshnessTests {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
         let remoteID = "tray-lookup-\(UUID().uuidString)"
-        let oldSnapshot = try #require(controller.recordVideoSubmission(
-            remoteID: remoteID, modelID: "test/tray", remoteStatus: "queued"
-        ))
+        let oldSnapshot = try #require(
+            controller.recordVideoSubmission(
+                remoteID: remoteID, modelID: "test/tray", remoteStatus: "queued"
+            ))
         let transport = MockMediaTransport(responses: [
             .status(400, #"{"error":{"message":"Unexpected poll"}}"#)
         ])
         let service = VideoGenService(transport: transport, jobController: controller)
         if readFails {
-            sqlite3_set_authorizer(database.db, { _, operation, table, _, _, _ in
-                if operation == SQLITE_READ, let table, String(cString: table) == "jobs" { return SQLITE_DENY }
-                return SQLITE_OK
-            }, nil)
+            sqlite3_set_authorizer(
+                database.db,
+                { _, operation, table, _, _, _ in
+                    if operation == SQLITE_READ, let table, String(cString: table) == "jobs" { return SQLITE_DENY }
+                    return SQLITE_OK
+                }, nil)
         } else {
             try database.execChecked("DELETE FROM jobs")
             // A matching remote ID must not substitute for the original UUID.
-            let replacement = try #require(controller.recordVideoSubmission(
-                remoteID: remoteID, modelID: "test/replacement", remoteStatus: "queued"
-            ))
+            let replacement = try #require(
+                controller.recordVideoSubmission(
+                    remoteID: remoteID, modelID: "test/replacement", remoteStatus: "queued"
+                ))
             #expect(replacement.id != oldSnapshot.id)
         }
         defer { sqlite3_set_authorizer(database.db, nil, nil) }
@@ -154,11 +160,13 @@ struct JobTrayFreshnessTests {
         let database = DatabaseManager(path: ":memory:")
         let controller = JobController(database: database)
         let remoteID = "tray-latest-\(UUID().uuidString)"
-        var snapshot = try #require(controller.recordVideoSubmission(
-            remoteID: remoteID, modelID: "test/tray", remoteStatus: "queued", cost: 0.125
-        ))
+        var snapshot = try #require(
+            controller.recordVideoSubmission(
+                remoteID: remoteID, modelID: "test/tray", remoteStatus: "queued", cost: 0.125
+            ))
         if pendingUpdate {
-            try database.execChecked("""
+            try database.execChecked(
+                """
                 CREATE TRIGGER reject_tray_latest_update BEFORE UPDATE ON jobs
                 BEGIN SELECT RAISE(ABORT, 'injected latest update failure'); END;
                 """)
@@ -167,10 +175,12 @@ struct JobTrayFreshnessTests {
         if pendingUpdate {
             // The controller already owns the newer snapshot; unreadable disk
             // must not prevent using it, or cause fallback to stale arguments.
-            sqlite3_set_authorizer(database.db, { _, operation, table, _, _, _ in
-                if operation == SQLITE_READ, let table, String(cString: table) == "jobs" { return SQLITE_DENY }
-                return SQLITE_OK
-            }, nil)
+            sqlite3_set_authorizer(
+                database.db,
+                { _, operation, table, _, _, _ in
+                    if operation == SQLITE_READ, let table, String(cString: table) == "jobs" { return SQLITE_DENY }
+                    return SQLITE_OK
+                }, nil)
         }
         defer { sqlite3_set_authorizer(database.db, nil, nil) }
         snapshot.remoteID = "stale-caller-remote-id"
@@ -195,9 +205,10 @@ struct JobTrayFreshnessTests {
     @Test("Terminal preflight leaves the already-owned loop untouched")
     func terminalRefusalDoesNotCancelExistingLoop() async throws {
         let controller = JobController(database: DatabaseManager(path: ":memory:"))
-        let snapshot = try #require(controller.recordVideoSubmission(
-            remoteID: "tray-owned-loop", modelID: "test/tray", remoteStatus: "queued"
-        ))
+        let snapshot = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "tray-owned-loop", modelID: "test/tray", remoteStatus: "queued"
+            ))
         let transport = MockMediaTransport(responses: [
             .status(400, #"{"error":{"message":"Unexpected poll"}}"#)
         ])
@@ -244,9 +255,10 @@ struct JobTrayFreshnessTests {
         let services = [first, second]
         let remoteID = "tray-stages-\(UUID().uuidString)"
         let initialRevision = first.jobRecordsRevision
-        let submitted = try #require(controller.recordVideoSubmission(
-            remoteID: remoteID, modelID: "test/tray", remoteStatus: "queued"
-        ))
+        let submitted = try #require(
+            controller.recordVideoSubmission(
+                remoteID: remoteID, modelID: "test/tray", remoteStatus: "queued"
+            ))
         // Compare against the canonical stored snapshot: Date -> Unix Double
         // round-trips can differ below a microsecond from the submission object.
         let snapshot = try #require(controller.record(id: submitted.id))
@@ -259,7 +271,8 @@ struct JobTrayFreshnessTests {
             #expect(JobPresentation.make(try #require(tray.jobs.first), hasLiveRun: false).actions == [.resume])
         }
         if writesFail {
-            try database.execChecked("""
+            try database.execChecked(
+                """
                 CREATE TRIGGER reject_tray_stage_update BEFORE UPDATE ON jobs
                 BEGIN SELECT RAISE(ABORT, 'injected tray stage failure'); END;
                 """)

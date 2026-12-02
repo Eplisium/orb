@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Model browser components (Phase 4)
 
@@ -24,7 +24,9 @@ struct BrowserSortControl: View {
             .help("Sort field")
             .accessibilityLabel("Sort by \(vm.sortField.rawValue)")
 
-            Button { vm.toggleSortDirection() } label: {
+            Button {
+                vm.toggleSortDirection()
+            } label: {
                 Image(systemName: vm.sortOrder == .ascending ? "arrow.up" : "arrow.down")
                     .frame(width: 22, height: 22)
             }
@@ -134,12 +136,15 @@ struct BrowserFiltersPopover: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     ForEach(providers, id: \.self) { provider in
-                        Toggle(provider, isOn: Binding(
-                            get: { vm.filters.providers.contains(provider) },
-                            set: { on in
-                                if on { vm.filters.providers.insert(provider) } else { vm.filters.providers.remove(provider) }
-                            }
-                        ))
+                        Toggle(
+                            provider,
+                            isOn: Binding(
+                                get: { vm.filters.providers.contains(provider) },
+                                set: { on in
+                                    if on { vm.filters.providers.insert(provider) } else { vm.filters.providers.remove(provider) }
+                                }
+                            )
+                        )
                         .toggleStyle(.checkbox)
                         .font(ORBFont.footnote)
                     }
@@ -162,7 +167,9 @@ struct ActiveFilterChips: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(chips) { chip in
-                        Button { vm.filters.remove(chip) } label: {
+                        Button {
+                            vm.filters.remove(chip)
+                        } label: {
                             HStack(spacing: 4) {
                                 Text(chip.title)
                                 Image(systemName: "xmark").orbFont(size: 11, weight: .semibold)
@@ -333,9 +340,10 @@ struct ComparePanel: View {
                 Button("Done", action: onClose).keyboardShortcut(.cancelAction)
             }
             if cols.isEmpty {
-                ORBEmptyState(title: "Nothing to compare", systemImage: "rectangle.split.3x1",
-                              message: "Add models with the checkbox on each row.",
-                              actionTitle: nil, action: nil)
+                ORBEmptyState(
+                    title: "Nothing to compare", systemImage: "rectangle.split.3x1",
+                    message: "Add models with the checkbox on each row.",
+                    actionTitle: nil, action: nil)
             } else {
                 ScrollView([.horizontal, .vertical]) {
                     Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 10) {
@@ -345,7 +353,9 @@ struct ComparePanel: View {
                                 HStack(alignment: .top, spacing: 4) {
                                     Text(col.name).font(ORBFont.headline).lineLimit(2)
                                     Spacer(minLength: 2)
-                                    Button { vm.removeFromCompare(col.id) } label: {
+                                    Button {
+                                        vm.removeFromCompare(col.id)
+                                    } label: {
                                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                                     }
                                     .buttonStyle(.plain)

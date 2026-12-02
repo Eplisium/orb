@@ -175,7 +175,7 @@ struct MCPSSEParser {
         for byte in chunk {
             if afterCR {
                 afterCR = false
-                if byte == 0x0A { continue }  // CRLF is one line break.
+                if byte == 0x0A { continue } // CRLF is one line break.
             }
             switch byte {
             case 0x0D:
@@ -209,7 +209,7 @@ struct MCPSSEParser {
             defer { data = Data(); hasData = false }
             return data
         }
-        guard line.first != 0x3A else { return nil }  // ":" comment
+        guard line.first != 0x3A else { return nil } // ":" comment
         let colon = line.firstIndex(of: 0x3A)
         let field = colon.map { line[line.startIndex..<$0] } ?? line[...]
         guard field.elementsEqual("data".utf8) else { return nil }

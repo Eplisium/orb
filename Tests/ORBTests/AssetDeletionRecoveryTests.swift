@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -22,14 +23,16 @@ struct AssetDeletionRecoveryTests {
         let stored = try await assets.store(bytes, mimeType: "text/plain")
         // Compare persisted values, not Date's sub-SQLite round-trip precision.
         let record = try #require(db.loadAssetRecordsChecked(checksum: stored.checksum).first)
-        try db.execChecked("""
+        try db.execChecked(
+            """
             CREATE TRIGGER reject_asset_delete BEFORE DELETE ON assets
             BEGIN SELECT RAISE(ABORT, 'fixture metadata deletion rejected'); END;
             """)
         #expect(throws: Error.self) { try assets.removeUnattached(checksum: record.checksum) }
         #expect(try db.loadAssetRecordsChecked(checksum: record.checksum) == [record])
-        #expect(FileManager.default.fileExists(atPath: assets.baseDirectory.appendingPathComponent(record.relativePath).path),
-                "A rejected metadata DELETE must not destroy the only stored bytes")
+        #expect(
+            FileManager.default.fileExists(atPath: assets.baseDirectory.appendingPathComponent(record.relativePath).path),
+            "A rejected metadata DELETE must not destroy the only stored bytes")
         return record // No connection or store escapes: the next phase opens persisted state afresh.
     }
 
@@ -95,18 +98,22 @@ struct AssetDeletionRecoveryTests {
         // INSERT after the first attachment check, before inventory is stepped.
         // This models the storage writer, NOT a normal two-window Library action.
         let context = Unmanaged.passUnretained(gate).toOpaque()
-        try #require(sqlite3_set_authorizer(deletingDB.db, { context, action, table, column, _, _ in
-            guard let context, action == SQLITE_READ,
-                  let table, String(cString: table) == "assets",
-                  let column, String(cString: column) == "relative_path" else { return SQLITE_OK }
-            let gate = Unmanaged<AssetDeletionAttachmentGate>.fromOpaque(context).takeUnretainedValue()
-            gate.attachOnce()
-            return SQLITE_OK
-        }, context) == SQLITE_OK)
+        try #require(
+            sqlite3_set_authorizer(
+                deletingDB.db,
+                { context, action, table, column, _, _ in
+                    guard let context, action == SQLITE_READ,
+                        let table, String(cString: table) == "assets",
+                        let column, String(cString: column) == "relative_path"
+                    else { return SQLITE_OK }
+                    let gate = Unmanaged<AssetDeletionAttachmentGate>.fromOpaque(context).takeUnretainedValue()
+                    gate.attachOnce()
+                    return SQLITE_OK
+                }, context) == SQLITE_OK)
         defer { sqlite3_set_authorizer(deletingDB.db, nil, nil) }
         var removed: Bool?
-        do { removed = try deletingStore.removeUnattached(checksum: original.checksum) }
-        catch { /* Fail-closed rejection is permitted, but cannot excuse lost attached bytes. */ }
+        do { removed = try deletingStore.removeUnattached(checksum: original.checksum) } catch
+        { /* Fail-closed rejection is permitted, but cannot excuse lost attached bytes. */  }
         sqlite3_set_authorizer(deletingDB.db, nil, nil)
         try #require(gate.attempted, "The intended interleaving must actually be exercised")
 

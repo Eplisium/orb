@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -9,34 +10,34 @@ import Testing
 /// A tiny stdio MCP server in Python: pages tools/list across two pages,
 /// and after a `grow` call announces tools/list_changed with one more tool.
 private let agentW1PagingServer = #"""
-import json, sys
-grown = False
-def send(obj):
-    sys.stdout.write(json.dumps(obj) + "\n"); sys.stdout.flush()
-def tool(name):
-    return {"name": name, "description": name, "inputSchema": {"type": "object", "properties": {}}}
-for line in sys.stdin:
-    line = line.strip()
-    if not line: continue
-    msg = json.loads(line)
-    method = msg.get("method"); mid = msg.get("id")
-    if mid is None: continue
-    if method == "initialize":
-        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2024-11-05", "capabilities": {"tools": {"listChanged": True}}, "serverInfo": {"name": "w1-paging"}}})
-    elif method == "tools/list":
-        cursor = (msg.get("params") or {}).get("cursor")
-        if cursor is None:
-            send({"jsonrpc": "2.0", "id": mid, "result": {"tools": [tool("alpha"), tool("beta")], "nextCursor": "page2"}})
+    import json, sys
+    grown = False
+    def send(obj):
+        sys.stdout.write(json.dumps(obj) + "\n"); sys.stdout.flush()
+    def tool(name):
+        return {"name": name, "description": name, "inputSchema": {"type": "object", "properties": {}}}
+    for line in sys.stdin:
+        line = line.strip()
+        if not line: continue
+        msg = json.loads(line)
+        method = msg.get("method"); mid = msg.get("id")
+        if mid is None: continue
+        if method == "initialize":
+            send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2024-11-05", "capabilities": {"tools": {"listChanged": True}}, "serverInfo": {"name": "w1-paging"}}})
+        elif method == "tools/list":
+            cursor = (msg.get("params") or {}).get("cursor")
+            if cursor is None:
+                send({"jsonrpc": "2.0", "id": mid, "result": {"tools": [tool("alpha"), tool("beta")], "nextCursor": "page2"}})
+            else:
+                tools = [tool("gamma")] + ([tool("delta")] if grown else [])
+                send({"jsonrpc": "2.0", "id": mid, "result": {"tools": tools}})
+        elif method == "tools/call":
+            grown = True
+            send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": "grown"}]}})
+            send({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
         else:
-            tools = [tool("gamma")] + ([tool("delta")] if grown else [])
-            send({"jsonrpc": "2.0", "id": mid, "result": {"tools": tools}})
-    elif method == "tools/call":
-        grown = True
-        send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": "grown"}]}})
-        send({"jsonrpc": "2.0", "method": "notifications/tools/list_changed"})
-    else:
-        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "nope"}})
-"""#
+            send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "nope"}})
+    """#
 
 private let agentW1Python = "/usr/bin/python3"
 
@@ -78,12 +79,12 @@ struct W1AgentMCPSettingsLogicTests {
     @Test("remote URL servers are skipped with a note, local ones import")
     func mixedImport() throws {
         let json = #"""
-        {"mcpServers": {
-          "files": {"command": "npx", "args": ["-y", "server-fs"], "cwd": "~/proj", "disabled": true},
-          "remote": {"url": "https://mcp.example.com/sse"},
-          "http": {"type": "http", "serverUrl": "https://x"}
-        }}
-        """#
+            {"mcpServers": {
+              "files": {"command": "npx", "args": ["-y", "server-fs"], "cwd": "~/proj", "disabled": true},
+              "remote": {"url": "https://mcp.example.com/sse"},
+              "http": {"type": "http", "serverUrl": "https://x"}
+            }}
+            """#
         let report = try MCPRegistry.parseStandardConfigReport(json)
         #expect(report.configs.map(\.name) == ["files"])
         #expect(report.configs.first?.isEnabled == false)
@@ -111,7 +112,8 @@ struct W1AgentMCPSettingsLogicTests {
         config.workingDirectory = "/tmp/w1"
         let decoded = try JSONDecoder().decode(MCPServerConfig.self, from: JSONEncoder().encode(config))
         #expect(decoded.workingDirectory == "/tmp/w1")
-        let legacy = try JSONDecoder().decode(MCPServerConfig.self, from: Data(#"{"id":"\#(UUID().uuidString)","name":"x","command":"y","args":[],"env":{},"isEnabled":true}"#.utf8))
+        let legacy = try JSONDecoder().decode(
+            MCPServerConfig.self, from: Data(#"{"id":"\#(UUID().uuidString)","name":"x","command":"y","args":[],"env":{},"isEnabled":true}"#.utf8))
         #expect(legacy.workingDirectory == nil)
     }
 
@@ -196,8 +198,9 @@ struct W1AgentMCPConnectionTests {
     @Test("initialize fails fast when a server never answers")
     func initializeTimeout() async {
         let config = MCPServerConfig(name: "w1-silent", command: "/bin/sleep", args: ["30"])
-        let connection = MCPConnection(config: config, secretStore: InMemoryCredentialStore(),
-                                       requestTimeout: .seconds(120), initializeTimeout: .milliseconds(600))
+        let connection = MCPConnection(
+            config: config, secretStore: InMemoryCredentialStore(),
+            requestTimeout: .seconds(120), initializeTimeout: .milliseconds(600))
         let start = ContinuousClock.now
         do {
             try await connection.connect()
@@ -222,8 +225,9 @@ struct W1AgentMCPConnectionTests {
         #expect(ContinuousClock.now - start < .seconds(15))
     }
 
-    @Test("tools/list follows nextCursor and refreshes on list_changed",
-          .enabled(if: AgentW1Env.python, "requires a working /usr/bin/python3"))
+    @Test(
+        "tools/list follows nextCursor and refreshes on list_changed",
+        .enabled(if: AgentW1Env.python, "requires a working /usr/bin/python3"))
     func pagingAndListChanged() async throws {
         let script = try agentW1ServerScript()
         defer { try? FileManager.default.removeItem(at: script) }
@@ -238,8 +242,9 @@ struct W1AgentMCPConnectionTests {
         await connection.shutdown()
     }
 
-    @Test("rowStatuses reports live state by id, and stopServer(id:) stops a renamed row's process",
-          .enabled(if: AgentW1Env.python, "requires a working /usr/bin/python3"))
+    @Test(
+        "rowStatuses reports live state by id, and stopServer(id:) stops a renamed row's process",
+        .enabled(if: AgentW1Env.python, "requires a working /usr/bin/python3"))
     func statusAndStopByID() async throws {
         let script = try agentW1ServerScript()
         defer { try? FileManager.default.removeItem(at: script) }
@@ -316,9 +321,9 @@ struct W1AgentORBControlTests {
 struct W1AgentPromptEnhancerTests {
     private func model(_ id: String, completion: String = "0.000001", outputs: [String] = ["text"]) -> ModelInfo {
         let json = """
-        {"id":"\(id)","name":"\(id)","pricing":{"prompt":"0.0000005","completion":"\(completion)"},
-         "architecture":{"modality":"text->text","input_modalities":["text"],"output_modalities":\(outputs.description)}}
-        """
+            {"id":"\(id)","name":"\(id)","pricing":{"prompt":"0.0000005","completion":"\(completion)"},
+             "architecture":{"modality":"text->text","input_modalities":["text"],"output_modalities":\(outputs.description)}}
+            """
         return try! JSONDecoder().decode(ModelInfo.self, from: Data(json.utf8))
     }
 
@@ -334,9 +339,11 @@ struct W1AgentPromptEnhancerTests {
 
     @Test("without a known fast model, the cheapest paid text-only model is used")
     func cheapest() {
-        let catalog = [model("b/pricey", completion: "0.00001"), model("a/cheap", completion: "0.0000002"),
-                       model("img/maker", completion: "0.00000001", outputs: ["image"]),
-                       model("z/embed-small", completion: "0.00000001"), model("f/free:free", completion: "0")]
+        let catalog = [
+            model("b/pricey", completion: "0.00001"), model("a/cheap", completion: "0.0000002"),
+            model("img/maker", completion: "0.00000001", outputs: ["image"]),
+            model("z/embed-small", completion: "0.00000001"), model("f/free:free", completion: "0"),
+        ]
         #expect(PromptEnhancer.resolveModel(pinnedAgent: "", chatDefault: "", catalog: catalog) == "a/cheap")
     }
 

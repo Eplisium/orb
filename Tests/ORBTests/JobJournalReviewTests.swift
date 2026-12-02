@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -59,14 +60,16 @@ struct JobJournalReviewTests {
         try fixture.rejectInserts(database)
         let first = fixture.controller(database)
         let second = fixture.controller(fixture.openDatabase())
-        let initial = try #require(first.recordVideoSubmission(
-            remoteID: "review-shared", modelID: "fixture/video", remoteStatus: "queued", cost: 0.25,
-            prompt: "retain the original identity"
-        ))
+        let initial = try #require(
+            first.recordVideoSubmission(
+                remoteID: "review-shared", modelID: "fixture/video", remoteStatus: "queued", cost: 0.25,
+                prompt: "retain the original identity"
+            ))
         let g1 = try fixture.envelope(initial.id)
-        _ = try #require(second.recordVideoSubmission(
-            remoteID: "review-shared", modelID: "fixture/video", remoteStatus: "running", cost: 0.5
-        ))
+        _ = try #require(
+            second.recordVideoSubmission(
+                remoteID: "review-shared", modelID: "fixture/video", remoteStatus: "running", cost: 0.5
+            ))
         let g2 = try fixture.envelope(initial.id)
         try #require(g1.generation != g2.generation)
         let diskBytes = try Data(contentsOf: fixture.entry(initial.id))
@@ -107,11 +110,13 @@ struct JobJournalReviewTests {
         let database = fixture.openDatabase()
         try fixture.rejectInserts(database)
         let fault = JobJournalReviewOneShotFault(point: "afterRename")
-        let controller = JobController(database: database, recoveryDirectory: fixture.journal,
-                                       recoveryFault: { try fault.inject($0) })
-        let record = try #require(controller.recordVideoSubmission(
-            remoteID: "rename-sync", modelID: "fixture/video", remoteStatus: "completed", cost: 1
-        ))
+        let controller = JobController(
+            database: database, recoveryDirectory: fixture.journal,
+            recoveryFault: { try fault.inject($0) })
+        let record = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "rename-sync", modelID: "fixture/video", remoteStatus: "completed", cost: 1
+            ))
         try #require(fault.hitCount == 1, "Requires approved afterRename hook before directory fsync; not yet a behavioral RED")
         #expect(controller.unsavedRecordCount == 1)
         #expect(controller.lastPersistenceError != nil)
@@ -141,11 +146,13 @@ struct JobJournalReviewTests {
         defer { fixture.cleanUp() }
         let database = fixture.openDatabase()
         let fault = JobJournalReviewOneShotFault(point: "afterUnlink")
-        let controller = JobController(database: database, recoveryDirectory: fixture.journal,
-                                       recoveryFault: { try fault.inject($0) })
-        let record = try #require(controller.recordVideoSubmission(
-            remoteID: "unlink-sync", modelID: "fixture/video", remoteStatus: "completed", cost: 2
-        ))
+        let controller = JobController(
+            database: database, recoveryDirectory: fixture.journal,
+            recoveryFault: { try fault.inject($0) })
+        let record = try #require(
+            controller.recordVideoSubmission(
+                remoteID: "unlink-sync", modelID: "fixture/video", remoteStatus: "completed", cost: 2
+            ))
         try #require(fault.hitCount == 1, "Requires approved afterUnlink hook before directory fsync; not yet a behavioral RED")
         #expect(controller.unsavedRecordCount == 0) // SQLite really committed.
         #expect(controller.lastPersistenceError != nil) // fsync failure is not success.
@@ -168,7 +175,8 @@ struct JobJournalReviewTests {
         let database = fixture.openDatabase()
         let fault = JobJournalReviewOneShotFault(point: point)
         let controller = JobController(database: database, recoveryDirectory: fixture.journal, recoveryFault: { try fault.inject($0) })
-        let original = try #require(controller.recordVideoSubmission(remoteID: "partial-then-write", modelID: "fixture/video", remoteStatus: "completed", cost: 4))
+        let original = try #require(
+            controller.recordVideoSubmission(remoteID: "partial-then-write", modelID: "fixture/video", remoteStatus: "completed", cost: 4))
         #expect(fault.hitCount == 1)
         #expect(controller.unsavedRecordCount == 0) // SQLite succeeded in either case.
         let creation = UUID()
@@ -199,18 +207,20 @@ struct JobJournalReviewTests {
         var reachedDiscard = false
         var racedWriteCommitted = false
         var writerWasExcluded = false
-        let controller = JobController(database: database, recoveryDirectory: fixture.journal, recoveryFault: { operation in
-            guard operation == .acknowledge else { return }
-            reachedDiscard = true
-            do {
-                try otherConnection.saveJobRecordChecked(later)
-                racedWriteCommitted = true
-            } catch {
-                let code = sqlite3_errcode(otherConnection.db)
-                guard code == SQLITE_BUSY || code == SQLITE_LOCKED else { throw error }
-                writerWasExcluded = true
-            }
-        })
+        let controller = JobController(
+            database: database, recoveryDirectory: fixture.journal,
+            recoveryFault: { operation in
+                guard operation == .acknowledge else { return }
+                reachedDiscard = true
+                do {
+                    try otherConnection.saveJobRecordChecked(later)
+                    racedWriteCommitted = true
+                } catch {
+                    let code = sqlite3_errcode(otherConnection.db)
+                    guard code == SQLITE_BUSY || code == SQLITE_LOCKED else { throw error }
+                    writerWasExcluded = true
+                }
+            })
         try #require(controller.persistenceConflicts[candidate.id] != nil)
         let journalBefore = try Data(contentsOf: fixture.entry(candidate.id))
         let resolved = controller.resolvePendingPersistence(id: candidate.id, resolution: .keepDurable)
@@ -233,13 +243,16 @@ struct JobJournalReviewTests {
         }
     }
 
-    @Test("All three reviewed snapshot choices preserve exactly the selected data", arguments: [JobPersistenceResolution.keepDurable, .retryCandidate, .useJournal])
+    @Test(
+        "All three reviewed snapshot choices preserve exactly the selected data",
+        arguments: [JobPersistenceResolution.keepDurable, .retryCandidate, .useJournal])
     func threeWayResolution(resolution: JobPersistenceResolution) throws {
         let fixture = try JobJournalReviewFixture()
         defer { fixture.cleanUp() }
         let database = fixture.openDatabase()
         let first = fixture.controller(database)
-        let base = try #require(first.recordVideoSubmission(remoteID: "three-way", modelID: "fixture/video", remoteStatus: "queued", cost: 0, prompt: "base prompt"))
+        let base = try #require(
+            first.recordVideoSubmission(remoteID: "three-way", modelID: "fixture/video", remoteStatus: "queued", cost: 0, prompt: "base prompt"))
         try database.execChecked("CREATE TRIGGER reject_review_update BEFORE UPDATE ON jobs BEGIN SELECT RAISE(ABORT, 'fixture'); END;")
         first.recordPollUpdate(remoteID: "three-way", remoteStatus: "running", error: nil, cost: 1)
         let second = fixture.controller(fixture.openDatabase())
@@ -407,15 +420,17 @@ struct JobJournalReviewTests {
         let probe = JobJournalReviewRawWriter(db: try #require(database.db), id: local.id)
         var reachedDiscard = false
         var finishedInsideReservation = false
-        let controller = JobController(database: database, recoveryDirectory: fixture.journal, recoveryFault: { operation in
-            guard operation == .acknowledge else { return }
-            reachedDiscard = true
-            DispatchQueue.global().async { probe.write() }
-            guard probe.started.wait(timeout: .now() + .seconds(2)) == .success else {
-                throw JobRecoveryJournalError.unavailable
-            }
-            finishedInsideReservation = probe.done.wait(timeout: .now() + .milliseconds(150)) == .success
-        })
+        let controller = JobController(
+            database: database, recoveryDirectory: fixture.journal,
+            recoveryFault: { operation in
+                guard operation == .acknowledge else { return }
+                reachedDiscard = true
+                DispatchQueue.global().async { probe.write() }
+                guard probe.started.wait(timeout: .now() + .seconds(2)) == .success else {
+                    throw JobRecoveryJournalError.unavailable
+                }
+                finishedInsideReservation = probe.done.wait(timeout: .now() + .milliseconds(150)) == .success
+            })
         let resolved = controller.resolvePendingPersistence(id: local.id, resolution: .keepDurable)
         #expect(reachedDiscard)
         #expect(!finishedInsideReservation)
@@ -468,10 +483,13 @@ struct JobJournalReviewTests {
         let fixture = try JobJournalReviewFixture()
         defer { fixture.cleanUp() }
         let database = fixture.openDatabase()
-        let controller = JobController(database: database, recoveryDirectory: fixture.journal, recoveryFault: { operation in
-            if operation == .acknowledge { throw JobRecoveryJournalError.unavailable }
-        })
-        let original = try #require(controller.recordVideoSubmission(remoteID: "old-ack-new-local", modelID: "fixture/video", remoteStatus: "completed", cost: 3))
+        let controller = JobController(
+            database: database, recoveryDirectory: fixture.journal,
+            recoveryFault: { operation in
+                if operation == .acknowledge { throw JobRecoveryJournalError.unavailable }
+            })
+        let original = try #require(
+            controller.recordVideoSubmission(remoteID: "old-ack-new-local", modelID: "fixture/video", remoteStatus: "completed", cost: 3))
         let creation = UUID()
         try JobRecoveryJournal(directory: fixture.journal).withAccess { _ in
             controller.recordSavedCreation(remoteID: "old-ack-new-local", creationID: creation)
@@ -528,8 +546,9 @@ struct JobJournalReviewTests {
             let rescueFD = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC)
             try #require(rescueFD >= 0, "Could not establish nonblocking FIFO watchdog rescue")
             probe.installRescue(rescueFD)
-            #expect(probe.done.wait(timeout: .now() + .seconds(2)) == .success,
-                    "FIFO read worker did not finish after a nonblocking writer was attached")
+            #expect(
+                probe.done.wait(timeout: .now() + .seconds(2)) == .success,
+                "FIFO read worker did not finish after a nonblocking writer was attached")
         }
         #expect(finishedWithoutWriter, "A FIFO blocked open until watchdog attached a writer; openat needs O_NONBLOCK before fstat")
         #expect(probe.rejectedAsCorrupt)
@@ -567,7 +586,8 @@ private struct JobJournalReviewFixture {
     }
 
     func rejectInserts(_ database: DatabaseManager) throws {
-        try database.execChecked("""
+        try database.execChecked(
+            """
             CREATE TRIGGER reject_review_insert BEFORE INSERT ON jobs
             BEGIN SELECT RAISE(ABORT, 'injected review insert failure'); END;
             """)
@@ -577,10 +597,11 @@ private struct JobJournalReviewFixture {
         let database = openDatabase()
         try rejectInserts(database)
         let owner = controller(database)
-        let record = try #require(owner.recordVideoSubmission(
-            remoteID: "review-pending", modelID: "fixture/video", remoteStatus: status, cost: 0.25,
-            prompt: "full snapshot survives"
-        ))
+        let record = try #require(
+            owner.recordVideoSubmission(
+                remoteID: "review-pending", modelID: "fixture/video", remoteStatus: status, cost: 0.25,
+                prompt: "full snapshot survives"
+            ))
         try #require(owner.unsavedRecordCount == 1)
         return record
     }
@@ -651,7 +672,7 @@ private final class JobJournalReviewFIFOProbe: @unchecked Sendable {
             _ = try JobRecoveryJournal(directory: directory).withAccess { try $0.read(id) }
         } catch JobRecoveryJournalError.corrupt {
             rejected = true
-        } catch { /* Report unexpected errors via rejectedAsCorrupt, not off-task issues. */ }
+        } catch { /* Report unexpected errors via rejectedAsCorrupt, not off-task issues. */  }
         lock.lock()
         corrupt = rejected
         finished = true

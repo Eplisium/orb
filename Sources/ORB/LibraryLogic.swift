@@ -1,6 +1,6 @@
-import SwiftUI
 import Foundation
 import ORBCore
+import SwiftUI
 
 // MARK: - Shared Library (Phase 6)
 
@@ -53,10 +53,11 @@ struct LibraryQuery: Equatable {
         switch sort {
         case .newest: return filtered.sorted { $0.createdAt > $1.createdAt }
         case .oldest: return filtered.sorted { $0.createdAt < $1.createdAt }
-        case .model: return filtered.sorted {
-            let c = $0.modelID.localizedCaseInsensitiveCompare($1.modelID)
-            return c == .orderedSame ? $0.createdAt > $1.createdAt : c == .orderedAscending
-        }
+        case .model:
+            return filtered.sorted {
+                let c = $0.modelID.localizedCaseInsensitiveCompare($1.modelID)
+                return c == .orderedSame ? $0.createdAt > $1.createdAt : c == .orderedAscending
+            }
         }
     }
 
@@ -104,9 +105,7 @@ struct LibrarySelection: Equatable {
     /// Finder click semantics: ⌘ toggles, ⇧ extends from the anchor, a
     /// plain click replaces the selection.
     mutating func click(_ id: UUID, command: Bool, shift: Bool, in ordered: [UUID]) {
-        if shift { extend(to: id, in: ordered) }
-        else if command { toggle(id) }
-        else { select(id) }
+        if shift { extend(to: id, in: ordered) } else if command { toggle(id) } else { select(id) }
     }
 
     /// Arrow-key move by `offset` positions (±1 across, ±columns down/up).
@@ -115,8 +114,7 @@ struct LibrarySelection: Equatable {
         guard !ordered.isEmpty else { return }
         let current = anchor.flatMap { ordered.firstIndex(of: $0) }
         let target: Int
-        if let current { target = min(max(current + offset, 0), ordered.count - 1) }
-        else { target = offset >= 0 ? 0 : ordered.count - 1 }
+        if let current { target = min(max(current + offset, 0), ordered.count - 1) } else { target = offset >= 0 ? 0 : ordered.count - 1 }
         let id = ordered[target]
         if extending, current != nil {
             ids.insert(id)
@@ -204,8 +202,10 @@ enum LibraryExport {
     /// numbering so an existing managed file cannot turn a forbidden destination
     /// into an apparently harmless suffixed export. The final publish is exclusive.
     @MainActor
-    static func copy(_ plan: [Entry], to folder: URL, store: SavedCreationsStore,
-                     beforePublication: (URL) throws -> Void = { _ in }) -> (written: Int, failed: [String]) {
+    static func copy(
+        _ plan: [Entry], to folder: URL, store: SavedCreationsStore,
+        beforePublication: (URL) throws -> Void = { _ in }
+    ) -> (written: Int, failed: [String]) {
         var taken = Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
         var written = 0
         var failed: [String] = []
@@ -217,8 +217,9 @@ enum LibraryExport {
                 }
                 try store.validateExportDestination(folder.appendingPathComponent(name))
                 name = unique(name, taken: &taken)
-                try store.exportExclusive(entry.creation, to: folder.appendingPathComponent(name),
-                                          beforePublication: beforePublication)
+                try store.exportExclusive(
+                    entry.creation, to: folder.appendingPathComponent(name),
+                    beforePublication: beforePublication)
                 written += 1
             } catch {
                 failed.append(name)
@@ -272,7 +273,6 @@ enum LibraryPreview {
     static func canQuickLook(_ c: SavedCreation) -> Bool { creationExtension(c) != "pcm" }
 }
 
-
 enum LibraryDelete {
     static func confirmTitle(count: Int) -> String {
         count == 1 ? "Delete this creation?" : "Delete \(count) creations?"
@@ -303,7 +303,8 @@ enum CreationIdentity {
         let firstLine = prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? prompt
         var sentence = firstLine
         if let end = firstLine.firstIndex(where: { ".!?".contains($0) }),
-           firstLine.distance(from: firstLine.startIndex, to: end) >= 12 {
+            firstLine.distance(from: firstLine.startIndex, to: end) >= 12
+        {
             sentence = String(firstLine[..<end])
         }
         sentence = sentence.trimmingCharacters(in: .whitespaces)

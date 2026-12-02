@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 // MARK: - Colour primitives and semantic palette (Phase 1)
 //
@@ -27,9 +27,10 @@ struct ORBRGB: Equatable, Sendable {
 
     /// This colour drawn at `alpha` over an opaque `background`.
     func blended(over background: ORBRGB, alpha: Double) -> ORBRGB {
-        ORBRGB(r * alpha + background.r * (1 - alpha),
-               g * alpha + background.g * (1 - alpha),
-               b * alpha + background.b * (1 - alpha))
+        ORBRGB(
+            r * alpha + background.r * (1 - alpha),
+            g * alpha + background.g * (1 - alpha),
+            b * alpha + background.b * (1 - alpha))
     }
 
     /// WCAG contrast ratio, 1...21, order-independent.
@@ -58,9 +59,10 @@ package struct ORBColorPair: Equatable, Sendable {
 extension Color {
     /// Appearance-adaptive colour from fixed light/dark values.
     init(light: ORBRGB, dark: ORBRGB) {
-        self.init(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark.nsColor : light.nsColor
-        })
+        self.init(
+            nsColor: NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark.nsColor : light.nsColor
+            })
     }
 }
 

@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 /// Explicit absence is part of the compare-and-save contract, never inferred
 /// from an unreadable database. Snapshot equality uses Unix date precision and
@@ -15,7 +15,7 @@ package enum JobDurableBase: Codable, Sendable {
     package func matches(_ record: JobRecord?) throws -> Bool {
         switch (self, record) {
         case (.missing, nil): return true
-        case let (.snapshot(expected), actual?): return try JobRecoveryEnvelope.same(expected, actual)
+        case (.snapshot(let expected), let actual?): return try JobRecoveryEnvelope.same(expected, actual)
         default: return false
         }
     }
@@ -47,7 +47,7 @@ package struct JobRecoveryEnvelope: Codable, Sendable {
 
     func validate(id: UUID) throws {
         guard version == 1, candidate.id == id else { throw JobRecoveryJournalError.corrupt }
-        if case let .snapshot(base) = expectedDurableBase {
+        if case .snapshot(let base) = expectedDurableBase {
             guard base.id == id, base.remoteID == candidate.remoteID else {
                 throw JobRecoveryJournalError.corrupt
             }
@@ -74,27 +74,28 @@ package struct JobPersistenceConflict: Sendable {
     package static func describe(_ record: JobRecord?) -> String {
         guard let record else { return "Absent — no snapshot" }
         return """
-        Local UUID: \(record.id.uuidString)
-        Remote ID: \(record.remoteID.map { String(reflecting: $0) } ?? "unknown")
-        Kind / model: \(record.kind) / \(record.modelID ?? "unknown")
-        Submission / polling: \(record.submissionState.rawValue) / \(record.pollingState.rawValue)
-        Remote status: \(record.lastRemoteStatus ?? "unknown")
-        Cost (USD): \(record.usageCost.map { String($0) } ?? "unknown")
-        Saved creation: \(record.savedCreationID?.uuidString ?? "none")
-        Prompt: \(record.prompt.map { String(reflecting: $0) } ?? "not recorded")
-        Created (Unix seconds): \(record.createdAt.timeIntervalSince1970)
-        Updated (Unix seconds): \(record.updatedAt.timeIntervalSince1970)
-        Conversation: \(record.conversationID?.uuidString ?? "none")
-        Message: \(record.messageID?.uuidString ?? "none")
-        Error: \(record.recoverableError.map { String(reflecting: $0) } ?? "none")
-        """
+            Local UUID: \(record.id.uuidString)
+            Remote ID: \(record.remoteID.map { String(reflecting: $0) } ?? "unknown")
+            Kind / model: \(record.kind) / \(record.modelID ?? "unknown")
+            Submission / polling: \(record.submissionState.rawValue) / \(record.pollingState.rawValue)
+            Remote status: \(record.lastRemoteStatus ?? "unknown")
+            Cost (USD): \(record.usageCost.map { String($0) } ?? "unknown")
+            Saved creation: \(record.savedCreationID?.uuidString ?? "none")
+            Prompt: \(record.prompt.map { String(reflecting: $0) } ?? "not recorded")
+            Created (Unix seconds): \(record.createdAt.timeIntervalSince1970)
+            Updated (Unix seconds): \(record.updatedAt.timeIntervalSince1970)
+            Conversation: \(record.conversationID?.uuidString ?? "none")
+            Message: \(record.messageID?.uuidString ?? "none")
+            Error: \(record.recoverableError.map { String(reflecting: $0) } ?? "none")
+            """
     }
 }
 
 /// The namespace mutation happened; only its directory sync failed. Retain the
 /// exact generation rather than treating this as a failed rename/unlink.
 package enum JobJournalPartialMutation: Error, LocalizedError {
-    case installed(UUID), removed(UUID)
+    case installed(UUID)
+    case removed(UUID)
     package var errorDescription: String? { "Recovery journal directory sync failed after a filesystem change. Retry local saving or cleanup." }
 }
 
@@ -105,8 +106,10 @@ package enum JobRecoveryJournalError: Error, LocalizedError {
         switch self {
         case .unavailable: return "Local job recovery journal is unavailable."
         case .busy: return "Another process is using the local job recovery journal. Retry locally."
-        case .changed: return "The local recovery generation changed in another controller. Neither snapshot was overwritten; retry locally to review both candidates."
-        case .corrupt: return "Local job recovery inventory is invalid or unsupported. Files were preserved; new remote identities are blocked until it is repaired."
+        case .changed:
+            return "The local recovery generation changed in another controller. Neither snapshot was overwritten; retry locally to review both candidates."
+        case .corrupt:
+            return "Local job recovery inventory is invalid or unsupported. Files were preserved; new remote identities are blocked until it is repaired."
         }
     }
 }
@@ -134,8 +137,9 @@ package final class JobRecoveryJournal {
 
     package func withAccess<T>(_ work: (Access) throws -> T) throws -> T {
         do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
-                                                    attributes: [.posixPermissions: 0o700])
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
         } catch { throw JobRecoveryJournalError.unavailable }
         let fd = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw JobRecoveryJournalError.unavailable }
@@ -149,7 +153,8 @@ package final class JobRecoveryJournal {
         defer { close(lock) }
         var lockInfo = stat()
         guard fstat(lock, &lockInfo) == 0, (lockInfo.st_mode & S_IFMT) == S_IFREG,
-              lockInfo.st_uid == geteuid(), fchmod(lock, 0o600) == 0 else {
+            lockInfo.st_uid == geteuid(), fchmod(lock, 0o600) == 0
+        else {
             throw JobRecoveryJournalError.corrupt
         }
         guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { throw JobRecoveryJournalError.busy }
@@ -164,14 +169,16 @@ package final class JobRecoveryJournal {
 
         package func inventory() throws -> [UUID: JobRecoveryEnvelope] {
             let files: [URL]
-            do { files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) }
-            catch { throw JobRecoveryJournalError.unavailable }
+            do { files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) } catch {
+                throw JobRecoveryJournalError.unavailable
+            }
             var entries: [UUID: JobRecoveryEnvelope] = [:]
             var remoteIDs = Set<String>()
             for file in files where !file.lastPathComponent.hasPrefix(".") {
                 guard file.pathExtension == "json", let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent),
-                      file.lastPathComponent == "\(id.uuidString).json", entries[id] == nil,
-                      let entry = try read(id) else { throw JobRecoveryJournalError.corrupt }
+                    file.lastPathComponent == "\(id.uuidString).json", entries[id] == nil,
+                    let entry = try read(id)
+                else { throw JobRecoveryJournalError.corrupt }
                 if let remote = entry.candidate.remoteID, !remoteIDs.insert(remote).inserted {
                     throw JobRecoveryJournalError.corrupt
                 }
@@ -190,9 +197,10 @@ package final class JobRecoveryJournal {
             defer { try? handle.close() }
             var info = stat()
             guard fstat(entryFD, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
-                  info.st_uid == geteuid(), info.st_size >= 0,
-                  info.st_size <= off_t(JobRecoveryJournal.maximumEntryBytes),
-                  fchmod(entryFD, 0o600) == 0 else { throw JobRecoveryJournalError.corrupt }
+                info.st_uid == geteuid(), info.st_size >= 0,
+                info.st_size <= off_t(JobRecoveryJournal.maximumEntryBytes),
+                fchmod(entryFD, 0o600) == 0
+            else { throw JobRecoveryJournalError.corrupt }
             do {
                 var data = Data()
                 while data.count <= JobRecoveryJournal.maximumEntryBytes {
@@ -223,7 +231,8 @@ package final class JobRecoveryJournal {
             let entries = try inventory()
             guard entries[entry.candidate.id]?.generation == generation else { throw JobRecoveryJournalError.changed }
             if let remote = entry.candidate.remoteID,
-               entries.values.contains(where: { $0.candidate.id != entry.candidate.id && $0.candidate.remoteID == remote }) {
+                entries.values.contains(where: { $0.candidate.id != entry.candidate.id && $0.candidate.remoteID == remote })
+            {
                 throw JobRecoveryJournalError.changed
             }
             do { try fault?(.write) } catch { throw JobRecoveryJournalError.unavailable }
@@ -243,7 +252,8 @@ package final class JobRecoveryJournal {
                 }
             }
             guard fsync(out) == 0,
-                  renameat(fd, temporary, fd, "\(entry.candidate.id.uuidString).json") == 0 else {
+                renameat(fd, temporary, fd, "\(entry.candidate.id.uuidString).json") == 0
+            else {
                 throw JobRecoveryJournalError.unavailable
             }
             do {

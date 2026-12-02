@@ -1,6 +1,6 @@
-import SwiftUI
 import AppKit
 import ORBDesign
+import SwiftUI
 
 /// Full-window gate shown until the user performs the one "allow all access"
 /// gesture (Touch ID, Apple Watch, or the Mac password). Replaces the legacy

@@ -82,27 +82,33 @@ package final class UsageLedger {
     package var persistenceWarning: String? {
         guard !pendingEvents.isEmpty else { return nil }
         let noun = pendingEvents.count == 1 ? "usage event" : "usage events"
-        return "\(pendingEvents.count) \(noun) could not be saved. Totals may be incomplete. Pending events are kept only until ORB quits; retry saving before closing the app."
+        return
+            "\(pendingEvents.count) \(noun) could not be saved. Totals may be incomplete. Pending events are kept only until ORB quits; retry saving before closing the app."
     }
 
     private let database: () -> DatabaseManager
     private let recordEvent: (UsageEvent) throws -> Void
 
-    init(database: @escaping () -> DatabaseManager = { DatabaseManager.shared },
-         recordEvent: ((UsageEvent) throws -> Void)? = nil) {
+    init(
+        database: @escaping () -> DatabaseManager = { DatabaseManager.shared },
+        recordEvent: ((UsageEvent) throws -> Void)? = nil
+    ) {
         self.database = database
         self.recordEvent = recordEvent ?? { try database().insertUsageEventChecked($0) }
     }
 
     /// Records one event. `eventID` makes it idempotent (e.g. a chat run id or
     /// remote video job id), so retries and resumes cannot double count.
-    package func record(_ feature: UsageFeature, model: String, cost: Double?,
-                promptTokens: Int? = nil, completionTokens: Int? = nil, totalTokens: Int? = nil,
-                requests: Int = 1, eventID: String? = nil) {
-        var event = UsageEvent(feature: feature.rawValue, modelID: model.isEmpty ? "unknown" : model,
-                               cost: cost, promptTokens: promptTokens,
-                               completionTokens: completionTokens, totalTokens: totalTokens,
-                               requests: requests)
+    package func record(
+        _ feature: UsageFeature, model: String, cost: Double?,
+        promptTokens: Int? = nil, completionTokens: Int? = nil, totalTokens: Int? = nil,
+        requests: Int = 1, eventID: String? = nil
+    ) {
+        var event = UsageEvent(
+            feature: feature.rawValue, modelID: model.isEmpty ? "unknown" : model,
+            cost: cost, promptTokens: promptTokens,
+            completionTokens: completionTokens, totalTokens: totalTokens,
+            requests: requests)
         if let eventID { event.id = "\(feature.rawValue):\(eventID)" }
         // Match SQLite's first-write-wins semantics even while an event is
         // pending: redelivery must not overwrite its original billing details.
@@ -144,16 +150,18 @@ package final class UsageLedger {
         let id = eventID ?? UUID().uuidString
         let hasPricedRow = priced > 0 || subtotal > 0
         if hasPricedRow {
-            record(feature, model: model, cost: subtotal, promptTokens: usage?.promptTokens,
-                   completionTokens: usage?.completionTokens, totalTokens: usage?.totalTokens,
-                   requests: priced, eventID: id)
+            record(
+                feature, model: model, cost: subtotal, promptTokens: usage?.promptTokens,
+                completionTokens: usage?.completionTokens, totalTokens: usage?.totalTokens,
+                requests: priced, eventID: id)
         }
         if unpriced > 0 {
-            record(feature, model: model, cost: nil,
-                   promptTokens: hasPricedRow ? nil : usage?.promptTokens,
-                   completionTokens: hasPricedRow ? nil : usage?.completionTokens,
-                   totalTokens: hasPricedRow ? nil : usage?.totalTokens,
-                   requests: unpriced, eventID: hasPricedRow ? "\(id):unpriced" : id)
+            record(
+                feature, model: model, cost: nil,
+                promptTokens: hasPricedRow ? nil : usage?.promptTokens,
+                completionTokens: hasPricedRow ? nil : usage?.completionTokens,
+                totalTokens: hasPricedRow ? nil : usage?.totalTokens,
+                requests: unpriced, eventID: hasPricedRow ? "\(id):unpriced" : id)
         }
     }
 

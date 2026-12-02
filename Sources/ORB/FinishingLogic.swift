@@ -1,7 +1,7 @@
-import SwiftUI
 import Foundation
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Side-by-side compare (Test Suite)
 
@@ -51,10 +51,11 @@ struct CompareMatrix: Equatable {
         }
         let models = Array(Set(kept.map(\.modelId))).sorted()
         let rows = order.sorted { (titles[$0] ?? $0) < (titles[$1] ?? $1) }.map { id in
-            CompareRow(scenarioId: id, scenarioTitle: titles[id] ?? id,
-                       cells: (latest[id] ?? [:]).mapValues {
-                           CompareCell(verdict: .of($0), cost: $0.cost, latencyMs: $0.latencyMs, timestamp: $0.timestamp)
-                       })
+            CompareRow(
+                scenarioId: id, scenarioTitle: titles[id] ?? id,
+                cells: (latest[id] ?? [:]).mapValues {
+                    CompareCell(verdict: .of($0), cost: $0.cost, latencyMs: $0.latencyMs, timestamp: $0.timestamp)
+                })
         }
         return CompareMatrix(models: models, rows: rows)
     }
@@ -207,13 +208,14 @@ struct AboutInfo {
         let short = bundleInfo["CFBundleShortVersionString"] as? String
         let build = bundleInfo["CFBundleVersion"] as? String
         switch (short, build) {
-        case let (s?, b?): versionText = "Version \(s) (\(b))"
-        case let (s?, nil): versionText = "Version \(s)"
+        case (let s?, let b?): versionText = "Version \(s) (\(b))"
+        case (let s?, nil): versionText = "Version \(s)"
         default: versionText = "Development build"
         }
     }
 
-    static let privacyNote = "Your OpenRouter keys are stored in the macOS Keychain. ORB only contacts OpenRouter and the MCP servers you configure, and only when you make a request."
+    static let privacyNote =
+        "Your OpenRouter keys are stored in the macOS Keychain. ORB only contacts OpenRouter and the MCP servers you configure, and only when you make a request."
 }
 
 struct AboutPane: View {

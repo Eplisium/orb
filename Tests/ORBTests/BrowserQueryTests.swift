@@ -1,5 +1,6 @@
-import Testing
 import Foundation
+import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -116,7 +117,8 @@ struct BrowserNewFilterTests {
 
     @Test("Prefs saved by older builds still decode; new fields default")
     func legacyPrefs() throws {
-        let old = #"{"filters":{"capabilities":["tools"],"providers":["openai"],"maxInputPrice":2},"sortField":"Input Cost","ascending":true,"pinFavorites":false}"#
+        let old =
+            #"{"filters":{"capabilities":["tools"],"providers":["openai"],"maxInputPrice":2},"sortField":"Input Cost","ascending":true,"pinFavorites":false}"#
         let prefs = try JSONDecoder().decode(BrowserPrefs.self, from: Data(old.utf8))
         #expect(prefs.filters.capabilities == [.tools])
         #expect(prefs.filters.requiredParameters.isEmpty)

@@ -1,9 +1,9 @@
 import AppKit
 import ImageIO
+import ORBCore
+import ORBDesign
 import SwiftUI
 import UniformTypeIdentifiers
-import ORBDesign
-import ORBCore
 
 // MARK: - Video studio
 
@@ -101,8 +101,10 @@ struct VideoView: View {
     private func conflictReviewSheet(_ review: JobConflictReview) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Resolve local job snapshots").font(.headline)
-            Text("Each choice keeps the entire selected snapshot, including cost, prompt and creation link, and discards the other reviewed changes. No submission, polling, download or billing occurs.")
-                .font(.caption)
+            Text(
+                "Each choice keeps the entire selected snapshot, including cost, prompt and creation link, and discards the other reviewed changes. No submission, polling, download or billing occurs."
+            )
+            .font(.caption)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     conflictSnapshot("Local candidate", record: review.conflict.candidate)
@@ -166,7 +168,8 @@ struct VideoView: View {
             conflictToResolve = nil
             conflictResolutionError = nil
         } else {
-            conflictResolutionError = "Resolution was not completed. Snapshots may have changed or local storage may be unavailable. Refresh the review before choosing again."
+            conflictResolutionError =
+                "Resolution was not completed. Snapshots may have changed or local storage may be unavailable. Refresh the review before choosing again."
         }
         refreshResumableRecords()
     }
@@ -182,7 +185,6 @@ struct VideoView: View {
     /// Row status for a submit the provider refused (no job, nothing billed).
     private static let rejectedStatus = "not submitted"
 
-
     private var controlsColumn: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -191,8 +193,9 @@ struct VideoView: View {
                     StudioPresetMenu(
                         studio: .video,
                         snapshot: {
-                            StudioPreset.videoSettings(model: selectedModelId, aspect: aspectRatio, resolution: resolution,
-                                                       duration: durationText, size: size, audio: generateAudio)
+                            StudioPreset.videoSettings(
+                                model: selectedModelId, aspect: aspectRatio, resolution: resolution,
+                                duration: durationText, size: size, audio: generateAudio)
                         },
                         apply: { preset in
                             let v = VideoPresetValues(preset)
@@ -203,95 +206,97 @@ struct VideoView: View {
                         })
                 }
 
-            VStack(alignment: .leading, spacing: 6) {
-                StudioLabel("Model")
-                if service.isLoadingModels {
-                    ProgressView().controlSize(.small)
-                } else if service.models.isEmpty {
-                    Text(service.modelsError ?? "No video models found.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Retry") { Task { await service.fetchModels() } }.font(.caption)
-                } else {
-                    Picker("Model", selection: $selectedModelId) {
-                        ForEach(service.models) { model in
-                            Text(model.name).tag(model.id)
+                VStack(alignment: .leading, spacing: 6) {
+                    StudioLabel("Model")
+                    if service.isLoadingModels {
+                        ProgressView().controlSize(.small)
+                    } else if service.models.isEmpty {
+                        Text(service.modelsError ?? "No video models found.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Retry") { Task { await service.fetchModels() } }.font(.caption)
+                    } else {
+                        Picker("Model", selection: $selectedModelId) {
+                            ForEach(service.models) { model in
+                                Text(model.name).tag(model.id)
+                            }
                         }
+                        .labelsHidden()
                     }
-                    .labelsHidden()
                 }
-            }
 
-            if let model = service.models.first(where: { $0.id == selectedModelId }) {
-                modelCapabilities(model)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    StudioLabel("Prompt")
-                    Spacer(minLength: 0)
-                    StudioPromptHistoryMenu(history: promptHistory, onPick: { prompt = $0 },
-                                            revision: promptHistoryRevision)
+                if let model = service.models.first(where: { $0.id == selectedModelId }) {
+                    modelCapabilities(model)
                 }
-                StudioPromptEditor(text: $prompt, placeholder: "Describe the video you want…",
-                                   accessibilityLabel: "Video prompt")
-            }
 
-            StudioCard(title: "Options") {
-                StudioGrid {
-                    StudioField("Aspect") {
-                        Picker("Aspect", selection: $aspectRatio) {
-                            Text("auto").tag("auto")
-                            ForEach(supportedAspects(), id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden()
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        StudioLabel("Prompt")
+                        Spacer(minLength: 0)
+                        StudioPromptHistoryMenu(
+                            history: promptHistory, onPick: { prompt = $0 },
+                            revision: promptHistoryRevision)
                     }
-                    StudioField("Resolution") {
-                        Picker("Resolution", selection: $resolution) {
-                            Text("auto").tag("auto")
-                            ForEach(supportedResolutions(), id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden()
-                    }
-                    StudioField("Duration") {
-                        if let durations = selectedVideoModel?.supportedDurations, !durations.isEmpty {
-                            Picker("Duration", selection: $durationText) {
-                                Text("Model default").tag("")
-                                ForEach(durations, id: \.self) { Text("\($0) s").tag(String($0)) }
+                    StudioPromptEditor(
+                        text: $prompt, placeholder: "Describe the video you want…",
+                        accessibilityLabel: "Video prompt")
+                }
+
+                StudioCard(title: "Options") {
+                    StudioGrid {
+                        StudioField("Aspect") {
+                            Picker("Aspect", selection: $aspectRatio) {
+                                Text("auto").tag("auto")
+                                ForEach(supportedAspects(), id: \.self) { Text($0).tag($0) }
                             }.labelsHidden()
-                        } else {
-                            Text("Model default").orbFont(size: 12).foregroundStyle(.secondary)
+                        }
+                        StudioField("Resolution") {
+                            Picker("Resolution", selection: $resolution) {
+                                Text("auto").tag("auto")
+                                ForEach(supportedResolutions(), id: \.self) { Text($0).tag($0) }
+                            }.labelsHidden()
+                        }
+                        StudioField("Duration") {
+                            if let durations = selectedVideoModel?.supportedDurations, !durations.isEmpty {
+                                Picker("Duration", selection: $durationText) {
+                                    Text("Model default").tag("")
+                                    ForEach(durations, id: \.self) { Text("\($0) s").tag(String($0)) }
+                                }.labelsHidden()
+                            } else {
+                                Text("Model default").orbFont(size: 12).foregroundStyle(.secondary)
+                            }
+                        }
+                        StudioField("Size") {
+                            Picker("Size", selection: $size) {
+                                Text("auto").tag("auto")
+                                ForEach(selectedVideoModel?.supportedSizes ?? [], id: \.self) { Text($0).tag($0) }
+                            }.labelsHidden().disabled(selectedVideoModel?.supportedSizes?.isEmpty != false)
                         }
                     }
-                    StudioField("Size") {
-                        Picker("Size", selection: $size) {
-                            Text("auto").tag("auto")
-                            ForEach(selectedVideoModel?.supportedSizes ?? [], id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden().disabled(selectedVideoModel?.supportedSizes?.isEmpty != false)
-                    }
-                }
-                StudioGrid {
-                    StudioField("Seed (optional)") {
-                        TextField("random", text: $seedText)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(selectedVideoModel?.seed != true)
-                    }
-                    StudioField("Audio") {
-                        // The field title already says "Audio"; a short state label cannot wrap in the grid cell.
-                        HStack(spacing: 6) {
-                            Toggle("Generate audio", isOn: $generateAudio)
-                                .toggleStyle(.switch).controlSize(.small).labelsHidden()
-                            Text(generateAudio ? "On" : "Off").font(.caption).foregroundStyle(.secondary)
+                    StudioGrid {
+                        StudioField("Seed (optional)") {
+                            TextField("random", text: $seedText)
+                                .textFieldStyle(.roundedBorder)
+                                .disabled(selectedVideoModel?.seed != true)
                         }
+                        StudioField("Audio") {
+                            // The field title already says "Audio"; a short state label cannot wrap in the grid cell.
+                            HStack(spacing: 6) {
+                                Toggle("Generate audio", isOn: $generateAudio)
+                                    .toggleStyle(.switch).controlSize(.small).labelsHidden()
+                                Text(generateAudio ? "On" : "Off").font(.caption).foregroundStyle(.secondary)
+                            }
                             .disabled(selectedVideoModel?.generateAudio != true)
                             .help("Audio may change the per-job price. When off, send generate_audio: false explicitly.")
+                        }
+                    }
+                    if size != "auto" {
+                        StudioNotice(text: "Exact size overrides aspect and resolution.")
                     }
                 }
-                if size != "auto" {
-                    StudioNotice(text: "Exact size overrides aspect and resolution.")
+                HStack(spacing: 10) {
+                    frameSelector("First frame", kind: "first_frame", selection: $firstFrameURL)
+                    frameSelector("Last frame", kind: "last_frame", selection: $lastFrameURL)
                 }
-            }
-            HStack(spacing: 10) {
-                frameSelector("First frame", kind: "first_frame", selection: $firstFrameURL)
-                frameSelector("Last frame", kind: "last_frame", selection: $lastFrameURL)
-            }
 
             }
             .padding(18)
@@ -300,39 +305,44 @@ struct VideoView: View {
         // (it used to sit at the end of the scroll content, half-clipped by the window edge).
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StudioPinnedFooter {
-            // Errors sit at the top of the pinned footer, always on screen
-            // (STUDIO-2): the form above can be taller than the window.
-            if let errorMessage {
-                PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
-            }
-            if !service.inFlightRemoteIDs.isEmpty {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(service.inFlightRemoteIDs.count == 1 ? "1 job polling every 5s"
-                         : "\(service.inFlightRemoteIDs.count) jobs polling every 5s")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button("Stop all") {
-                        service.stopPolling()
-                        refreshResumableRecords()
-                    }.font(.caption)
+                // Errors sit at the top of the pinned footer, always on screen
+                // (STUDIO-2): the form above can be taller than the window.
+                if let errorMessage {
+                    PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
                 }
-            }
+                if !service.inFlightRemoteIDs.isEmpty {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(
+                            service.inFlightRemoteIDs.count == 1
+                                ? "1 job polling every 5s"
+                                : "\(service.inFlightRemoteIDs.count) jobs polling every 5s"
+                        )
+                        .font(.caption).foregroundStyle(.secondary)
+                        Button("Stop all") {
+                            service.stopPolling()
+                            refreshResumableRecords()
+                        }.font(.caption)
+                    }
+                }
 
-            StudioPrimaryButton(title: "Generate Video", busyTitle: "Submitting…", isBusy: postingSubmits > 0,
-                                isEnabled: canSubmit, accent: accent, action: submit)
+                StudioPrimaryButton(
+                    title: "Generate Video", busyTitle: "Submitting…", isBusy: postingSubmits > 0,
+                    isEnabled: canSubmit, accent: accent, action: submit
+                )
                 .keyboardShortcut(.return, modifiers: .command)
 
-            Text(costLine)
-                .font(.caption2).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if service.inFlightRemoteIDs.count >= VideoSubmitGate.maxConcurrentJobs {
-                Text("Up to \(VideoSubmitGate.maxConcurrentJobs) jobs can poll at once. Wait for one to finish, or stop checking one.")
+                Text(costLine)
                     .font(.caption2).foregroundStyle(.secondary)
-            }
-            if totalCost > 0 {
-                Text("Reported spend (known charges): $\(totalCost, specifier: "%.4f")")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
+                    .fixedSize(horizontal: false, vertical: true)
+                if service.inFlightRemoteIDs.count >= VideoSubmitGate.maxConcurrentJobs {
+                    Text("Up to \(VideoSubmitGate.maxConcurrentJobs) jobs can poll at once. Wait for one to finish, or stop checking one.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                if totalCost > 0 {
+                    Text("Reported spend (known charges): $\(totalCost, specifier: "%.4f")")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
             }
         }
         .frame(width: 340)
@@ -367,8 +377,9 @@ struct VideoView: View {
         let duration = Int(durationText) ?? model.supportedDurations?.first
         let res = resolution == "auto" ? nil : resolution
         let audio: Bool? = model.generateAudio == true ? generateAudio : nil
-        return StudioCostEstimate.video(skus: model.pricingSkus, durationSeconds: duration, resolution: res,
-                                        audio: audio, usesFrames: firstFrameURL != nil || lastFrameURL != nil)
+        return StudioCostEstimate.video(
+            skus: model.pricingSkus, durationSeconds: duration, resolution: res,
+            audio: audio, usesFrames: firstFrameURL != nil || lastFrameURL != nil)
     }
 
     private var costLine: String {
@@ -399,8 +410,12 @@ struct VideoView: View {
                 }
                 .disabled(selectedVideoModel?.supportedFrameImages?.contains(kind) != true)
                 if selection.wrappedValue != nil {
-                    Button { selection.wrappedValue = nil } label: { Image(systemName: "xmark.circle") }
-                        .accessibilityLabel("Remove \(title.lowercased())")
+                    Button {
+                        selection.wrappedValue = nil
+                    } label: {
+                        Image(systemName: "xmark.circle")
+                    }
+                    .accessibilityLabel("Remove \(title.lowercased())")
                 }
             }.font(.caption)
             if let url = selection.wrappedValue {
@@ -448,7 +463,8 @@ struct VideoView: View {
         Group {
             if jobs.isEmpty && resumableRecords.isEmpty && downloadableRecords.isEmpty
                 && saved.creations.allSatisfy({ $0.kind != .video })
-                && service.durablePersistenceError == nil {
+                && service.durablePersistenceError == nil
+            {
                 VStack(spacing: 14) {
                     ZStack {
                         Circle().fill(accent.opacity(0.10)).frame(width: 96, height: 96)
@@ -509,13 +525,17 @@ struct VideoView: View {
                                 Text(error).font(.caption2).foregroundStyle(.secondary)
                             }
                             if service.unsavedJobRecords.contains(where: { $0.id == record.id }) {
-                                Text(service.memoryOnlyJobRecordIDs.contains(record.id)
-                                    ? "Latest changes: memory only" : "Latest changes: local recovery journal")
-                                    .font(.caption2).foregroundStyle(.orange)
+                                Text(
+                                    service.memoryOnlyJobRecordIDs.contains(record.id)
+                                        ? "Latest changes: memory only" : "Latest changes: local recovery journal"
+                                )
+                                .font(.caption2).foregroundStyle(.orange)
                             }
                             if let conflict = service.jobPersistenceConflicts[record.id] {
-                                Text("Recovered: \(record.pollingState.rawValue) · Durable: \((conflict.remoteOwner ?? conflict.durable)?.pollingState.rawValue ?? "absent")")
-                                    .font(.caption2).foregroundStyle(.secondary)
+                                Text(
+                                    "Recovered: \(record.pollingState.rawValue) · Durable: \((conflict.remoteOwner ?? conflict.durable)?.pollingState.rawValue ?? "absent")"
+                                )
+                                .font(.caption2).foregroundStyle(.secondary)
                             }
                         }
                         Spacer()
@@ -524,7 +544,7 @@ struct VideoView: View {
                                 conflictResolutionError = nil
                                 conflictToResolve = JobConflictReview(id: record.id, conflict: conflict)
                             }
-                                .controlSize(.small)
+                            .controlSize(.small)
                         }
                         Button("Retry saving") {
                             service.retryPendingJobPersistence(id: record.id)
@@ -589,9 +609,10 @@ struct VideoView: View {
                 // Double-resume guard: disabled while this service's poll loop is
                 // already running for this record's remote job.
                 .disabled(service.isRunInFlight(for: record) || !KeychainManager.hasAPIKey)
-                .help(service.isRunInFlight(for: record)
-                    ? "Already polling this job"
-                    : "Resume polling without submitting a new job")
+                .help(
+                    service.isRunInFlight(for: record)
+                        ? "Already polling this job"
+                        : "Resume polling without submitting a new job")
             }
         }
         .padding(10)
@@ -655,15 +676,16 @@ struct VideoView: View {
         errorMessage = nil
         let rowID = record.id.uuidString
         if !jobs.contains(where: { $0.id == rowID }) {
-            jobs.insert(VideoJobRecord(
-                id: rowID,
-                job: VideoJob(
-                    id: record.remoteID ?? "",
-                    status: record.lastRemoteStatus ?? "queued"
-                ),
-                prompt: record.prompt ?? Self.unknownPrompt,
-                modelId: record.modelID ?? "video"
-            ), at: 0)
+            jobs.insert(
+                VideoJobRecord(
+                    id: rowID,
+                    job: VideoJob(
+                        id: record.remoteID ?? "",
+                        status: record.lastRemoteStatus ?? "queued"
+                    ),
+                    prompt: record.prompt ?? Self.unknownPrompt,
+                    modelId: record.modelID ?? "video"
+                ), at: 0)
         }
         Task {
             do {
@@ -707,13 +729,16 @@ struct VideoView: View {
                 HStack(spacing: 8) {
                     if downloading.contains(record.id) || service.downloadingRemoteIDs.contains(record.job.id) {
                         ProgressView().controlSize(.small); Text("Saving in ORB…")
+                    } else if savedVideos[record.id] != nil {
+                        Label("Saved in ORB", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    } else {
+                        Button("Download & save") { Task { await keepVideo(record.id) } }
                     }
-                    else if savedVideos[record.id] != nil { Label("Saved in ORB", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-                    else { Button("Download & save") { Task { await keepVideo(record.id) } } }
                     Spacer()
                     if let creation = savedVideos[record.id] {
-                        CreationActionsMenu(creation: creation, store: saved, onError: { errorMessage = $0 },
-                                            openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
+                        CreationActionsMenu(
+                            creation: creation, store: saved, onError: { errorMessage = $0 },
+                            openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
                         Button("Export…") { exportSaved(creation) }
                     }
                 }
@@ -750,7 +775,9 @@ struct VideoView: View {
     }
 
     private func statusPill(_ status: String) -> some View {
-        let color: Color = status == "completed" ? .green
+        let color: Color =
+            status == "completed"
+            ? .green
             : status == "failed" || status == "expired" || status == "cancelled" || status == Self.rejectedStatus ? .red : .orange
         return Text(status.uppercased())
             .orbFont(size: 11, weight: .bold)
@@ -769,8 +796,9 @@ struct VideoView: View {
                     Text(creation.modelID).font(.caption.monospacedDigit()).foregroundStyle(.tertiary).lineLimit(1)
                 }
                 Spacer()
-                CreationActionsMenu(creation: creation, store: saved, onError: { errorMessage = $0 },
-                                    openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
+                CreationActionsMenu(
+                    creation: creation, store: saved, onError: { errorMessage = $0 },
+                    openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
                 Button("Export…") { exportSaved(creation) }
             }
         }
@@ -817,12 +845,13 @@ struct VideoView: View {
             return
         }
         let recordId = UUID().uuidString
-        jobs.insert(VideoJobRecord(
-            id: recordId,
-            job: VideoJob(id: recordId, status: "pending", pollingURL: nil, generationId: nil, unsignedURLs: nil, error: nil, cost: nil),
-            prompt: promptText.isEmpty ? "(no prompt)" : promptText,
-            modelId: modelId
-        ), at: 0)
+        jobs.insert(
+            VideoJobRecord(
+                id: recordId,
+                job: VideoJob(id: recordId, status: "pending", pollingURL: nil, generationId: nil, unsignedURLs: nil, error: nil, cost: nil),
+                prompt: promptText.isEmpty ? "(no prompt)" : promptText,
+                modelId: modelId
+            ), at: 0)
         let submitRequest = request
         postingSubmits += 1
         Task {
@@ -846,17 +875,20 @@ struct VideoView: View {
                 var next = frames.makeIterator()
                 if firstFrame != nil { request.firstFrameImage = next.next() }
                 if lastFrame != nil { request.lastFrameImage = next.next() }
-                let finished = try await service.submitAndPoll(request, reportingSubmission: { _ in
-                    release()
-                    promptHistory.record(promptText)
-                    promptHistoryRevision += 1
-                }, onUpdate: { update in
-                    Task { @MainActor in
-                        if let index = jobs.firstIndex(where: { $0.id == recordId }) {
-                            jobs[index].job = update
+                let finished = try await service.submitAndPoll(
+                    request,
+                    reportingSubmission: { _ in
+                        release()
+                        promptHistory.record(promptText)
+                        promptHistoryRevision += 1
+                    },
+                    onUpdate: { update in
+                        Task { @MainActor in
+                            if let index = jobs.firstIndex(where: { $0.id == recordId }) {
+                                jobs[index].job = update
+                            }
                         }
-                    }
-                })
+                    })
                 totalCost += finished.cost ?? 0
                 if let index = jobs.firstIndex(where: { $0.id == recordId }) { jobs[index].job = finished }
                 await keepVideo(recordId)
@@ -872,9 +904,11 @@ struct VideoView: View {
                 // A row still carrying its local ID never got a remote job:
                 // either the provider refused it outright, or the outcome is unknown.
                 if let index = jobs.firstIndex(where: { $0.id == recordId }),
-                   jobs[index].job.id == recordId {
+                    jobs[index].job.id == recordId
+                {
                     let status = VideoGenService.isDefinitiveRejection(error) ? Self.rejectedStatus : "submission uncertain"
-                    jobs[index].job = VideoJob(id: recordId, status: status, pollingURL: nil,
+                    jobs[index].job = VideoJob(
+                        id: recordId, status: status, pollingURL: nil,
                         generationId: nil, unsignedURLs: nil, error: error.localizedDescription, cost: nil)
                 }
                 refreshResumableRecords()
@@ -885,7 +919,8 @@ struct VideoView: View {
     /// Downloads (streamed to disk) and saves a finished row's video once.
     private func keepVideo(_ id: String) async {
         guard savedVideos[id] == nil, !downloading.contains(id),
-              let record = jobs.first(where: { $0.id == id }), record.job.isSuccess else { return }
+            let record = jobs.first(where: { $0.id == id }), record.job.isSuccess
+        else { return }
         downloading.insert(id)
         defer { downloading.remove(id) }
         do {
@@ -903,8 +938,7 @@ struct VideoView: View {
         panel.title = "Export Video"
         panel.nameFieldStringValue = "orb-video.\(videoExtension(creation.mimeType))"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try saved.export(creation, to: url) }
-        catch { errorMessage = "Export failed: \(error.localizedDescription)" }
+        do { try saved.export(creation, to: url) } catch { errorMessage = "Export failed: \(error.localizedDescription)" }
     }
 
     private func videoExtension(_ mime: String) -> String {
@@ -917,9 +951,9 @@ struct VideoView: View {
 
 }
 
-private extension VideoJob {
+extension VideoJob {
     /// Convenience alias — the API calls them `unsigned_urls`.
-    var urls: [String] { unsignedURLs ?? [] }
+    fileprivate var urls: [String] { unsignedURLs ?? [] }
 }
 
 /// Submit gating for the Video studio (STUDIO-6). Only an unanswered POST
@@ -928,8 +962,10 @@ private extension VideoJob {
 enum VideoSubmitGate {
     static let maxConcurrentJobs = 4
 
-    static func canSubmit(hasModel: Bool, hasPrompt: Bool, hasKey: Bool,
-                          postingSubmits: Int, pollingJobs: Int) -> Bool {
+    static func canSubmit(
+        hasModel: Bool, hasPrompt: Bool, hasKey: Bool,
+        postingSubmits: Int, pollingJobs: Int
+    ) -> Bool {
         hasModel && hasPrompt && hasKey && postingSubmits == 0 && pollingJobs < maxConcurrentJobs
     }
 }

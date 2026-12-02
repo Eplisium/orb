@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// Text-only models receive a response check; tool models build projects.
 struct TestSuiteView: View {
@@ -50,7 +50,8 @@ struct TestSuiteView: View {
 
     private var ceilingCopy: String {
         let amount = TestSpendCeilingParser.parse(batchCeiling).map { TestResultsTable.costText($0, zeroAsDash: false) } ?? "$\(batchCeiling)"
-        return "Inference may cost money. Known spend is checked after each model turn against the \(amount) ceiling; the turn in flight may exceed it. Unknown cost stops the run."
+        return
+            "Inference may cost money. Known spend is checked after each model turn against the \(amount) ceiling; the turn in flight may exceed it. Unknown cost stops the run."
     }
 
     private let accent = PlaygroundTheme.testAccent
@@ -69,8 +70,11 @@ struct TestSuiteView: View {
             mainArea
         }
         .background(testBackground)
-        .modifier(ApprovalSheetModifier(presenter: testRunner.approvalPresenter,
-                                        isPresentationHost: testRunner.approvalHostID == approvalHostID))
+        .modifier(
+            ApprovalSheetModifier(
+                presenter: testRunner.approvalPresenter,
+                isPresentationHost: testRunner.approvalHostID == approvalHostID)
+        )
         .onAppear { testRunner.registerApprovalHost(approvalHostID) }
         .onDisappear { testRunner.unregisterApprovalHost(approvalHostID) }
         .task {
@@ -98,9 +102,11 @@ struct TestSuiteView: View {
                 if selectedScenario?.id == "custom-\(updated.id)" { selectedScenario = updated.toScenario() }
             }
         }
-        .confirmationDialog("Delete \u{201C}\(pendingDeleteTest?.title ?? "")\u{201D}?",
-                            isPresented: Binding(get: { pendingDeleteTest != nil }, set: { if !$0 { pendingDeleteTest = nil } }),
-                            titleVisibility: .visible) {
+        .confirmationDialog(
+            "Delete \u{201C}\(pendingDeleteTest?.title ?? "")\u{201D}?",
+            isPresented: Binding(get: { pendingDeleteTest != nil }, set: { if !$0 { pendingDeleteTest = nil } }),
+            titleVisibility: .visible
+        ) {
             Button("Delete Test", role: .destructive) {
                 if let test = pendingDeleteTest { deleteCustomTest(test) }
                 pendingDeleteTest = nil
@@ -109,8 +115,10 @@ struct TestSuiteView: View {
         } message: {
             Text("Its saved results stay in the Results table but can no longer be opened or rerun.")
         }
-        .confirmationDialog("Delete all \(testRunner.totalResultCount) saved test results?",
-                            isPresented: $showClearConfirmation, titleVisibility: .visible) {
+        .confirmationDialog(
+            "Delete all \(testRunner.totalResultCount) saved test results?",
+            isPresented: $showClearConfirmation, titleVisibility: .visible
+        ) {
             Button("Delete \(testRunner.totalResultCount) Results", role: .destructive) {
                 DatabaseManager.shared.clearTestResults()
                 testRunner.clearResults()
@@ -126,8 +134,10 @@ struct TestSuiteView: View {
         } message: {
             Text(ceilingCopy + " The ceiling is set in Compare Models.")
         }
-        .confirmationDialog("Run \(batchScenario?.title ?? "test") on \(batchSelectedIDs.count) model\(batchSelectedIDs.count == 1 ? "" : "s")?",
-                            isPresented: $showBatchConfirmation, titleVisibility: .visible) {
+        .confirmationDialog(
+            "Run \(batchScenario?.title ?? "test") on \(batchSelectedIDs.count) model\(batchSelectedIDs.count == 1 ? "" : "s")?",
+            isPresented: $showBatchConfirmation, titleVisibility: .visible
+        ) {
             Button("Run \(batchSelectedIDs.count) model\(batchSelectedIDs.count == 1 ? "" : "s")") { startBatch() }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -151,9 +161,8 @@ struct TestSuiteView: View {
     private var batchPickerModels: [ModelInfo] {
         let favorites = viewModel.favoriteIds
         return viewModel.api.models.filter {
-            TestModelRoute.resolve($0) != nil &&
-            (batchSearch.isEmpty || $0.id.localizedCaseInsensitiveContains(batchSearch) ||
-             $0.name.localizedCaseInsensitiveContains(batchSearch))
+            TestModelRoute.resolve($0) != nil
+                && (batchSearch.isEmpty || $0.id.localizedCaseInsensitiveContains(batchSearch) || $0.name.localizedCaseInsensitiveContains(batchSearch))
         }
         .enumerated()
         .sorted { lhs, rhs in
@@ -167,9 +176,11 @@ struct TestSuiteView: View {
         let cap = TestBatchSelection.maximumModels
         let atCap = batchSelectedIDs.count >= cap
         return VStack(alignment: .leading, spacing: 12) {
-            Text(batchOpenedFromHandoff && batchScenarioID == TestCatalog.defaultCompareScenario.id && selectedScenario == nil
-                 ? "Pick a test to run on these \(batchSelectedIDs.count) model\(batchSelectedIDs.count == 1 ? "" : "s")"
-                 : "Compare models on a test").font(.headline)
+            Text(
+                batchOpenedFromHandoff && batchScenarioID == TestCatalog.defaultCompareScenario.id && selectedScenario == nil
+                    ? "Pick a test to run on these \(batchSelectedIDs.count) model\(batchSelectedIDs.count == 1 ? "" : "s")"
+                    : "Compare models on a test"
+            ).font(.headline)
             HStack(spacing: 8) {
                 Text("Test").font(ORBFont.footnote.weight(.semibold))
                 Picker("Test", selection: $batchScenarioID) {
@@ -189,11 +200,15 @@ struct TestSuiteView: View {
                 .labelsHidden()
                 .frame(maxWidth: 320)
             }
-            Text(batchScenario.map { $0.evaluationMode == .textResponse
-                    ? "Text probe: one streamed answer per model, no tools."
-                    : "Project build: tool models run the agent (commands ask for approval); text-only models answer in text." }
-                 ?? "Pick the test these models will run. Nothing starts until you confirm.")
-                .font(.caption).foregroundStyle(.secondary)
+            Text(
+                batchScenario.map {
+                    $0.evaluationMode == .textResponse
+                        ? "Text probe: one streamed answer per model, no tools."
+                        : "Project build: tool models run the agent (commands ask for approval); text-only models answer in text."
+                }
+                    ?? "Pick the test these models will run. Nothing starts until you confirm."
+            )
+            .font(.caption).foregroundStyle(.secondary)
             HStack {
                 TextField("Search models", text: $batchSearch)
                 Text("\(batchSelectedIDs.count) of \(cap) selected")
@@ -224,11 +239,13 @@ struct TestSuiteView: View {
                                     .font(ORBFont.caption.monospacedDigit())
                                     .foregroundStyle(.secondary)
                                     .help("Prompt / completion price per million tokens")
-                                Text(batchScenario?.evaluationMode == .textResponse ? "Text probe" :
-                                     TestModelRoute.resolve(model) == .project ? "Project" : "Text only")
-                                    .font(ORBFont.caption)
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 66, alignment: .trailing)
+                                Text(
+                                    batchScenario?.evaluationMode == .textResponse
+                                        ? "Text probe" : TestModelRoute.resolve(model) == .project ? "Project" : "Text only"
+                                )
+                                .font(ORBFont.caption)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 66, alignment: .trailing)
                             }
                             .contentShape(Rectangle())
                         }
@@ -290,8 +307,9 @@ struct TestSuiteView: View {
                 selectedScenario = scenario
                 selectedCategory = nil
             }
-            testRunner.start(scenario: scenario, modelIDs: ids, models: viewModel.api.models,
-                             userInput: userInstructions, ceilingUSD: ceiling)
+            testRunner.start(
+                scenario: scenario, modelIDs: ids, models: viewModel.api.models,
+                userInput: userInstructions, ceilingUSD: ceiling)
         case let blocked:
             testRunner.batchNotice = blocked.blockedReason
         }
@@ -466,8 +484,11 @@ struct TestSuiteView: View {
             Button("Edit…") { editingTest = test }
             Button("Delete…", role: .destructive) { pendingDeleteTest = test }
         }
-        .help(test.mode == .textResponse ? "Custom text test — right-click to edit or delete"
-              : "Custom project test — right-click to edit or delete")
+        .help(
+            test.mode == .textResponse
+                ? "Custom text test — right-click to edit or delete"
+                : "Custom project test — right-click to edit or delete"
+        )
         .onTapGesture {
             selectedScenario = test.toScenario()
             selectedCategory = nil
@@ -478,7 +499,8 @@ struct TestSuiteView: View {
         let isSelected = selectedCategory == category && selectedScenario == nil
         let title = category?.rawValue ?? "All Tests"
         let icon = category?.icon ?? "checkmark.seal"
-        let count = category == nil
+        let count =
+            category == nil
             ? TestCatalog.availableScenarios.count
             : TestCatalog.scenarios(in: category!).count
 
@@ -596,10 +618,12 @@ struct TestSuiteView: View {
                         .lineLimit(1)
                 }
             }
-            CostCeilingBar(progress: CostCeilingProgress(
-                spent: testRunner.batchSpent, ceiling: testRunner.batchCeilingUSD,
-                unreportedRuns: testRunner.batchUnreportedRuns))
-                .frame(maxWidth: 220)
+            CostCeilingBar(
+                progress: CostCeilingProgress(
+                    spent: testRunner.batchSpent, ceiling: testRunner.batchCeilingUSD,
+                    unreportedRuns: testRunner.batchUnreportedRuns)
+            )
+            .frame(maxWidth: 220)
             Spacer(minLength: 8)
             Button("Cancel", role: .destructive) { testRunner.cancel() }
                 .controlSize(.small)
@@ -1019,10 +1043,12 @@ struct TestSuiteView: View {
                         HStack(spacing: 12) {
                             Text("\(testRunner.batchCompleted)/\(testRunner.batchTotal) finished · \(testRunner.runningModelId ?? "")")
                                 .orbFont(size: 11).lineLimit(1).truncationMode(.middle)
-                            CostCeilingBar(progress: CostCeilingProgress(
-                                spent: testRunner.batchSpent, ceiling: testRunner.batchCeilingUSD,
-                                unreportedRuns: testRunner.batchUnreportedRuns))
-                                .frame(maxWidth: 300)
+                            CostCeilingBar(
+                                progress: CostCeilingProgress(
+                                    spent: testRunner.batchSpent, ceiling: testRunner.batchCeilingUSD,
+                                    unreportedRuns: testRunner.batchUnreportedRuns)
+                            )
+                            .frame(maxWidth: 300)
                             Spacer(minLength: 0)
                         }
                     }
@@ -1079,8 +1105,9 @@ struct TestSuiteView: View {
                         DisclosureGroup("Compare answers side by side") {
                             ScenarioComparisonView(
                                 results: Array(latestPerModel.prefix(TestBatchSelection.maximumModels)),
-                                accent: accent)
-                                .padding(.top, 6)
+                                accent: accent
+                            )
+                            .padding(.top, 6)
                         }
                         .orbFont(size: 11, weight: .medium)
                         .frame(maxWidth: 820, alignment: .leading)
@@ -1224,11 +1251,12 @@ struct TestSuiteView: View {
     private func testResultView(_ result: TestRunResult) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Image(systemName: result.errorMessage == TestRunner.unverifiedMessage ? "questionmark.circle.fill" :
-                      result.success ? "checkmark.seal.fill" : "xmark.seal.fill")
-                    .orbFont(size: 14)
-                    .foregroundStyle(result.errorMessage == TestRunner.unverifiedMessage ? .orange :
-                                     result.success ? .green : .red)
+                Image(
+                    systemName: result.errorMessage == TestRunner.unverifiedMessage
+                        ? "questionmark.circle.fill" : result.success ? "checkmark.seal.fill" : "xmark.seal.fill"
+                )
+                .orbFont(size: 14)
+                .foregroundStyle(result.errorMessage == TestRunner.unverifiedMessage ? .orange : result.success ? .green : .red)
                 Text(TestVerdictKind.headline(result))
                     .orbFont(size: 13, weight: .semibold)
                 Spacer()
@@ -1398,8 +1426,9 @@ struct TestSuiteView: View {
 
     private func exportResultsCSV(includeResponses: Bool = false) {
         let rows = testRunner.showsAllResults ? testRunner.results : DatabaseManager.shared.loadAllTestResults()
-        save(text: TestResultsCSV.encode(rows, includeResponses: includeResponses),
-             name: includeResponses ? "orb-test-results-with-responses.csv" : "orb-test-results.csv")
+        save(
+            text: TestResultsCSV.encode(rows, includeResponses: includeResponses),
+            name: includeResponses ? "orb-test-results-with-responses.csv" : "orb-test-results.csv")
     }
 
     private func exportExperimentJSON() {
@@ -1415,8 +1444,7 @@ struct TestSuiteView: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try Data(text.utf8).write(to: url, options: .atomic) }
-        catch { resultsNotice = "Export failed: \(error.localizedDescription)" }
+        do { try Data(text.utf8).write(to: url, options: .atomic) } catch { resultsNotice = "Export failed: \(error.localizedDescription)" }
     }
 
     // MARK: - Actions
@@ -1429,7 +1457,8 @@ struct TestSuiteView: View {
         let toolFavorite = models.first { viewModel.favoriteIds.contains($0.id) && CatalogModelPreference.Candidate($0).satisfies(.toolCalling) }
         if let toolFavorite { return toolFavorite.id }
         if let selected = viewModel.selectedModel, CatalogModelPreference.Candidate(selected).satisfies(.textChat),
-           models.contains(where: { $0.id == selected.id }) {
+            models.contains(where: { $0.id == selected.id })
+        {
             return selected.id
         }
         let tool = PlaygroundModelDefaults.agentFallback(

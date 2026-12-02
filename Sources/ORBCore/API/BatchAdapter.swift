@@ -378,7 +378,8 @@ enum BatchAdapterError: Error, Equatable, LocalizedError {
         case .inFlightBatchDeletion(let batchID):
             return "Batch \(batchID) is still in flight and cannot be deleted. Deletion is not cancellation; wait for a terminal status."
         case .paymentRequired(let batchID, let message):
-            return "Results for batch \(batchID) are withheld until the batch charge is covered. Add credits to unlock them; the batch will not run again. \(message)"
+            return
+                "Results for batch \(batchID) are withheld until the batch charge is covered. Add credits to unlock them; the batch will not run again. \(message)"
         case .transport(let message):
             return AdapterErrorText.transport(message)
         case .decoding(let message):

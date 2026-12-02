@@ -1,7 +1,7 @@
+import CryptoKit
 import Darwin
 import Foundation
 import Synchronization
-import CryptoKit
 
 // MARK: - Configuration
 
@@ -249,12 +249,14 @@ package enum MCPToolNaming {
     }
 
     private static func boundedKey(_ value: String, limit: Int, underscores: Bool) -> String {
-        let safe = !value.isEmpty && value.utf8.count <= limit && !value.hasPrefix("z-") && value.utf8.allSatisfy {
-            (65...90).contains($0) || (97...122).contains($0) ||
-            (48...57).contains($0) || $0 == 45 || (underscores && $0 == 95)
-        }
+        let safe =
+            !value.isEmpty && value.utf8.count <= limit && !value.hasPrefix("z-")
+            && value.utf8.allSatisfy {
+                (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || (underscores && $0 == 95)
+            }
         if safe { return value }
-        return "z-h" + SHA256.hash(data: Data(value.utf8)).prefix(12)
+        return "z-h"
+            + SHA256.hash(data: Data(value.utf8)).prefix(12)
             .map { String(format: "%02x", $0) }.joined()
     }
 
@@ -443,6 +445,7 @@ actor MCPConnection {
                 try checkStartupTransport(attempt)
                 isReady = true
                 finishStartup(attempt, with: .success(()))
+                // swift-format-ignore
                 ORBLog.mcp.info("server started name=\(self.config.name, privacy: .private) tools=\(self.tools.count, privacy: .public) after \(ORBLog.milliseconds(since: startedAt), privacy: .public) ms")
             } catch {
                 // Shutdown may already have resolved this exact attempt while
@@ -462,6 +465,7 @@ actor MCPConnection {
                 }
                 if startup === attempt { closeTransport(with: failure) }
                 if !(failure is CancellationError) { lastError = failure.localizedDescription }
+                // swift-format-ignore
                 ORBLog.mcp.error("server start failed name=\(self.config.name, privacy: .private) error=\(ORBLog.kind(of: failure), privacy: .public) after \(ORBLog.milliseconds(since: startedAt), privacy: .public) ms")
                 throw failure
             }
@@ -584,8 +588,9 @@ actor MCPConnection {
         let fd = stdinPipe.fileHandleForWriting.fileDescriptor
         let flags = fcntl(fd, F_GETFL)
         guard flags != -1,
-              fcntl(fd, F_SETFL, flags | O_NONBLOCK) != -1,
-              fcntl(fd, F_SETNOSIGPIPE, 1) != -1 else {
+            fcntl(fd, F_SETFL, flags | O_NONBLOCK) != -1,
+            fcntl(fd, F_SETNOSIGPIPE, 1) != -1
+        else {
             throw MCPError.transport("Could not configure nonblocking MCP stdin")
         }
 
@@ -599,12 +604,12 @@ actor MCPConnection {
                 "capabilities": .object([
                     "tools": .object([:]),
                     "resources": .object([:]),
-                    "prompts": .object([:])
+                    "prompts": .object([:]),
                 ]),
                 "clientInfo": .object([
                     "name": .string("ORB"),
-                    "version": .string("1.0.0")
-                ])
+                    "version": .string("1.0.0"),
+                ]),
             ])
         )
         try checkStartupTransport(attempt)
@@ -640,7 +645,8 @@ actor MCPConnection {
         try Task.checkCancellation()
         guard !attempt.cancellation.isCancelled else { throw CancellationError() }
         guard startup === attempt, process === attempt.process,
-              attempt.process.isRunning else { throw MCPError.notConnected }
+            attempt.process.isRunning
+        else { throw MCPError.notConnected }
     }
 
     func shutdown() {
@@ -792,7 +798,7 @@ actor MCPConnection {
             "jsonrpc": .string("2.0"),
             "id": .number(Double(id)),
             "method": .string(method),
-            "params": params
+            "params": params,
         ])
         return try await exchange(id: id, method: method, envelope: envelope, expectsReply: true, timeout: timeout)
     }
@@ -922,12 +928,15 @@ actor MCPConnection {
         }
         // initialize MUST NOT receive notifications/cancelled (MCP spec).
         guard request.expectsReply, request.method != "initialize",
-              let expected = process, expected.isRunning else { return }
+            let expected = process, expected.isRunning
+        else { return }
         let reason = error is CancellationError ? "Cancelled by client" : "Request timed out"
         Task { [weak self] in
-            try? await self?.notifyIfCurrent(expected, method: "notifications/cancelled", params: .object([
-                "requestId": .number(Double(id)), "reason": .string(reason)
-            ]))
+            try? await self?.notifyIfCurrent(
+                expected, method: "notifications/cancelled",
+                params: .object([
+                    "requestId": .number(Double(id)), "reason": .string(reason),
+                ]))
         }
     }
 
@@ -944,11 +953,12 @@ actor MCPConnection {
     // Internal rather than private so transport tests exercise the real
     // notification path (including initialized/cancelled notifications).
     func notify(method: String, params: JSONValue) async throws {
-        try await writeMessage(.object([
-            "jsonrpc": .string("2.0"),
-            "method": .string(method),
-            "params": params
-        ]), method: method)
+        try await writeMessage(
+            .object([
+                "jsonrpc": .string("2.0"),
+                "method": .string(method),
+                "params": params,
+            ]), method: method)
     }
 
     private func writeMessage(_ envelope: JSONValue, method: String) async throws {
@@ -986,9 +996,10 @@ actor MCPConnection {
         // Only method-less messages are responses. `Int(exactly:)` because a
         // server-supplied id outside Int's range must be ignored, not trap.
         guard let idValue = message["id"], case .number(let rawID) = idValue,
-              let id = Int(exactly: rawID),
-              let request = pending[id], request.expectsReply,
-              !outbound.contains(where: { $0.id == id }) else { return }
+            let id = Int(exactly: rawID),
+            let request = pending[id], request.expectsReply,
+            !outbound.contains(where: { $0.id == id })
+        else { return }
         if request.cancellation.isCancelled {
             fail(id: id, with: CancellationError())
             return
@@ -1025,8 +1036,8 @@ actor MCPConnection {
                 "id": id,
                 "error": .object([
                     "code": .number(-32601),
-                    "message": .string("Method not found: \(method)")
-                ])
+                    "message": .string("Method not found: \(method)"),
+                ]),
             ])
         }
         Task { [weak self] in

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -22,11 +23,13 @@ struct ExclusiveMarkerPublisherTests {
         let expected = Data("complete-catalog-identity".utf8)
         var writtenURL: URL?
         #expect(throws: Fault.self) {
-            try ExclusiveMarkerPublisher.publish(expected, to: marker, write: { data, url in
-                writtenURL = url
-                try Data(data.prefix(3)).write(to: url)
-                throw Fault.interrupted
-            })
+            try ExclusiveMarkerPublisher.publish(
+                expected, to: marker,
+                write: { data, url in
+                    writtenURL = url
+                    try Data(data.prefix(3)).write(to: url)
+                    throw Fault.interrupted
+                })
         }
         let staged = try #require(writtenURL)
         #expect(staged != marker)
@@ -44,12 +47,14 @@ struct ExclusiveMarkerPublisherTests {
         let expected = Data("complete-assets-identity".utf8)
         var stagedURL: URL?
         #expect(throws: Fault.self) {
-            try ExclusiveMarkerPublisher.publish(expected, to: marker, install: { staged, final in
-                stagedURL = staged
-                #expect(final == marker)
-                #expect(try Data(contentsOf: staged) == expected)
-                throw Fault.interrupted
-            })
+            try ExclusiveMarkerPublisher.publish(
+                expected, to: marker,
+                install: { staged, final in
+                    stagedURL = staged
+                    #expect(final == marker)
+                    #expect(try Data(contentsOf: staged) == expected)
+                    throw Fault.interrupted
+                })
         }
         let staged = try #require(stagedURL)
         #expect(!FileManager.default.fileExists(atPath: marker.path))
@@ -65,10 +70,12 @@ struct ExclusiveMarkerPublisherTests {
         let marker = root.appendingPathComponent(".orb-catalog")
         let other = Data("other-owner".utf8)
         #expect(throws: Error.self) {
-            try ExclusiveMarkerPublisher.publish(Data("our-owner".utf8), to: marker, install: { staged, final in
-                try other.write(to: final, options: .withoutOverwriting)
-                try FileManager.default.linkItem(at: staged, to: final)
-            })
+            try ExclusiveMarkerPublisher.publish(
+                Data("our-owner".utf8), to: marker,
+                install: { staged, final in
+                    try other.write(to: final, options: .withoutOverwriting)
+                    try FileManager.default.linkItem(at: staged, to: final)
+                })
         }
         #expect(try Data(contentsOf: marker) == other)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [marker.lastPathComponent])
@@ -94,11 +101,13 @@ struct ExclusiveMarkerPublisherTests {
         let marker = root.appendingPathComponent(".orb-catalog")
         let expected = Data("same-owner".utf8)
         var attemptedInstall = false
-        try ExclusiveMarkerPublisher.publish(expected, to: marker, install: { staged, final in
-            attemptedInstall = true
-            try expected.write(to: final, options: .withoutOverwriting)
-            try FileManager.default.linkItem(at: staged, to: final)
-        })
+        try ExclusiveMarkerPublisher.publish(
+            expected, to: marker,
+            install: { staged, final in
+                attemptedInstall = true
+                try expected.write(to: final, options: .withoutOverwriting)
+                try FileManager.default.linkItem(at: staged, to: final)
+            })
         #expect(attemptedInstall)
         #expect(try Data(contentsOf: marker) == expected)
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [marker.lastPathComponent])

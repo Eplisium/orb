@@ -64,7 +64,8 @@ enum DeepLink: Equatable {
     static func validID(_ raw: String) -> String? {
         let id = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (3...200).contains(id.count), id.contains("/"), !id.contains(".."),
-              !id.hasPrefix("/"), !id.hasSuffix("/") else { return nil }
+            !id.hasPrefix("/"), !id.hasSuffix("/")
+        else { return nil }
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "/-_.:~@+"))
         guard id.unicodeScalars.allSatisfy({ allowed.contains($0) && $0.isASCII }) else { return nil }
         return id

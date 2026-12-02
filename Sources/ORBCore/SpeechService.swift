@@ -100,10 +100,12 @@ package struct TranscriptionRequest: Encodable {
         guard !format.isEmpty, format.range(of: "^[a-zA-Z0-9][a-zA-Z0-9+._-]{0,15}$", options: .regularExpression) != nil else {
             throw MediaServiceError.invalidUpload("JSON transcription requires a supported audio filename extension (format).")
         }
-        return try JSONEncoder().encode(Body(model: model,
-            inputAudio: InputAudio(data: audioData.base64EncodedString(), format: format),
-            language: language, responseFormat: responseFormat,
-            temperature: temperature, timestampGranularities: timestampGranularities))
+        return try JSONEncoder().encode(
+            Body(
+                model: model,
+                inputAudio: InputAudio(data: audioData.base64EncodedString(), format: format),
+                language: language, responseFormat: responseFormat,
+                temperature: temperature, timestampGranularities: timestampGranularities))
     }
 
     /// Multipart body. OpenRouter also accepts a JSON `input_audio` form,
@@ -233,9 +235,10 @@ package final class SpeechService {
     }
 
     private func recordTranscription(_ response: TranscriptionResponse, model: String) {
-        UsageLedger.shared.record(.transcription, model: model, cost: response.usage?.cost,
-                                  promptTokens: response.usage?.inputTokens,
-                                  completionTokens: response.usage?.outputTokens,
-                                  totalTokens: response.usage?.totalTokens)
+        UsageLedger.shared.record(
+            .transcription, model: model, cost: response.usage?.cost,
+            promptTokens: response.usage?.inputTokens,
+            completionTokens: response.usage?.outputTokens,
+            totalTokens: response.usage?.totalTokens)
     }
 }

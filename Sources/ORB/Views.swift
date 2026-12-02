@@ -1,6 +1,6 @@
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Model Row
 
@@ -150,8 +150,9 @@ struct ModelRowView: View, Equatable {
             Button {
                 actions.toggleFavorite(model)
             } label: {
-                Label(isFavorite ? "Remove Favorite" : "Add Favorite",
-                      systemImage: isFavorite ? "star.slash" : "star")
+                Label(
+                    isFavorite ? "Remove Favorite" : "Add Favorite",
+                    systemImage: isFavorite ? "star.slash" : "star")
             }
             Button {
                 actions.toggleCompare(model)
@@ -160,24 +161,36 @@ struct ModelRowView: View, Equatable {
             }
             Divider()
             if available.contains(.chat) {
-                Button { actions.chat(model) } label: {
+                Button {
+                    actions.chat(model)
+                } label: {
                     Label("Chat with this Model", systemImage: "bubble.left")
                 }
             } else {
-                Button {} label: { Label(model.isBatchOnly ? "Batch API only: can't chat" : "Can't chat with this model", systemImage: "bubble.left") }
-                    .disabled(true)
+                Button {
+                } label: {
+                    Label(model.isBatchOnly ? "Batch API only: can't chat" : "Can't chat with this model", systemImage: "bubble.left")
+                }
+                .disabled(true)
             }
             if available.contains(.agent) {
-                Button { actions.agent(model) } label: {
+                Button {
+                    actions.agent(model)
+                } label: {
                     Label("Run in Agent", systemImage: "wand.and.stars")
                 }
             } else if available.contains(.chat) {
-                Button {} label: { Label("Agent needs tool calling", systemImage: "wand.and.stars") }
-                    .disabled(true)
+                Button {
+                } label: {
+                    Label("Agent needs tool calling", systemImage: "wand.and.stars")
+                }
+                .disabled(true)
             }
             if let url = model.openRouterURL {
                 Divider()
-                Button { NSWorkspace.shared.open(url) } label: {
+                Button {
+                    NSWorkspace.shared.open(url)
+                } label: {
                     Label("Open on OpenRouter", systemImage: "safari")
                 }
             }
@@ -198,7 +211,9 @@ struct ModelRowView: View, Equatable {
     private func quickActions(_ available: Set<ModelHandoff.Destination>) -> some View {
         HStack(spacing: 8) {
             let compareVisible = isHovered || isComparing || anyComparing
-            Button { actions.toggleCompare(model) } label: {
+            Button {
+                actions.toggleCompare(model)
+            } label: {
                 Image(systemName: isComparing ? "checkmark.square.fill" : "square")
                     .foregroundStyle(isComparing ? ORBTheme.accent : Color.secondary)
             }
@@ -207,7 +222,9 @@ struct ModelRowView: View, Equatable {
             .help(isComparing ? "Remove from compare" : "Add to compare")
             .accessibilityLabel(isComparing ? "Remove from compare" : "Add to compare")
 
-            Button { actions.chat(model) } label: {
+            Button {
+                actions.chat(model)
+            } label: {
                 Image(systemName: "bubble.left").foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
@@ -215,7 +232,9 @@ struct ModelRowView: View, Equatable {
             .help("Chat with this model")
             .accessibilityLabel("Chat with this model")
 
-            Button { actions.copyID(model) } label: {
+            Button {
+                actions.copyID(model)
+            } label: {
                 Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                     .foregroundStyle(isCopied ? ORBTheme.success : Color.secondary)
             }
@@ -224,7 +243,9 @@ struct ModelRowView: View, Equatable {
             .help("Copy model ID")
             .accessibilityLabel("Copy model ID")
 
-            Button { actions.toggleFavorite(model) } label: {
+            Button {
+                actions.toggleFavorite(model)
+            } label: {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .foregroundStyle(isFavorite ? Color.yellow : Color.secondary.opacity(0.7))
             }
@@ -284,10 +305,10 @@ struct ModelRowView: View, Equatable {
     }
 }
 
-private extension View {
+extension View {
     /// Invisible controls must not be clickable or read by VoiceOver; the
     /// row exposes the same actions as accessibility actions instead.
-    func hiddenUnless(_ visible: Bool) -> some View {
+    fileprivate func hiddenUnless(_ visible: Bool) -> some View {
         opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
             .accessibilityHidden(!visible)
@@ -297,7 +318,10 @@ private extension View {
 // MARK: - Model Detail
 
 enum ModelDetailTab: String, CaseIterable, Identifiable {
-    case overview = "Overview", providers = "Providers", api = "API", notes = "Notes"
+    case overview = "Overview"
+    case providers = "Providers"
+    case api = "API"
+    case notes = "Notes"
     var id: String { rawValue }
 }
 
@@ -360,34 +384,51 @@ struct ModelDetailView: View {
         let chatBlocked = ModelHandoff.unavailableReason(.chat, for: model)
         let agentBlocked = ModelHandoff.unavailableReason(.agent, for: model)
         let row = HStack(spacing: 8) {
-            Button { shell.send(.chatWithModel(model.id)) } label: { Label("Chat", systemImage: "bubble.left") }
-                .buttonStyle(.borderedProminent).tint(ORBTheme.accent)
-                .disabled(chatBlocked != nil)
-                .help(chatBlocked ?? "Start a chat with this model")
-                .accessibilityLabel("Chat with \(model.displayTitle)")
-                .accessibilityHint(chatBlocked ?? "")
-            Button { shell.send(.agentWithModel(model.id)) } label: { Label("Agent", systemImage: "wand.and.stars") }
-                .disabled(agentBlocked != nil)
-                .help(agentBlocked ?? "Run this model in the Agent")
-                .accessibilityLabel("Use \(model.displayTitle) in the Agent")
-                .accessibilityHint(agentBlocked ?? "")
-            Button { viewModel.toggleFavorite(model) } label: {
+            Button {
+                shell.send(.chatWithModel(model.id))
+            } label: {
+                Label("Chat", systemImage: "bubble.left")
+            }
+            .buttonStyle(.borderedProminent).tint(ORBTheme.accent)
+            .disabled(chatBlocked != nil)
+            .help(chatBlocked ?? "Start a chat with this model")
+            .accessibilityLabel("Chat with \(model.displayTitle)")
+            .accessibilityHint(chatBlocked ?? "")
+            Button {
+                shell.send(.agentWithModel(model.id))
+            } label: {
+                Label("Agent", systemImage: "wand.and.stars")
+            }
+            .disabled(agentBlocked != nil)
+            .help(agentBlocked ?? "Run this model in the Agent")
+            .accessibilityLabel("Use \(model.displayTitle) in the Agent")
+            .accessibilityHint(agentBlocked ?? "")
+            Button {
+                viewModel.toggleFavorite(model)
+            } label: {
                 Label(isFav ? "Favorited" : "Favorite", systemImage: isFav ? "star.fill" : "star")
             }
             .help(isFav ? "Remove from favorites" : "Add to favorites")
             .accessibilityLabel(isFav ? "Remove \(model.name) from favorites" : "Add \(model.name) to favorites")
             .accessibilityValue(isFav ? "Favorite" : "Not a favorite")
-            Button { viewModel.copyModelId(model) } label: {
-                Label(viewModel.copiedModelId == model.id ? "Copied" : "Copy ID",
-                      systemImage: viewModel.copiedModelId == model.id ? "checkmark" : "doc.on.doc")
+            Button {
+                viewModel.copyModelId(model)
+            } label: {
+                Label(
+                    viewModel.copiedModelId == model.id ? "Copied" : "Copy ID",
+                    systemImage: viewModel.copiedModelId == model.id ? "checkmark" : "doc.on.doc")
             }
             .help("Copy the model ID")
             .accessibilityLabel("Copy model ID \(model.id)")
 
             if let url = model.openRouterURL {
-                Button { NSWorkspace.shared.open(url) } label: { Label("Open on OpenRouter", systemImage: "safari") }
-                    .help("Open on OpenRouter")
-                    .accessibilityLabel("Open \(model.name) on OpenRouter")
+                Button {
+                    NSWorkspace.shared.open(url)
+                } label: {
+                    Label("Open on OpenRouter", systemImage: "safari")
+                }
+                .help("Open on OpenRouter")
+                .accessibilityLabel("Open \(model.name) on OpenRouter")
             }
         }
         .fixedSize()
@@ -435,7 +476,9 @@ struct ModelDetailView: View {
                 }
             }
             if let target = model.aliasTarget {
-                Button { shell.send(.selectModel(target.slug)) } label: {
+                Button {
+                    shell.send(.selectModel(target.slug))
+                } label: {
                     Text("Alias of \(target.name ?? target.slug) →")
                         .font(ORBFont.footnote)
                 }
@@ -569,10 +612,13 @@ struct ModelDetailView: View {
                 StatCard(title: "Price", value: "Free", icon: "gift", color: .green)
             } else {
                 if let p = PriceDisplay.perToken(model.pricing?.prompt), p > 0 {
-                    StatCard(title: "Input $/\(priceUnit.suffix)", value: PriceDisplay.amount(perToken: p, unit: priceUnit), icon: "arrow.down.circle", color: .orange)
+                    StatCard(
+                        title: "Input $/\(priceUnit.suffix)", value: PriceDisplay.amount(perToken: p, unit: priceUnit), icon: "arrow.down.circle",
+                        color: .orange)
                 }
                 if let c = PriceDisplay.perToken(model.pricing?.completion), c > 0 {
-                    StatCard(title: "Output $/\(priceUnit.suffix)", value: PriceDisplay.amount(perToken: c, unit: priceUnit), icon: "arrow.up.circle", color: .red)
+                    StatCard(
+                        title: "Output $/\(priceUnit.suffix)", value: PriceDisplay.amount(perToken: c, unit: priceUnit), icon: "arrow.up.circle", color: .red)
                 }
                 if PriceDisplay.perToken(model.pricing?.prompt) == nil, model.pricing?.prompt != nil {
                     StatCard(title: "Price", value: "Variable", icon: "arrow.triangle.swap", color: .orange)
@@ -822,7 +868,8 @@ struct ProviderRow: View {
 
             VStack(alignment: .trailing, spacing: 2) {
                 if let p = PriceDisplay.perToken(endpoint.pricing?.prompt),
-                   let c = PriceDisplay.perToken(endpoint.pricing?.completion) {
+                    let c = PriceDisplay.perToken(endpoint.pricing?.completion)
+                {
                     Text("\(PriceDisplay.amount(perToken: p, unit: unit)) in")
                     Text("\(PriceDisplay.amount(perToken: c, unit: unit)) out")
                     ForEach(endpoint.pricing?.extraLines(unit: unit).prefix(2) ?? []) { line in
@@ -993,12 +1040,14 @@ struct ModelSnippetPanel: View {
                     .font(ORBFont.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Text(model.isBatchOnly
-                     ? "This variant runs only through the Batch API (/api/v1/batches), which takes uploaded JSONL files rather than a single request."
-                     : "ORB doesn't have a request example for this kind of model yet. See its page on OpenRouter.")
-                    .font(ORBFont.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    model.isBatchOnly
+                        ? "This variant runs only through the Batch API (/api/v1/batches), which takes uploaded JSONL files rather than a single request."
+                        : "ORB doesn't have a request example for this kind of model yet. See its page on OpenRouter."
+                )
+                .font(ORBFont.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

@@ -43,7 +43,8 @@ package enum PriceDisplay {
     private static func trimmed(_ value: Double, decimals: Int) -> String {
         var text = String(format: "%.\(decimals)f", value)
         while text.hasSuffix("0"), let dot = text.firstIndex(of: "."),
-              text.distance(from: dot, to: text.endIndex) > 3 {
+            text.distance(from: dot, to: text.endIndex) > 3
+        {
             text.removeLast()
         }
         return "$" + text

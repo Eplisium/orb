@@ -51,7 +51,7 @@ package enum ModelSorter {
             let keyed = models.map { ($0, key($0, field)) }
             return keyed.sorted { a, b in
                 switch (a.1, b.1) {
-                case let (x?, y?) where x != y: return ascending ? x < y : x > y
+                case (let x?, let y?) where x != y: return ascending ? x < y : x > y
                 case (.some, .none): return true
                 case (.none, .some): return false
                 default: return a.0.id < b.0.id

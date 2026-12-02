@@ -68,15 +68,17 @@ enum MCPWire {
     static func tools(_ entries: [JSONValue], server: String) -> [MCPToolDescriptor] {
         entries.compactMap { entry in
             guard let object = entry.objectValue,
-                  let name = object["name"]?.stringValue else { return nil }
+                let name = object["name"]?.stringValue
+            else { return nil }
             return MCPToolDescriptor(
                 serverName: server,
                 toolName: name,
                 description: object["description"]?.stringValue ?? "MCP tool \(name)",
-                inputSchema: object["inputSchema"] ?? .object([
-                    "type": .string("object"),
-                    "properties": .object([:])
-                ])
+                inputSchema: object["inputSchema"]
+                    ?? .object([
+                        "type": .string("object"),
+                        "properties": .object([:]),
+                    ])
             )
         }
     }
@@ -84,7 +86,8 @@ enum MCPWire {
     static func resources(_ entries: [JSONValue], server: String) -> [MCPResourceDescriptor] {
         entries.compactMap { entry in
             guard let object = entry.objectValue,
-                  let uri = object["uri"]?.stringValue else { return nil }
+                let uri = object["uri"]?.stringValue
+            else { return nil }
             return MCPResourceDescriptor(
                 serverName: server,
                 uri: uri,
@@ -98,10 +101,12 @@ enum MCPWire {
     static func prompts(_ entries: [JSONValue], server: String) -> [MCPPromptDescriptor] {
         entries.compactMap { entry in
             guard let object = entry.objectValue,
-                  let name = object["name"]?.stringValue else { return nil }
+                let name = object["name"]?.stringValue
+            else { return nil }
             let arguments = (object["arguments"]?.arrayValue ?? []).compactMap { raw -> MCPPromptDescriptor.Argument? in
                 guard let argument = raw.objectValue,
-                      let argumentName = argument["name"]?.stringValue else { return nil }
+                    let argumentName = argument["name"]?.stringValue
+                else { return nil }
                 return .init(
                     name: argumentName,
                     description: argument["description"]?.stringValue,

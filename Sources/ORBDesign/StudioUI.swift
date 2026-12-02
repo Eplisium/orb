@@ -80,9 +80,13 @@ package struct StudioGrid<Content: View>: View {
     }
 
     package var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: ORBMetrics.spacingSM, alignment: .top),
-                            GridItem(.flexible(), spacing: ORBMetrics.spacingSM, alignment: .top)],
-                  alignment: .leading, spacing: ORBMetrics.spacingSM) {
+        LazyVGrid(
+            columns: [
+                GridItem(.flexible(), spacing: ORBMetrics.spacingSM, alignment: .top),
+                GridItem(.flexible(), spacing: ORBMetrics.spacingSM, alignment: .top),
+            ],
+            alignment: .leading, spacing: ORBMetrics.spacingSM
+        ) {
             content()
         }
     }
@@ -317,14 +321,20 @@ package struct StudioScaffold<Controls: View, Footer: View, Results: View>: View
     @ViewBuilder var footer: Footer
     @ViewBuilder var results: Results
 
-    package init(@ViewBuilder controls: () -> Controls, @ViewBuilder footer: () -> Footer,
-         @ViewBuilder results: () -> Results) {
+    package init(
+        @ViewBuilder controls: () -> Controls, @ViewBuilder footer: () -> Footer,
+        @ViewBuilder results: () -> Results
+    ) {
         self.controls = controls(); self.footer = footer(); self.results = results()
     }
 
     package var body: some View {
         HStack(spacing: 0) {
-            StudioControlColumn { controls } footer: { footer }
+            StudioControlColumn {
+                controls
+            } footer: {
+                footer
+            }
             Rectangle().fill(.orbSurface(0.07)).frame(width: 1)
             results
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

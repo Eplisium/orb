@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -61,18 +62,23 @@ struct ReviewPolishTests {
     @Test("chat falls back to a favourite before any other model")
     func chatFallbackOrder() {
         let catalog = ["a/first", "b/second", "c/third"]
-        #expect(PlaygroundModelDefaults.chatFallback(
-            catalogIds: catalog, favoriteIds: ["c/third", "b/second"], selectedModelId: "a/first") == "b/second")
-        #expect(PlaygroundModelDefaults.chatFallback(
-            catalogIds: catalog, favoriteIds: [], selectedModelId: "c/third") == "c/third")
-        #expect(PlaygroundModelDefaults.chatFallback(
-            catalogIds: catalog, favoriteIds: ["gone/model"], selectedModelId: nil) == "a/first")
+        #expect(
+            PlaygroundModelDefaults.chatFallback(
+                catalogIds: catalog, favoriteIds: ["c/third", "b/second"], selectedModelId: "a/first") == "b/second")
+        #expect(
+            PlaygroundModelDefaults.chatFallback(
+                catalogIds: catalog, favoriteIds: [], selectedModelId: "c/third") == "c/third")
+        #expect(
+            PlaygroundModelDefaults.chatFallback(
+                catalogIds: catalog, favoriteIds: ["gone/model"], selectedModelId: nil) == "a/first")
         // Never an ID the catalog lacks: nothing while the catalog is empty
         // (V-1; it used to be a hard-coded "openai/gpt-4o")…
-        #expect(PlaygroundModelDefaults.chatFallback(
-            catalogIds: [], favoriteIds: [], selectedModelId: nil) == "")
+        #expect(
+            PlaygroundModelDefaults.chatFallback(
+                catalogIds: [], favoriteIds: [], selectedModelId: nil) == "")
         // …and a curated family's member ahead of the catalog head.
-        #expect(PlaygroundModelDefaults.chatFallback(
-            catalogIds: catalog + ["openai/gpt-5.1"], favoriteIds: [], selectedModelId: nil) == "openai/gpt-5.1")
+        #expect(
+            PlaygroundModelDefaults.chatFallback(
+                catalogIds: catalog + ["openai/gpt-5.1"], favoriteIds: [], selectedModelId: nil) == "openai/gpt-5.1")
     }
 }

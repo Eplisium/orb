@@ -1,5 +1,5 @@
-import SwiftUI
 import AppKit
+import SwiftUI
 
 /// A single toast bubble. Use `ToastCenter` + `.orbToastHost(_:)` to show them.
 struct ORBToast: View {

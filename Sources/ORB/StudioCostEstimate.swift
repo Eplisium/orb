@@ -46,10 +46,11 @@ struct StudioCostEstimate: Equatable, Sendable {
             let outputs = pricing.filter { $0.billable == "output_image" }
             guard !outputs.isEmpty else { return nil }
             guard outputs.allSatisfy({ $0.unit == "image" }) else { return nil }
-            let matching = variant.flatMap { v in
-                let hits = outputs.filter { $0.variant?.caseInsensitiveCompare(v) == .orderedSame }
-                return hits.isEmpty ? nil : hits
-            } ?? outputs
+            let matching =
+                variant.flatMap { v in
+                    let hits = outputs.filter { $0.variant?.caseInsensitiveCompare(v) == .orderedSame }
+                    return hits.isEmpty ? nil : hits
+                } ?? outputs
             perImage.append(contentsOf: matching.map(\.costUSD))
         }
         guard let low = perImage.min(), let high = perImage.max() else { return nil }
@@ -62,8 +63,9 @@ struct StudioCostEstimate: Equatable, Sendable {
     /// Speech: catalog `pricing.prompt` is USD per input character.
     static func speech(promptPrice: String?, characters: Int) -> StudioCostEstimate? {
         guard characters > 0, let rate = promptPrice.flatMap(Double.init), rate >= 0 else { return nil }
-        return StudioCostEstimate(low: rate * Double(characters), high: rate * Double(characters),
-                                  basis: characters == 1 ? "1 character" : "\(characters) characters")
+        return StudioCostEstimate(
+            low: rate * Double(characters), high: rate * Double(characters),
+            basis: characters == 1 ? "1 character" : "\(characters) characters")
     }
 
     /// Embeddings: `pricing.prompt` is USD per input token. Token counts are
@@ -72,8 +74,9 @@ struct StudioCostEstimate: Equatable, Sendable {
     static func embeddings(promptPrice: String?, characters: Int) -> StudioCostEstimate? {
         guard characters > 0, let rate = promptPrice.flatMap(Double.init), rate >= 0 else { return nil }
         let lowTokens = max(1, characters / 4), highTokens = max(1, (characters + 1) / 2)
-        return StudioCostEstimate(low: rate * Double(lowTokens), high: rate * Double(highTokens),
-                                  basis: "~\(lowTokens)–\(highTokens) tokens")
+        return StudioCostEstimate(
+            low: rate * Double(lowTokens), high: rate * Double(highTokens),
+            basis: "~\(lowTokens)–\(highTokens) tokens")
     }
 
     // MARK: Video
@@ -119,8 +122,10 @@ struct StudioCostEstimate: Equatable, Sendable {
     /// Estimates a video job from SKU pricing × duration. `audio` is the
     /// effective audio choice (nil = model default, unknown). Returns nil
     /// when no SKU applies or a per-second price has no duration.
-    static func video(skus: [String: String]?, durationSeconds: Int?, resolution: String?,
-                      audio: Bool?, usesFrames: Bool) -> StudioCostEstimate? {
+    static func video(
+        skus: [String: String]?, durationSeconds: Int?, resolution: String?,
+        audio: Bool?, usesFrames: Bool
+    ) -> StudioCostEstimate? {
         guard let skus, !skus.isEmpty else { return nil }
         var candidates = skus.compactMap { parseVideoSKU(key: $0.key, value: $0.value) }
         guard !candidates.isEmpty else { return nil }
@@ -149,7 +154,8 @@ struct StudioCostEstimate: Equatable, Sendable {
         }
         guard var low = costs.min(), var high = costs.max() else { return nil }
         if let minimum = skus.first(where: { $0.key.lowercased().contains("minimum") }),
-           let raw = Double(minimum.value) {
+            let raw = Double(minimum.value)
+        {
             let floor = minimum.key.lowercased().hasPrefix("minimum_cents") ? raw / 100 : raw
             low = max(low, floor); high = max(high, floor)
         }

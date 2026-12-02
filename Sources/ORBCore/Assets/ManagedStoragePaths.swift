@@ -1,5 +1,5 @@
-import Foundation
 import Darwin
+import Foundation
 
 /// Shared production locations and the boundary used by exports and source
 /// cleanup. Constructing a location never creates or reads its contents.
@@ -39,7 +39,10 @@ package enum ManagedStoragePaths {
                 let components = canonicalURL(ancestor).pathComponents
                 let root = canonicalDirectory.pathComponents
                 if components.count >= root.count,
-                   equal(Array(components.prefix(root.count)), root, options: options) { return true }
+                    equal(Array(components.prefix(root.count)), root, options: options)
+                {
+                    return true
+                }
                 if try sameIdentity(ancestor, directory) { return true }
                 if ancestor.path == "/" { break }
                 ancestor.deleteLastPathComponent()
@@ -56,9 +59,10 @@ package enum ManagedStoragePaths {
     }
 
     private static func equal(_ lhs: [String], _ rhs: [String], options: String.CompareOptions) -> Bool {
-        lhs.count == rhs.count && zip(lhs, rhs).allSatisfy {
-            $0.0.compare($0.1, options: options) == .orderedSame
-        }
+        lhs.count == rhs.count
+            && zip(lhs, rhs).allSatisfy {
+                $0.0.compare($0.1, options: options) == .orderedSame
+            }
     }
 
     private static func comparisonOptions(at url: URL) throws -> String.CompareOptions {
@@ -66,7 +70,8 @@ package enum ManagedStoragePaths {
         while !FileManager.default.fileExists(atPath: ancestor.path), ancestor.path != "/" {
             ancestor.deleteLastPathComponent()
         }
-        let sensitive = try ancestor.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+        let sensitive =
+            try ancestor.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
             .volumeSupportsCaseSensitiveNames ?? false
         return sensitive ? [] : [.caseInsensitive]
     }
@@ -77,14 +82,16 @@ package enum ManagedStoragePaths {
             let left = try lhs.resourceValues(forKeys: keys)
             let right = try rhs.resourceValues(forKeys: keys)
             guard let leftFile = left.fileResourceIdentifier as? NSObject,
-                  let rightFile = right.fileResourceIdentifier as? NSObject,
-                  let leftVolume = left.volumeIdentifier as? NSObject,
-                  let rightVolume = right.volumeIdentifier as? NSObject else {
+                let rightFile = right.fileResourceIdentifier as? NSObject,
+                let leftVolume = left.volumeIdentifier as? NSObject,
+                let rightVolume = right.volumeIdentifier as? NSObject
+            else {
                 throw SavedCreationsError.unavailable("could not verify managed storage identity")
             }
             return leftFile.isEqual(rightFile) && leftVolume.isEqual(rightVolume)
-        } catch let error as NSError where
-            (error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError) ||
-            (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT)) { return false }
+        } catch let error as NSError
+            where
+            (error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError) || (error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT))
+        { return false }
     }
 }

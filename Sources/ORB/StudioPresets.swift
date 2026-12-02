@@ -1,5 +1,5 @@
-import SwiftUI
 import Foundation
+import SwiftUI
 
 // MARK: - Per-studio presets (Phase 6)
 //
@@ -19,14 +19,20 @@ struct StudioPreset: Identifiable, Codable, Equatable {
         ["model": model, "aspect": aspect, "resolution": resolution, "duration": duration, "size": size, "audio": audio ? "true" : "false"]
     }
 
-    static func speechSettings(mode: String, model: String, voice: String, speed: Double, format: String,
-                               language: String, transcriptionFormat: String, timestamps: String) -> [String: String] {
-        ["mode": mode, "model": model, "voice": voice, "speed": String(speed), "format": format,
-         "language": language, "transcriptionFormat": transcriptionFormat, "timestamps": timestamps]
+    static func speechSettings(
+        mode: String, model: String, voice: String, speed: Double, format: String,
+        language: String, transcriptionFormat: String, timestamps: String
+    ) -> [String: String] {
+        [
+            "mode": mode, "model": model, "voice": voice, "speed": String(speed), "format": format,
+            "language": language, "transcriptionFormat": transcriptionFormat, "timestamps": timestamps,
+        ]
     }
 
-    static func embeddingsSettings(model: String, dimensions: String, inputType: String,
-                                   rerankModel: String, topN: String) -> [String: String] {
+    static func embeddingsSettings(
+        model: String, dimensions: String, inputType: String,
+        rerankModel: String, topN: String
+    ) -> [String: String] {
         ["model": model, "dimensions": dimensions, "inputType": inputType, "rerankModel": rerankModel, "topN": topN]
     }
 
@@ -63,7 +69,8 @@ struct StudioPresetStore {
         self.studio = studio
         self.defaults = defaults
         // Corrupt data is treated as "no presets"; it is overwritten on the next save.
-        presets = defaults.data(forKey: Self.key(for: studio))
+        presets =
+            defaults.data(forKey: Self.key(for: studio))
             .flatMap { try? JSONDecoder().decode([StudioPreset].self, from: $0) } ?? []
     }
 
@@ -138,8 +145,9 @@ enum PresetReset {
 
     static func videoOptions(afterChangingTo model: String, pending: VideoPresetValues?) -> VideoOptions {
         guard let v = pending, v.model == model else { return .defaults }
-        return VideoOptions(aspect: v.aspect, resolution: v.resolution, duration: v.duration,
-                            size: v.size, generateAudio: v.generateAudio)
+        return VideoOptions(
+            aspect: v.aspect, resolution: v.resolution, duration: v.duration,
+            size: v.size, generateAudio: v.generateAudio)
     }
 
     struct ImageOptions: Equatable {
@@ -150,8 +158,9 @@ enum PresetReset {
 
     static func imageOptions(afterChangingTo model: String, pending: ImagePresetValues?) -> ImageOptions {
         guard let v = pending, v.model == model else { return .defaults }
-        return ImageOptions(aspect: v.aspect, resolution: v.resolution, quality: v.quality,
-                            provider: v.provider, count: v.count)
+        return ImageOptions(
+            aspect: v.aspect, resolution: v.resolution, quality: v.quality,
+            provider: v.provider, count: v.count)
     }
 
     struct ImageProviderResult: Equatable {
@@ -215,8 +224,10 @@ struct StudioPresetMenu: View {
     @State private var naming = false
     @State private var draftName = ""
 
-    init(studio: PresetStudio, isApplicable: @escaping (StudioPreset) -> Bool = { _ in true },
-         snapshot: @escaping () -> [String: String], apply: @escaping (StudioPreset) -> Void) {
+    init(
+        studio: PresetStudio, isApplicable: @escaping (StudioPreset) -> Bool = { _ in true },
+        snapshot: @escaping () -> [String: String], apply: @escaping (StudioPreset) -> Void
+    ) {
         self.isApplicable = isApplicable
         self.snapshot = snapshot
         self.apply = apply
@@ -225,11 +236,17 @@ struct StudioPresetMenu: View {
 
     var body: some View {
         Menu {
-            Button("Save Current Settings…", systemImage: "plus") { draftName = ""; naming = true }
+            Button("Save Current Settings…", systemImage: "plus") {
+                draftName = ""; naming = true
+            }
             if !store.presets.isEmpty {
                 Divider()
                 ForEach(store.presets.filter(isApplicable)) { preset in
-                    Button { apply(preset) } label: { Text(preset.menuLabel) }
+                    Button {
+                        apply(preset)
+                    } label: {
+                        Text(preset.menuLabel)
+                    }
                 }
                 Divider()
                 Menu("Delete Preset") {

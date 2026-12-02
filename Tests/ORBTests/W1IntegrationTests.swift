@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -35,7 +36,9 @@ struct W1IntegCompactTests {
     func success() async {
         let model = StorageDiagnosticsModel(
             locations: locations(),
-            measure: { _ in var r = StorageReport(); r.databaseBytes = 4; return r },
+            measure: { _ in
+                var r = StorageReport(); r.databaseBytes = 4; return r
+            },
             compact: { DatabaseCompaction(beforeBytes: 10_000_000, afterBytes: 4_000_000) }
         )
         await model.compactDatabase()

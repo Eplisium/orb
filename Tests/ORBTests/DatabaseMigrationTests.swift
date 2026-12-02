@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -45,14 +46,14 @@ struct DatabaseMigrationTests {
         var handle: OpaquePointer?
         #expect(sqlite3_open(url.path, &handle) == SQLITE_OK)
         let sql = """
-        CREATE TABLE favorites (
-            model_id TEXT PRIMARY KEY,
-            added_at REAL NOT NULL,
-            notes TEXT DEFAULT ''
-        );
-        INSERT INTO favorites (model_id, added_at, notes)
-        VALUES ('legacy/model', 0, 'legacy note');
-        """
+            CREATE TABLE favorites (
+                model_id TEXT PRIMARY KEY,
+                added_at REAL NOT NULL,
+                notes TEXT DEFAULT ''
+            );
+            INSERT INTO favorites (model_id, added_at, notes)
+            VALUES ('legacy/model', 0, 'legacy note');
+            """
         #expect(sqlite3_exec(handle, sql, nil, nil, nil) == SQLITE_OK)
         sqlite3_close(handle)
 
@@ -76,18 +77,18 @@ struct DatabaseMigrationTests {
         #expect(sqlite3_open(url.path, &handle) == SQLITE_OK)
         defer { sqlite3_close(handle) }
         let legacySQL = """
-        CREATE TABLE conversations (
-            id TEXT PRIMARY KEY, mode TEXT NOT NULL, model_id TEXT NOT NULL,
-            title TEXT NOT NULL, system_prompt TEXT DEFAULT '', total_cost REAL DEFAULT 0,
-            total_tokens INTEGER DEFAULT 0, agent_history_json TEXT DEFAULT '[]', created_at REAL NOT NULL
-        );
-        CREATE TABLE messages (
-            id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
-            content TEXT NOT NULL, tool_calls_json TEXT, tool_call_id TEXT, tool_name TEXT,
-            sort_order INTEGER NOT NULL, created_at REAL NOT NULL,
-            FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
-        );
-        """
+            CREATE TABLE conversations (
+                id TEXT PRIMARY KEY, mode TEXT NOT NULL, model_id TEXT NOT NULL,
+                title TEXT NOT NULL, system_prompt TEXT DEFAULT '', total_cost REAL DEFAULT 0,
+                total_tokens INTEGER DEFAULT 0, agent_history_json TEXT DEFAULT '[]', created_at REAL NOT NULL
+            );
+            CREATE TABLE messages (
+                id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, role TEXT NOT NULL,
+                content TEXT NOT NULL, tool_calls_json TEXT, tool_call_id TEXT, tool_name TEXT,
+                sort_order INTEGER NOT NULL, created_at REAL NOT NULL,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+            );
+            """
         #expect(sqlite3_exec(handle, legacySQL, nil, nil, nil) == SQLITE_OK)
         sqlite3_close(handle)
         handle = nil

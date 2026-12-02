@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -77,16 +78,20 @@ struct CoreAPIGoldenMessagesTests {
         model: "anthropic/claude-sonnet-4",
         messages: [
             .init(role: .user, content: .text("Hi")),
-            .init(role: .assistant, content: .blocks([
-                .thinking(thinking: "t", signature: "s"),
-                .toolUse(id: "toolu_1", name: "read_file", input: .object(["path": .string("a.txt")])),
-                .text(text: "ok", citations: nil),
-            ])),
-            .init(role: .user, content: .blocks([
-                .toolResult(toolUseID: "toolu_1", content: .string("done"), isError: false),
-                .redactedThinking(data: "r"),
-                .unknown(.object(["type": .string("x_ext"), "v": .number(1)])),
-            ])),
+            .init(
+                role: .assistant,
+                content: .blocks([
+                    .thinking(thinking: "t", signature: "s"),
+                    .toolUse(id: "toolu_1", name: "read_file", input: .object(["path": .string("a.txt")])),
+                    .text(text: "ok", citations: nil),
+                ])),
+            .init(
+                role: .user,
+                content: .blocks([
+                    .toolResult(toolUseID: "toolu_1", content: .string("done"), isError: false),
+                    .redactedThinking(data: "r"),
+                    .unknown(.object(["type": .string("x_ext"), "v": .number(1)])),
+                ])),
         ],
         maxTokens: 64,
         system: .blocks([.text(text: "sys", citations: nil)]),
@@ -96,7 +101,8 @@ struct CoreAPIGoldenMessagesTests {
         stopSequences: ["END"]
     )
 
-    static let body = #"{"max_tokens":64,"messages":[{"content":"Hi","role":"user"},{"content":[{"signature":"s","thinking":"t","type":"thinking"},{"id":"toolu_1","input":{"path":"a.txt"},"name":"read_file","type":"tool_use"},{"text":"ok","type":"text"}],"role":"assistant"},{"content":[{"content":"done","is_error":false,"tool_use_id":"toolu_1","type":"tool_result"},{"data":"r","type":"redacted_thinking"},{"type":"x_ext","v":1}],"role":"user"}],"model":"anthropic/claude-sonnet-4","stop_sequences":["END"],"system":[{"text":"sys","type":"text"}],"temperature":0.5,"top_k":40,"top_p":0.9}"#
+    static let body =
+        #"{"max_tokens":64,"messages":[{"content":"Hi","role":"user"},{"content":[{"signature":"s","thinking":"t","type":"thinking"},{"id":"toolu_1","input":{"path":"a.txt"},"name":"read_file","type":"tool_use"},{"text":"ok","type":"text"}],"role":"assistant"},{"content":[{"content":"done","is_error":false,"tool_use_id":"toolu_1","type":"tool_result"},{"data":"r","type":"redacted_thinking"},{"type":"x_ext","v":1}],"role":"user"}],"model":"anthropic/claude-sonnet-4","stop_sequences":["END"],"system":[{"text":"sys","type":"text"}],"temperature":0.5,"top_k":40,"top_p":0.9}"#
 
     @Test("non-streaming send: whole request golden")
     func sendGolden() async throws {
@@ -212,7 +218,8 @@ struct CoreAPIGoldenResponsesTests {
         topP: 0.8
     )
 
-    static let body = #"{"input":[{"content":[{"text":"Hi","type":"input_text"}],"role":"user","type":"message"},{"content":[{"annotations":[],"text":"Hello","type":"output_text"}],"id":"msg_1","role":"assistant","status":"completed","type":"message"},{"content":[{"text":"be brief","type":"input_text"}],"role":"developer","type":"message"}],"instructions":"inst","max_output_tokens":128,"model":"openai/gpt-4o","temperature":0.2,"top_p":0.8}"#
+    static let body =
+        #"{"input":[{"content":[{"text":"Hi","type":"input_text"}],"role":"user","type":"message"},{"content":[{"annotations":[],"text":"Hello","type":"output_text"}],"id":"msg_1","role":"assistant","status":"completed","type":"message"},{"content":[{"text":"be brief","type":"input_text"}],"role":"developer","type":"message"}],"instructions":"inst","max_output_tokens":128,"model":"openai/gpt-4o","temperature":0.2,"top_p":0.8}"#
 
     /// Assistant history without `id`/`status` fails body encoding.
     static let invalidHistory = ResponsesAPIRequest(
@@ -315,25 +322,30 @@ struct CoreAPIGoldenBatchTests {
     func submitGolden() async throws {
         let mock = MockMediaTransport(responses: [.json(Self.record)])
         let adapter = BatchAdapter(transport: mock)
-        _ = try await adapter.submit(BatchEnvelope(
-            endpoint: .messages,
-            model: "anthropic/claude-sonnet-4",
-            requests: [BatchRequestItem(
-                customID: "a/1",
-                body: .object([
-                    "max_tokens": .number(8),
-                    "messages": .array([.object(["role": .string("user"), "content": .string("Hi \"q\"")])]),
-                ])
-            )]
-        ))
+        _ = try await adapter.submit(
+            BatchEnvelope(
+                endpoint: .messages,
+                model: "anthropic/claude-sonnet-4",
+                requests: [
+                    BatchRequestItem(
+                        customID: "a/1",
+                        body: .object([
+                            "max_tokens": .number(8),
+                            "messages": .array([.object(["role": .string("user"), "content": .string("Hi \"q\"")])]),
+                        ])
+                    )
+                ]
+            ))
         let sent = try #require(mock.sentRequests().first)
         #expect(sent.httpMethod == "POST")
         #expect(sent.url?.absoluteString == "https://openrouter.ai/api/v1/batches")
         #expect(sent.allHTTPHeaderFields == Self.authOnly.merging(["Content-Type": "application/json"]) { $1 })
         #expect(sent.timeoutInterval == NetworkTimeouts.request)
         let body = try #require(sent.httpBody)
-        #expect(String(decoding: body, as: UTF8.self)
-            == #"{"endpoint":"/v1/messages","model":"anthropic/claude-sonnet-4","requests":[{"custom_id":"a/1","body":{"max_tokens":8,"messages":[{"content":"Hi \"q\"","role":"user"}]}}]}"#)
+        #expect(
+            String(decoding: body, as: UTF8.self)
+                == #"{"endpoint":"/v1/messages","model":"anthropic/claude-sonnet-4","requests":[{"custom_id":"a/1","body":{"max_tokens":8,"messages":[{"content":"Hi \"q\"","role":"user"}]}}]}"#
+        )
     }
 
     @Test("get, list and delete: whole request goldens carry no body and no Content-Type")
@@ -356,11 +368,12 @@ struct CoreAPIGoldenBatchTests {
 
         let sent = mock.sentRequests()
         #expect(sent.map(\.httpMethod) == ["GET", "GET", "DELETE"])
-        #expect(sent.map { $0.url?.absoluteString ?? "" } == [
-            "https://openrouter.ai/api/v1/batches/a%20b",
-            "https://openrouter.ai/api/v1/batches?limit=5&after=batch_x&status=completed&status=failed&created_after=1700000000&created_before=2026-01-01T00:00:00Z",
-            "https://openrouter.ai/api/v1/batches/batch_abc",
-        ])
+        #expect(
+            sent.map { $0.url?.absoluteString ?? "" } == [
+                "https://openrouter.ai/api/v1/batches/a%20b",
+                "https://openrouter.ai/api/v1/batches?limit=5&after=batch_x&status=completed&status=failed&created_after=1700000000&created_before=2026-01-01T00:00:00Z",
+                "https://openrouter.ai/api/v1/batches/batch_abc",
+            ])
         for request in sent {
             #expect(request.allHTTPHeaderFields == Self.authOnly)
             #expect(request.httpBody == nil)
@@ -426,10 +439,11 @@ struct CoreAPIGoldenManagementTests {
         _ = try? await service.getKey(hash: "a b")
 
         let sent = mock.sentRequests()
-        #expect(sent.map { $0.url?.absoluteString ?? "" } == [
-            "https://openrouter.ai/api/v1/keys?include_disabled=true&offset=10&workspace_id=ws",
-            "https://openrouter.ai/api/v1/keys/a%20b",
-        ])
+        #expect(
+            sent.map { $0.url?.absoluteString ?? "" } == [
+                "https://openrouter.ai/api/v1/keys?include_disabled=true&offset=10&workspace_id=ws",
+                "https://openrouter.ai/api/v1/keys/a%20b",
+            ])
         for request in sent {
             #expect(request.httpMethod == "GET")
             #expect(request.allHTTPHeaderFields == ["Authorization": "Bearer management-secret", "X-OpenRouter-Title": "ORB"])
@@ -459,16 +473,18 @@ struct CoreAPIGoldenErrorTests {
 
     @Test("MediaServiceError maps identically onto the adapter and batch error surfaces")
     func mediaErrorMapping() {
-        #expect(Self.media.map(AdapterServiceError.from) == [
-            .missingAPIKey, .invalidRequest("p"), .invalidRequest("u"), .invalidRequest("d"),
-            .invalidRequest("r"), .untrustedURL("x"), .http(status: 418, message: "m"),
-            .transport("t"), .decoding("c"),
-        ])
-        #expect(Self.media.map(BatchAdapter.map) == [
-            .missingAPIKey, .invalidEnvelope("p"), .invalidEnvelope("u"), .invalidEnvelope("d"),
-            .invalidEnvelope("r"), .untrustedURL("x"), .http(status: 418, message: "m"),
-            .transport("t"), .decoding("c"),
-        ])
+        #expect(
+            Self.media.map(AdapterServiceError.from) == [
+                .missingAPIKey, .invalidRequest("p"), .invalidRequest("u"), .invalidRequest("d"),
+                .invalidRequest("r"), .untrustedURL("x"), .http(status: 418, message: "m"),
+                .transport("t"), .decoding("c"),
+            ])
+        #expect(
+            Self.media.map(BatchAdapter.map) == [
+                .missingAPIKey, .invalidEnvelope("p"), .invalidEnvelope("u"), .invalidEnvelope("d"),
+                .invalidEnvelope("r"), .untrustedURL("x"), .http(status: 418, message: "m"),
+                .transport("t"), .decoding("c"),
+            ])
     }
 
     @Test("adapter service error messages are unchanged")
@@ -499,8 +515,14 @@ struct CoreAPIGoldenErrorTests {
             (.http(status: 429, message: "m"), "OpenRouter rate limit reached. m"),
             (.http(status: 500, message: "m"), "OpenRouter is temporarily unavailable (HTTP 500). m"),
             (.http(status: 400, message: "m"), "OpenRouter HTTP 400: m"),
-            (.inFlightBatchDeletion(batchID: "b"), "Batch b is still in flight and cannot be deleted. Deletion is not cancellation; wait for a terminal status."),
-            (.paymentRequired(batchID: "b", message: "m"), "Results for batch b are withheld until the batch charge is covered. Add credits to unlock them; the batch will not run again. m"),
+            (
+                .inFlightBatchDeletion(batchID: "b"),
+                "Batch b is still in flight and cannot be deleted. Deletion is not cancellation; wait for a terminal status."
+            ),
+            (
+                .paymentRequired(batchID: "b", message: "m"),
+                "Results for batch b are withheld until the batch charge is covered. Add credits to unlock them; the batch will not run again. m"
+            ),
             (.transport("t"), "Network error while contacting OpenRouter: t"),
             (.decoding("d"), "Could not decode the OpenRouter batch response: d"),
         ]
@@ -510,8 +532,14 @@ struct CoreAPIGoldenErrorTests {
     @Test("management error messages are unchanged (no inference-key hints on 401/402)")
     func managementMessages() {
         let cases: [(ManagementServiceError, String)] = [
-            (.managementKeyRequired, "Management key required. This account operation needs a management key — add one in Settings → Accounts & Keys. Your inference key still works for chat."),
-            (.managementKeyRejected(status: 403, message: "m"), "OpenRouter rejected the management key (HTTP 403). Check the key in Account, or its scopes if this specific read is not entitled. m"),
+            (
+                .managementKeyRequired,
+                "Management key required. This account operation needs a management key — add one in Settings → Accounts & Keys. Your inference key still works for chat."
+            ),
+            (
+                .managementKeyRejected(status: 403, message: "m"),
+                "OpenRouter rejected the management key (HTTP 403). Check the key in Account, or its scopes if this specific read is not entitled. m"
+            ),
             (.invalidRequest("r"), "Could not build the management request: r"),
             (.untrustedURL("u"), "Refusing to attach credentials to untrusted URL: u"),
             (.http(status: 401, message: "m"), "OpenRouter HTTP 401: m"),

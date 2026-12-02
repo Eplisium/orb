@@ -343,12 +343,14 @@ package struct GenerationSettings: Codable, Equatable, Sendable, Hashable {
             }
             copy.responseFormat = .jsonSchema(name: trimmed, schema: schema, strict: strict)
         }
-        copy.imageConfig.aspectRatio = copy.imageConfig.aspectRatio?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty == false ? copy.imageConfig.aspectRatio : nil
-        copy.imageConfig.quality = copy.imageConfig.quality?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty == false ? copy.imageConfig.quality : nil
+        copy.imageConfig.aspectRatio =
+            copy.imageConfig.aspectRatio?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty == false ? copy.imageConfig.aspectRatio : nil
+        copy.imageConfig.quality =
+            copy.imageConfig.quality?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty == false ? copy.imageConfig.quality : nil
         return copy
     }
 
@@ -357,12 +359,14 @@ package struct GenerationSettings: Codable, Equatable, Sendable, Hashable {
     /// recursing into `validated()`.
     private func validatedResponseFormatTrimmed() -> GenerationSettings {
         var copy = self
-        copy.imageConfig.aspectRatio = copy.imageConfig.aspectRatio?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty == false ? copy.imageConfig.aspectRatio : nil
-        copy.imageConfig.quality = copy.imageConfig.quality?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .isEmpty == false ? copy.imageConfig.quality : nil
+        copy.imageConfig.aspectRatio =
+            copy.imageConfig.aspectRatio?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty == false ? copy.imageConfig.aspectRatio : nil
+        copy.imageConfig.quality =
+            copy.imageConfig.quality?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .isEmpty == false ? copy.imageConfig.quality : nil
         return copy
     }
 

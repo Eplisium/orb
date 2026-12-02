@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -7,8 +8,10 @@ import Testing
 /// image token or request instead; the browser must not call them "Free".
 @Suite("W1 browse: media model pricing in rows")
 struct W1MediaPricingRowTests {
-    private func model(_ id: String, pricing: [String: String], context: Int? = 4096,
-                       output: [String] = ["image"]) throws -> ModelInfo {
+    private func model(
+        _ id: String, pricing: [String: String], context: Int? = 4096,
+        output: [String] = ["image"]
+    ) throws -> ModelInfo {
         var json: [String: Any] = [
             "id": id, "name": id,
             "architecture": ["input_modalities": ["text"], "output_modalities": output],

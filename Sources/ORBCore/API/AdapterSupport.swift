@@ -40,7 +40,8 @@ enum AdapterURL {
         guard url.port == nil || url.port == 443 else { throw reject() }
         guard url.user == nil, url.password == nil else { throw reject() }
         let path = url.path
-        let validLength = allowCollectionRoot
+        let validLength =
+            allowCollectionRoot
             ? path.count >= pathPrefix.count
             : path.count > pathPrefix.count
         guard validLength, path.hasPrefix(pathPrefix) else { throw reject() }
@@ -54,8 +55,8 @@ enum AdapterURL {
     /// caller can attach credentials.
     static func url(_ base: URL, appendingSegment segment: String, pathPrefix: String) throws -> URL {
         guard !segment.isEmpty,
-              segment != ".", segment != "..",
-              !segment.contains("/"), !segment.contains("?"), !segment.contains("#")
+            segment != ".", segment != "..",
+            !segment.contains("/"), !segment.contains("?"), !segment.contains("#")
         else { throw AdapterURLError.untrustedURL(segment) }
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
@@ -250,7 +251,7 @@ struct AdapterHTTPErrorEnvelope: Equatable, Sendable {
     static func parse(status: Int, data: Data) -> AdapterHTTPErrorEnvelope {
         let raw = String(decoding: data.prefix(512), as: UTF8.self)
         guard let value = JSONValue.parse(String(decoding: data, as: UTF8.self)),
-              let object = value.objectValue
+            let object = value.objectValue
         else {
             return .init(status: status, code: nil, errorType: nil, message: raw.isEmpty ? "Unknown error" : raw)
         }
@@ -394,7 +395,7 @@ enum AdapterStreamPump {
                     if remaining > 0 { data.append(chunk.prefix(remaining)) }
                     if data.count >= maxErrorBodyBytes { break }
                 }
-            } catch { /* the status remains the primary failure */ }
+            } catch { /* the status remains the primary failure */  }
             let parsed = AdapterHTTPErrorEnvelope.parse(status: http.statusCode, data: data)
             throw AdapterStreamError.http(
                 status: http.statusCode,
@@ -457,7 +458,7 @@ enum AdapterStreamPayload {
     /// One `data:` payload as a JSON object, or `.malformedEvent`.
     static func object(_ payload: Data) throws -> [String: JSONValue] {
         guard let value = JSONValue.parse(String(decoding: payload, as: UTF8.self)),
-              let object = value.objectValue
+            let object = value.objectValue
         else {
             throw malformed(payload)
         }

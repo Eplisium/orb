@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
-import Synchronization
 import Security
+import Synchronization
 
 // MARK: - PKCE authentication (documented OpenRouter OAuth flow)
 //
@@ -328,7 +328,11 @@ final class PKCELoopbackListener: Sendable {
     /// stop, timeout} resolves the wait.
     func awaitRequest() async throws -> PKCECallbackRequest {
         try await withCheckedThrowingContinuation { continuation in
-            enum Resolution { case stopped, pending(PKCECallbackRequest), waiting }
+            enum Resolution {
+                case stopped
+                case pending(PKCECallbackRequest)
+                case waiting
+            }
             let resolution: Resolution = state.withLock { state in
                 if state.waitFinished { return .stopped }
                 if let pending = state.pendingRequest {
@@ -425,7 +429,8 @@ final class PKCELoopbackListener: Sendable {
                 buffer.append(contentsOf: scratch[0..<received])
                 if buffer.count >= 16_384 { break }
                 if let text = String(data: buffer, encoding: .utf8),
-                   text.contains("\r\n\r\n") {
+                    text.contains("\r\n\r\n")
+                {
                     return text
                 }
                 continue
@@ -743,10 +748,12 @@ package final class PKCECoordinator: Sendable {
             //    only speaks plaintext HTTP on 127.0.0.1, so scheme and host are
             //    pinned by construction; the Host header must match exactly.
             let expectedHost = "\(Self.callbackHost):\(port)"
-            guard let host = request.hostHeader?
-                .trimmingCharacters(in: .whitespaces)
-                .lowercased(),
-                host == expectedHost else {
+            guard
+                let host = request.hostHeader?
+                    .trimmingCharacters(in: .whitespaces)
+                    .lowercased(),
+                host == expectedHost
+            else {
                 throw PKCEError.callbackOriginRejected
             }
 
@@ -829,7 +836,6 @@ package final class PKCECoordinator: Sendable {
     }
 }
 
-
 // MARK: - Callback page
 
 /// What the browser shows after OpenRouter redirects back. The page is sent
@@ -852,17 +858,17 @@ enum PKCECallbackPage {
     static func html(title: String, message: String, closeTab: Bool) -> String {
         let script = closeTab ? "<script>setTimeout(function(){window.close()},1500)</script>" : ""
         return """
-        <!doctype html><html lang="en"><head><meta charset="utf-8">\
-        <meta name="viewport" content="width=device-width,initial-scale=1">\
-        <meta name="color-scheme" content="light dark"><title>ORB — \(title)</title>\
-        <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;\
-        font:15px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:#f5f4fa;color:#1d1b26}\
-        main{max-width:420px;padding:32px;text-align:center}\
-        .orb{width:56px;height:56px;margin:0 auto 16px;border-radius:50%;\
-        background:radial-gradient(circle at 35% 30%,#b9aaff,#7360d1 60%,#4a3b9c)}\
-        h1{font-size:20px;margin:0 0 8px}p{margin:0;color:#5b5868}\
-        @media(prefers-color-scheme:dark){body{background:#17161c;color:#f1eff8}p{color:#a9a6b6}}</style>\
-        </head><body><main><div class="orb" aria-hidden="true"></div><h1>\(title)</h1><p>\(message)</p></main>\(script)</body></html>
-        """
+            <!doctype html><html lang="en"><head><meta charset="utf-8">\
+            <meta name="viewport" content="width=device-width,initial-scale=1">\
+            <meta name="color-scheme" content="light dark"><title>ORB — \(title)</title>\
+            <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;\
+            font:15px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:#f5f4fa;color:#1d1b26}\
+            main{max-width:420px;padding:32px;text-align:center}\
+            .orb{width:56px;height:56px;margin:0 auto 16px;border-radius:50%;\
+            background:radial-gradient(circle at 35% 30%,#b9aaff,#7360d1 60%,#4a3b9c)}\
+            h1{font-size:20px;margin:0 0 8px}p{margin:0;color:#5b5868}\
+            @media(prefers-color-scheme:dark){body{background:#17161c;color:#f1eff8}p{color:#a9a6b6}}</style>\
+            </head><body><main><div class="orb" aria-hidden="true"></div><h1>\(title)</h1><p>\(message)</p></main>\(script)</body></html>
+            """
     }
 }

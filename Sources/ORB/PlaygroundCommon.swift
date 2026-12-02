@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Shared playground constants
 
@@ -61,8 +61,9 @@ enum PlaygroundModelDefaults {
     static func chatFallback(
         models: [ModelInfo], favoriteIds: Set<String>, selectedModelId: String?, recentIds: [String] = []
     ) -> String {
-        chatFallback(catalogIds: models.map(\.id), favoriteIds: favoriteIds, selectedModelId: selectedModelId,
-                     recentIds: recentIds, catalog: models.map(CatalogModelPreference.Candidate.init))
+        chatFallback(
+            catalogIds: models.map(\.id), favoriteIds: favoriteIds, selectedModelId: selectedModelId,
+            recentIds: recentIds, catalog: models.map(CatalogModelPreference.Candidate.init))
     }
 
     /// Agent / Test Suite model when nothing is pinned: a tool-capable
@@ -260,11 +261,13 @@ struct TypingIndicator: View {
         HStack(spacing: 6) {
             ForEach(0..<3) { index in
                 Circle()
-                    .fill(LinearGradient(
-                        colors: [accent, accent.opacity(0.55)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ))
+                    .fill(
+                        LinearGradient(
+                            colors: [accent, accent.opacity(0.55)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
                     .frame(width: 6, height: 6)
                     .scaleEffect(scale(index))
                     .opacity(0.35 + 0.65 * scale(index))
@@ -318,7 +321,8 @@ struct ToolCallCard: View {
     private var subtitle: String {
         let json = toolCall.arguments ?? toolCall.argumentsSummary
         guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else {
             return json.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         let preferredKeys = ["command", "path", "script", "url", "query", "pattern", "application", "action"]
@@ -440,11 +444,12 @@ struct ToolCallCard: View {
     private var prettyArguments: String {
         let json = toolCall.arguments ?? toolCall.argumentsSummary
         guard let data = json.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data),
-              let pretty = try? JSONSerialization.data(
+            let object = try? JSONSerialization.jsonObject(with: data),
+            let pretty = try? JSONSerialization.data(
                 withJSONObject: object,
                 options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-              ) else { return json }
+            )
+        else { return json }
         return String(decoding: pretty, as: UTF8.self)
     }
 }
@@ -614,8 +619,10 @@ struct PlaygroundMessageView: View, @MainActor Equatable {
         }
         .padding(.horizontal, isUser ? 18 : 0)
         .padding(.vertical, isUser ? 15 : 8)
-        .background(isUser ? Color.primary.opacity(0.045) : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 14))
+        .background(
+            isUser ? Color.primary.opacity(0.045) : Color.clear,
+            in: RoundedRectangle(cornerRadius: 14)
+        )
         .frame(maxWidth: 780, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .center)
         .onHover { isHovering = $0 }
@@ -937,7 +944,8 @@ extension PlaygroundMessageView {
         for segment in segments {
             if segment.kind == .tool {
                 guard showToolCalls,
-                      let call = message.toolCalls?.first(where: { $0.id == segment.toolCallID }) else { continue }
+                    let call = message.toolCalls?.first(where: { $0.id == segment.toolCallID })
+                else { continue }
                 if case .tools(let id, let calls)? = items.last {
                     items[items.count - 1] = .tools(id: id, calls: calls + [call])
                 } else {
@@ -968,12 +976,14 @@ extension PlaygroundMessageView {
                             duration: reasoningCount == 1 ? message.reasoningDuration : nil
                         )
                     case .text:
-                        MarkdownText(content: segment.text, accent: accent,
-                                     showsCursor: isStreaming && !isReasoning && segment.id == segments.last?.id)
-                            .orbFont(size: 14)
-                            .lineSpacing(6)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        MarkdownText(
+                            content: segment.text, accent: accent,
+                            showsCursor: isStreaming && !isReasoning && segment.id == segments.last?.id
+                        )
+                        .orbFont(size: 14)
+                        .lineSpacing(6)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     case .tool:
                         EmptyView()
                     }
@@ -1010,11 +1020,12 @@ extension PlaygroundMessageView {
 enum PlaygroundErrorSummary {
     static func summarize(_ message: String, mode: PlaygroundMode? = nil) -> (headline: String, hint: String?) {
         let lowered = message.lowercased()
-        let again: String = switch mode {
-        case .chat: "regenerate"
-        case .agent: "send your message again"
-        case nil: "try again"
-        }
+        let again: String =
+            switch mode {
+            case .chat: "regenerate"
+            case .agent: "send your message again"
+            case nil: "try again"
+            }
         let againSentence = again.prefix(1).uppercased() + again.dropFirst()
         // No key saved is not a rejected key: nothing was sent to OpenRouter.
         // Checked first because these messages mention "API key" too.
@@ -1033,13 +1044,15 @@ enum PlaygroundErrorSummary {
         // Before the generic tool-call branch: the truncation error itself
         // says "tool call", and would otherwise read as "malformed".
         if lowered.contains("truncated") {
-            let hint: String = switch mode {
-            // A single cut-off call goes back to the model and the run goes
-            // on; this banner means it kept overflowing and the run stopped.
-            case .agent: "ORB asked the model to split the work, but it kept overflowing. Ask for smaller steps (for example, write a large file in several parts), or pick a model with a larger output limit."
-            case .chat: "Raise Max tokens in the chat settings, then regenerate."
-            case nil: "Ask for a smaller response, or pick a model with a larger output limit."
-            }
+            let hint: String =
+                switch mode {
+                // A single cut-off call goes back to the model and the run goes
+                // on; this banner means it kept overflowing and the run stopped.
+                case .agent:
+                    "ORB asked the model to split the work, but it kept overflowing. Ask for smaller steps (for example, write a large file in several parts), or pick a model with a larger output limit."
+                case .chat: "Raise Max tokens in the chat settings, then regenerate."
+                case nil: "Ask for a smaller response, or pick a model with a larger output limit."
+                }
             return ("The model ran out of output room mid-tool-call", hint)
         }
         if lowered.contains("tool call") || lowered.contains("json arguments") {
@@ -1135,7 +1148,6 @@ struct PlaygroundErrorBanner: View {
         .background(Color.orange.opacity(0.09))
     }
 }
-
 
 /// Formatting for per-message metadata (timestamps, usage).
 enum MessageMetaFormat {

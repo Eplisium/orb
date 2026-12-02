@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Chat and Agent chrome components (Phase 5)
 
@@ -20,10 +20,14 @@ struct ConversationSearchField: View {
                 .focused($focused)
                 .onChange(of: focusRequest) { _, _ in focused = true }
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.plain)
-                    .help("Clear search")
-                    .accessibilityLabel("Clear search")
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear search")
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
@@ -84,7 +88,7 @@ struct ConversationSectionsList: View {
                                 .draggable(conversation.id.uuidString)
                                 .dropDestination(for: String.self) { items, _ in
                                     guard section.title == "Pinned", pins.isPinned(conversation.id),
-                                          let raw = items.first, let id = UUID(uuidString: raw), pins.isPinned(id)
+                                        let raw = items.first, let id = UUID(uuidString: raw), pins.isPinned(id)
                                     else { return false }
                                     pins.move(id, before: conversation.id)
                                     return true
@@ -148,7 +152,9 @@ struct SlashCommandMenu: View {
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(entries) { entry in
-                    Button { pick(entry) } label: {
+                    Button {
+                        pick(entry)
+                    } label: {
                         HStack {
                             Text("/" + entry.name).orbFont(size: 12, weight: .semibold, design: .monospaced)
                             Text(entry.summary).font(ORBFont.caption).foregroundStyle(.secondary)
@@ -176,7 +182,9 @@ struct PresetPicker: View {
         HStack(spacing: 6) {
             ForEach(GenerationPreset.allCases) { preset in
                 let on = GenerationPreset.matching(temperature: temperature) == preset
-                Button { temperature = preset.temperature } label: {
+                Button {
+                    temperature = preset.temperature
+                } label: {
                     Text(preset.title)
                         .font(ORBFont.caption.weight(.medium))
                         .padding(.horizontal, 9).padding(.vertical, 4)
@@ -230,8 +238,10 @@ struct ConversationMeterView: View {
             // Never wrap: show the full meter when it fits, else one figure, else nothing (tooltip keeps it).
             ViewThatFits(in: .horizontal) {
                 meterText(full)
-                if let compact = ConversationMeter.compactText(tokens: conversation.totalTokens,
-                                                               cost: conversation.totalCost) {
+                if let compact = ConversationMeter.compactText(
+                    tokens: conversation.totalTokens,
+                    cost: conversation.totalCost)
+                {
                     meterText(compact)
                 }
                 Color.clear.frame(width: 0, height: 0)
@@ -283,7 +293,9 @@ struct HeaderPill: View {
 
     private struct PillLabelStyle: LabelStyle {
         func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 5) { configuration.icon; configuration.title }
+            HStack(spacing: 5) {
+                configuration.icon; configuration.title
+            }
         }
     }
 }
@@ -390,9 +402,13 @@ struct UndoToastView: View {
                 .buttonStyle(.link)
                 .disabled(isBusy || remainingDuration(at: context.date) <= 0)
             }
-            Button { dismiss() } label: { Image(systemName: "xmark") }
-                .buttonStyle(.plain).accessibilityLabel("Dismiss")
-                .disabled(isBusy)
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.plain).accessibilityLabel("Dismiss")
+            .disabled(isBusy)
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
         .background(.regularMaterial, in: Capsule())
@@ -448,7 +464,8 @@ extension View {
         onKeyPress(.return, phases: .down) { press in
             // The key window is the normal case; the fallbacks cover a window
             // that receives keys without being key (accessibility, scripting).
-            let editor: NSResponder? = (NSApp.keyWindow ?? NSApp.mainWindow)?.firstResponder as? NSTextView
+            let editor: NSResponder? =
+                (NSApp.keyWindow ?? NSApp.mainWindow)?.firstResponder as? NSTextView
                 ?? NSApp.windows.lazy.compactMap { $0.firstResponder as? NSTextView }.first
             switch ComposerKeyPolicy.returnAction(
                 command: press.modifiers.contains(.command),
@@ -483,8 +500,10 @@ extension View {
         onChange(of: focused) { _, isFocused in
             guard isFocused else { return }
             DispatchQueue.main.async {
-                guard let editor = (NSApp.keyWindow ?? NSApp.mainWindow)?.firstResponder as? NSTextView
-                        ?? NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first else { return }
+                guard
+                    let editor = (NSApp.keyWindow ?? NSApp.mainWindow)?.firstResponder as? NSTextView
+                        ?? NSApp.windows.lazy.compactMap({ $0.firstResponder as? NSTextView }).first
+                else { return }
                 let length = editor.string.utf16.count
                 // Only undo the automatic select-all; a selection the user made stays.
                 guard length > 0, editor.selectedRange() == NSRange(location: 0, length: length) else { return }
@@ -528,10 +547,12 @@ struct ApprovalSheet: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(details.title).font(ORBFont.headline)
-                    Label(details.isHighRisk ? "High risk" : p.riskWord,
-                          systemImage: details.isHighRisk ? "exclamationmark.triangle.fill" : "exclamationmark.circle")
-                        .font(ORBFont.caption.weight(.semibold))
-                        .foregroundStyle(tint)
+                    Label(
+                        details.isHighRisk ? "High risk" : p.riskWord,
+                        systemImage: details.isHighRisk ? "exclamationmark.triangle.fill" : "exclamationmark.circle"
+                    )
+                    .font(ORBFont.caption.weight(.semibold))
+                    .foregroundStyle(tint)
                 }
             }
             Text("The agent wants to use \(request.toolName).")
@@ -621,11 +642,13 @@ struct ApprovalSheetModifier: ViewModifier {
     var isPresentationHost = true
 
     func body(content: Content) -> some View {
-        content.sheet(item: Binding(
-            get: { isPresentationHost ? presenter.queue.current : nil },
-            // Any dismissal that is not an explicit button press is a denial.
-            set: { if isPresentationHost, $0 == nil, let id = presenter.queue.current?.id { presenter.decide(id, .denied) } }
-        )) { request in
+        content.sheet(
+            item: Binding(
+                get: { isPresentationHost ? presenter.queue.current : nil },
+                // Any dismissal that is not an explicit button press is a denial.
+                set: { if isPresentationHost, $0 == nil, let id = presenter.queue.current?.id { presenter.decide(id, .denied) } }
+            )
+        ) { request in
             ApprovalSheet(request: request, waiting: presenter.queue.waiting) { presenter.decide(request.id, $0) }
         }
     }

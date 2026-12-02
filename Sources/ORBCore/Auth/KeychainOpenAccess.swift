@@ -32,10 +32,12 @@ enum KeychainOpenAccess {
     static func makeAccess(label: String = "ORB credentials") -> SecAccess? {
         var trusted: SecTrustedApplication?
         guard SecTrustedApplicationCreateFromPath(nil, &trusted) == errSecSuccess,
-              let trusted else { return nil }
+            let trusted
+        else { return nil }
         var access: SecAccess?
         guard SecAccessCreate(label as CFString, [trusted] as CFArray, &access) == errSecSuccess,
-              let access else { return nil }
+            let access
+        else { return nil }
         return access
     }
 }
@@ -157,7 +159,8 @@ package enum KeychainSecrets {
         defaults.set(Array(seen).sorted(), forKey: attemptedKey) // record before a possibly denied prompt
         for service in dormantServices {
             guard case .present(let data) = readItem(service: service, account: account, backend: backend),
-                  !data.isEmpty, let value = String(data: data, encoding: .utf8) else { continue }
+                !data.isEmpty, let value = String(data: data, encoding: .utf8)
+            else { continue }
             // A duplicate means another writer owns this slot; do not replace
             // it, return the dormant value, or try an even older credential.
             guard backend.add(newItem(account, data: data)) == errSecSuccess else { return nil }
@@ -265,7 +268,8 @@ package enum KeychainSecrets {
             ]
             let (status, result) = backend.copyMatching(query)
             guard status == errSecSuccess,
-                  let items = result as? [[String: Any]] else { continue }
+                let items = result as? [[String: Any]]
+            else { continue }
             for item in items {
                 if let a = item[kSecAttrAccount as String] as? String { names.insert(a) }
             }

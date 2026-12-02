@@ -15,7 +15,8 @@ enum ImageGallery {
         excluding shown: Set<UUID>,
         limit: Int = recentLimit
     ) -> (items: [SavedCreation], hiddenCount: Int) {
-        let images = creations
+        let images =
+            creations
             .filter { $0.kind == .image && !shown.contains($0.id) }
             .sorted { $0.createdAt > $1.createdAt }
         return (Array(images.prefix(limit)), max(0, images.count - limit))

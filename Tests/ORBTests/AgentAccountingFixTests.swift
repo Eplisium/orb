@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -119,9 +120,11 @@ struct AgentAccountingFixTests {
     @Test("Only explicit unattended mode bypasses an absent coordinator")
     func explicitAutoApproval() async throws {
         let calls = AgentExecutionCounter()
-        _ = try await NativeAgentRunner.run(prompt: "fixture", modelId: "mock", apiKey: "fixture",
+        _ = try await NativeAgentRunner.run(
+            prompt: "fixture", modelId: "mock", apiKey: "fixture",
             workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false, history: [],
-            client: AgentPermissionClient(), toolExecutor: { _ in
+            client: AgentPermissionClient(),
+            toolExecutor: { _ in
                 await calls.increment()
                 return .init(content: "fixture", isError: false)
             }, policy: .projectBuild, missingApproval: .autoApprove, onEvent: { _ in })
@@ -131,9 +134,11 @@ struct AgentAccountingFixTests {
     @Test("An installed coordinator remains authoritative even in explicit unattended mode")
     func coordinatorDenialWins() async throws {
         let calls = AgentExecutionCounter()
-        _ = try await NativeAgentRunner.run(prompt: "fixture", modelId: "mock", apiKey: "fixture",
+        _ = try await NativeAgentRunner.run(
+            prompt: "fixture", modelId: "mock", apiKey: "fixture",
             workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false, history: [],
-            client: AgentPermissionClient(), toolExecutor: { _ in
+            client: AgentPermissionClient(),
+            toolExecutor: { _ in
                 await calls.increment()
                 return .init(content: "fixture", isError: false)
             }, policy: .projectBuild, approvals: ApprovalCoordinator(), missingApproval: .autoApprove, onEvent: { _ in })

@@ -1,7 +1,7 @@
-import SwiftUI
 import AppKit
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 // MARK: - Sign in with OpenRouter (PKCE), reusable
 //
@@ -44,9 +44,10 @@ final class OpenRouterSignInModel {
         self.reviewMode = reviewMode
         self.openURL = openURL
         self.activateApp = activateApp ?? { OpenRouterSignInModel.bringORBToFront() }
-        self.announceSuccess = announceSuccess ?? {
-            AppToasts.center.show(OpenRouterSignInModel.successMessage, kind: .success)
-        }
+        self.announceSuccess =
+            announceSuccess ?? {
+                AppToasts.center.show(OpenRouterSignInModel.successMessage, kind: .success)
+            }
     }
 
     var isWaiting: Bool { phase == .waiting }
@@ -150,12 +151,20 @@ struct OpenRouterSignInButton: View {
     private var button: some View {
         let label = Label("Sign in with OpenRouter", systemImage: "person.badge.key")
         if prominent {
-            Button { Task { await model.signIn() } } label: { label }
-                .buttonStyle(.borderedProminent)
-                .tint(ORBTheme.accent)
+            Button {
+                Task { await model.signIn() }
+            } label: {
+                label
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(ORBTheme.accent)
         } else {
-            Button { Task { await model.signIn() } } label: { label }
-                .buttonStyle(.bordered)
+            Button {
+                Task { await model.signIn() }
+            } label: {
+                label
+            }
+            .buttonStyle(.bordered)
         }
     }
 }

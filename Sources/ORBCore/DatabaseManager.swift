@@ -1,6 +1,6 @@
+import Darwin
 import Foundation
 import SQLite3
-import Darwin
 import Synchronization
 
 private final class TestDatabaseCleanupRegistry: Sendable {
@@ -178,7 +178,8 @@ package final class DatabaseManager: @unchecked Sendable {
             dbPath = path
             deletesDatabaseOnDeinit = false
         } else if Self.isRunningTests {
-            dbPath = FileManager.default.temporaryDirectory
+            dbPath =
+                FileManager.default.temporaryDirectory
                 .appendingPathComponent("ORB-tests-\(UUID().uuidString).sqlite3").path
             deletesDatabaseOnDeinit = true
         } else {
@@ -256,17 +257,20 @@ package final class DatabaseManager: @unchecked Sendable {
         try execChecked("BEGIN IMMEDIATE;")
         do {
             guard try libraryRows("SELECT 1 FROM sqlite_master LIMIT 1;").isEmpty,
-                  try libraryRows("PRAGMA user_version;").first?.first == "0" else {
+                try libraryRows("PRAGMA user_version;").first?.first == "0"
+            else {
                 try execChecked("ROLLBACK;")
                 return
             }
-            try execChecked("""
+            try execChecked(
+                """
                 CREATE TABLE asset_catalog_origin (
                   singleton INTEGER PRIMARY KEY CHECK(singleton=1),
                   identity TEXT NOT NULL, version INTEGER NOT NULL, database_path TEXT NOT NULL);
                 """)
-            try libraryExecute("INSERT INTO asset_catalog_origin VALUES (1,?,1,?);",
-                               [UUID().uuidString, catalogStorageIdentity])
+            try libraryExecute(
+                "INSERT INTO asset_catalog_origin VALUES (1,?,1,?);",
+                [UUID().uuidString, catalogStorageIdentity])
             try execChecked("COMMIT;")
         } catch {
             try? execChecked("ROLLBACK;")
@@ -311,7 +315,8 @@ package final class DatabaseManager: @unchecked Sendable {
             if sqlite3_open_v2(":memory:", &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK {
                 launchFailure = DatabaseLaunchFailure(
                     title: "Database Unavailable",
-                    detail: "ORB could not open its local database at \(dbPath) (\(msg)). ORB is running with a temporary in-memory database, so data will not persist for this session.",
+                    detail:
+                        "ORB could not open its local database at \(dbPath) (\(msg)). ORB is running with a temporary in-memory database, so data will not persist for this session.",
                     backupPath: nil
                 )
             } else {
@@ -341,7 +346,8 @@ package final class DatabaseManager: @unchecked Sendable {
             }
             launchFailure = DatabaseLaunchFailure(
                 title: "Database From a Newer ORB",
-                detail: "Your ORB database was last used by a newer version of ORB (schema \(stored); this version supports up to \(Self.schemaVersion)). ORB left it untouched. \(opened ? "This session uses a temporary in-memory database, so nothing you do now will be saved." : "Data features are disabled for this session.") Quit and open the newer ORB to keep using your data.",
+                detail:
+                    "Your ORB database was last used by a newer version of ORB (schema \(stored); this version supports up to \(Self.schemaVersion)). ORB left it untouched. \(opened ? "This session uses a temporary in-memory database, so nothing you do now will be saved." : "Data features are disabled for this session.") Quit and open the newer ORB to keep using your data.",
                 backupPath: nil
             )
             if opened { exec("PRAGMA foreign_keys=ON;") }
@@ -400,7 +406,6 @@ package final class DatabaseManager: @unchecked Sendable {
         }
     }
 
-
     private func exec(_ sql: String) {
         guard let db else { return }
         var err: UnsafeMutablePointer<CChar>?
@@ -434,96 +439,104 @@ package final class DatabaseManager: @unchecked Sendable {
     }
 
     private func createTablesCore(retryingAfterFailure: Bool) {
-        exec("""
-        CREATE TABLE IF NOT EXISTS favorites (
-            model_id TEXT PRIMARY KEY,
-            added_at REAL NOT NULL,
-            notes TEXT DEFAULT ''
-        );
-        """)
-        exec("""
-        CREATE TABLE IF NOT EXISTS test_results (
-            id TEXT PRIMARY KEY,
-            scenario_id TEXT NOT NULL,
-            scenario_title TEXT NOT NULL,
-            category TEXT NOT NULL,
-            model_id TEXT NOT NULL,
-            response TEXT NOT NULL,
-            prompt_tokens INTEGER DEFAULT 0,
-            completion_tokens INTEGER DEFAULT 0,
-            total_tokens INTEGER DEFAULT 0,
-            cost REAL DEFAULT 0,
-            latency_ms INTEGER DEFAULT 0,
-            success INTEGER DEFAULT 0,
-            error_message TEXT,
-            output_path TEXT,
-            timestamp REAL NOT NULL
-        );
-        """)
-        exec("""
-        CREATE TABLE IF NOT EXISTS custom_tests (
-            id TEXT PRIMARY KEY,
-            title TEXT NOT NULL,
-            subtitle TEXT NOT NULL,
-            icon TEXT NOT NULL,
-            category TEXT NOT NULL,
-            system_prompt TEXT NOT NULL,
-            user_prompt TEXT NOT NULL,
-            notes TEXT DEFAULT '',
-            created_at REAL NOT NULL
-        );
-        """)
-        exec("""
-        CREATE TABLE IF NOT EXISTS conversations (
-            id TEXT PRIMARY KEY,
-            mode TEXT NOT NULL,
-            model_id TEXT NOT NULL,
-            title TEXT NOT NULL,
-            system_prompt TEXT DEFAULT '',
-            total_cost REAL DEFAULT 0,
-            total_tokens INTEGER DEFAULT 0,
-            agent_history_json TEXT DEFAULT '[]',
-            created_at REAL NOT NULL
-        );
-        """)
-        exec("""
-        CREATE TABLE IF NOT EXISTS messages (
-            id TEXT PRIMARY KEY,
-            conversation_id TEXT NOT NULL,
-            role TEXT NOT NULL,
-            content TEXT NOT NULL,
-            tool_calls_json TEXT,
-            tool_call_id TEXT,
-            tool_name TEXT,
-            sort_order INTEGER NOT NULL,
-            created_at REAL NOT NULL,
-            status TEXT NOT NULL DEFAULT 'complete',
-            finish_reason TEXT,
-            error_message TEXT,
-            parts_json TEXT,
-            images_json TEXT,
-            FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
-        );
-        """)
-        do {
-            try execChecked("""
-            CREATE TABLE IF NOT EXISTS model_notes (
+        exec(
+            """
+            CREATE TABLE IF NOT EXISTS favorites (
                 model_id TEXT PRIMARY KEY,
-                notes TEXT NOT NULL DEFAULT ''
+                added_at REAL NOT NULL,
+                notes TEXT DEFAULT ''
             );
             """)
-            try execChecked("""
-            INSERT OR IGNORE INTO model_notes (model_id, notes)
-            SELECT model_id, notes FROM favorites WHERE notes != '';
-            """)
-            // Phase D: durable agent memories for remember/recall.
-            try execChecked("""
-            CREATE TABLE IF NOT EXISTS agent_memories (
+        exec(
+            """
+            CREATE TABLE IF NOT EXISTS test_results (
                 id TEXT PRIMARY KEY,
-                content TEXT NOT NULL,
+                scenario_id TEXT NOT NULL,
+                scenario_title TEXT NOT NULL,
+                category TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                response TEXT NOT NULL,
+                prompt_tokens INTEGER DEFAULT 0,
+                completion_tokens INTEGER DEFAULT 0,
+                total_tokens INTEGER DEFAULT 0,
+                cost REAL DEFAULT 0,
+                latency_ms INTEGER DEFAULT 0,
+                success INTEGER DEFAULT 0,
+                error_message TEXT,
+                output_path TEXT,
+                timestamp REAL NOT NULL
+            );
+            """)
+        exec(
+            """
+            CREATE TABLE IF NOT EXISTS custom_tests (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL,
+                subtitle TEXT NOT NULL,
+                icon TEXT NOT NULL,
+                category TEXT NOT NULL,
+                system_prompt TEXT NOT NULL,
+                user_prompt TEXT NOT NULL,
+                notes TEXT DEFAULT '',
                 created_at REAL NOT NULL
             );
             """)
+        exec(
+            """
+            CREATE TABLE IF NOT EXISTS conversations (
+                id TEXT PRIMARY KEY,
+                mode TEXT NOT NULL,
+                model_id TEXT NOT NULL,
+                title TEXT NOT NULL,
+                system_prompt TEXT DEFAULT '',
+                total_cost REAL DEFAULT 0,
+                total_tokens INTEGER DEFAULT 0,
+                agent_history_json TEXT DEFAULT '[]',
+                created_at REAL NOT NULL
+            );
+            """)
+        exec(
+            """
+            CREATE TABLE IF NOT EXISTS messages (
+                id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                tool_calls_json TEXT,
+                tool_call_id TEXT,
+                tool_name TEXT,
+                sort_order INTEGER NOT NULL,
+                created_at REAL NOT NULL,
+                status TEXT NOT NULL DEFAULT 'complete',
+                finish_reason TEXT,
+                error_message TEXT,
+                parts_json TEXT,
+                images_json TEXT,
+                FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+            );
+            """)
+        do {
+            try execChecked(
+                """
+                CREATE TABLE IF NOT EXISTS model_notes (
+                    model_id TEXT PRIMARY KEY,
+                    notes TEXT NOT NULL DEFAULT ''
+                );
+                """)
+            try execChecked(
+                """
+                INSERT OR IGNORE INTO model_notes (model_id, notes)
+                SELECT model_id, notes FROM favorites WHERE notes != '';
+                """)
+            // Phase D: durable agent memories for remember/recall.
+            try execChecked(
+                """
+                CREATE TABLE IF NOT EXISTS agent_memories (
+                    id TEXT PRIMARY KEY,
+                    content TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                );
+                """)
             try addColumnIfMissing(table: "messages", column: "status", definition: "TEXT NOT NULL DEFAULT 'complete'")
             // Test Suite W1 (TESTS-10/12): additive, nullable; old rows read as nil.
             try addColumnIfMissing(table: "test_results", column: "ttft_ms", definition: "INTEGER")
@@ -549,82 +562,86 @@ package final class DatabaseManager: @unchecked Sendable {
             // W06: durable media jobs and assets. Additive migrations only —
             // existing tables are never altered or dropped and legacy rows
             // keep loading.
-            try execChecked("""
-            CREATE TABLE IF NOT EXISTS jobs (
-                id TEXT PRIMARY KEY,
-                remote_id TEXT,
-                kind TEXT NOT NULL,
-                submission_state TEXT NOT NULL,
-                polling_state TEXT NOT NULL,
-                remote_status TEXT,
-                conversation_id TEXT,
-                message_id TEXT,
-                model_id TEXT,
-                usage_cost REAL,
-                recoverable_error TEXT,
-                created_at REAL NOT NULL,
-                updated_at REAL NOT NULL
-            );
-            """)
+            try execChecked(
+                """
+                CREATE TABLE IF NOT EXISTS jobs (
+                    id TEXT PRIMARY KEY,
+                    remote_id TEXT,
+                    kind TEXT NOT NULL,
+                    submission_state TEXT NOT NULL,
+                    polling_state TEXT NOT NULL,
+                    remote_status TEXT,
+                    conversation_id TEXT,
+                    message_id TEXT,
+                    model_id TEXT,
+                    usage_cost REAL,
+                    recoverable_error TEXT,
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL
+                );
+                """)
             try execChecked("CREATE INDEX IF NOT EXISTS idx_jobs_remote_id ON jobs(remote_id);")
-            try execChecked("""
-            CREATE TABLE IF NOT EXISTS assets (
-                id TEXT PRIMARY KEY,
-                relative_path TEXT NOT NULL,
-                remote_reference TEXT,
-                mime_type TEXT,
-                size_bytes INTEGER NOT NULL,
-                checksum TEXT NOT NULL,
-                job_id TEXT,
-                message_id TEXT,
-                retention TEXT NOT NULL DEFAULT 'keep',
-                created_at REAL NOT NULL
-            );
-            """)
+            try execChecked(
+                """
+                CREATE TABLE IF NOT EXISTS assets (
+                    id TEXT PRIMARY KEY,
+                    relative_path TEXT NOT NULL,
+                    remote_reference TEXT,
+                    mime_type TEXT,
+                    size_bytes INTEGER NOT NULL,
+                    checksum TEXT NOT NULL,
+                    job_id TEXT,
+                    message_id TEXT,
+                    retention TEXT NOT NULL DEFAULT 'keep',
+                    created_at REAL NOT NULL
+                );
+                """)
             try execChecked("CREATE INDEX IF NOT EXISTS idx_assets_checksum ON assets(checksum);")
             // W12/F10: durable experiment run records. The full Codable
             // record is stored as JSON (record_json) so nested artifact
             // checks, assertions, and spend round-trip losslessly; scalar
             // columns exist for ordering and future filtering. Additive
             // migration only — existing tables are never altered.
-            try execChecked("""
-            CREATE TABLE IF NOT EXISTS experiment_runs (
-                id TEXT PRIMARY KEY,
-                scenario_id TEXT NOT NULL,
-                scenario_title TEXT NOT NULL,
-                scenario_version INTEGER NOT NULL DEFAULT 1,
-                category TEXT NOT NULL,
-                model_id TEXT NOT NULL,
-                completion_status TEXT NOT NULL,
-                verdict TEXT NOT NULL,
-                prompt_tokens INTEGER,
-                completion_tokens INTEGER,
-                total_tokens INTEGER,
-                known_cost REAL,
-                started_at REAL NOT NULL,
-                finished_at REAL NOT NULL,
-                record_json TEXT NOT NULL,
-                created_at REAL NOT NULL
-            );
-            """)
+            try execChecked(
+                """
+                CREATE TABLE IF NOT EXISTS experiment_runs (
+                    id TEXT PRIMARY KEY,
+                    scenario_id TEXT NOT NULL,
+                    scenario_title TEXT NOT NULL,
+                    scenario_version INTEGER NOT NULL DEFAULT 1,
+                    category TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    completion_status TEXT NOT NULL,
+                    verdict TEXT NOT NULL,
+                    prompt_tokens INTEGER,
+                    completion_tokens INTEGER,
+                    total_tokens INTEGER,
+                    known_cost REAL,
+                    started_at REAL NOT NULL,
+                    finished_at REAL NOT NULL,
+                    record_json TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                );
+                """)
             try execChecked("CREATE INDEX IF NOT EXISTS idx_experiment_runs_started ON experiment_runs(started_at);")
             // Permanent, append-only usage/cost ledger. Rows are never deleted
             // or rewritten (INSERT OR IGNORE on a stable event id), so lifetime
             // totals survive conversation/creation deletion. cost is NULL when
             // the provider did not report one — unknown is never stored as $0.
-            try execChecked("""
-            CREATE TABLE IF NOT EXISTS usage_events (
-                id TEXT PRIMARY KEY,
-                timestamp REAL NOT NULL,
-                feature TEXT NOT NULL,
-                model_id TEXT NOT NULL,
-                cost REAL,
-                prompt_tokens INTEGER,
-                completion_tokens INTEGER,
-                total_tokens INTEGER,
-                requests INTEGER NOT NULL DEFAULT 1
-            );
-            """)
+            try execChecked(
+                """
+                CREATE TABLE IF NOT EXISTS usage_events (
+                    id TEXT PRIMARY KEY,
+                    timestamp REAL NOT NULL,
+                    feature TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
+                    cost REAL,
+                    prompt_tokens INTEGER,
+                    completion_tokens INTEGER,
+                    total_tokens INTEGER,
+                    requests INTEGER NOT NULL DEFAULT 1
+                );
+                """)
             try execChecked("CREATE INDEX IF NOT EXISTS idx_usage_events_ts ON usage_events(timestamp);")
             // Hot-path indexes (additive, so no version bump). Launch loads each
             // conversation's messages in order and cascades deletes by
@@ -655,6 +672,7 @@ package final class DatabaseManager: @unchecked Sendable {
             let primaryCode = db.map { sqlite3_errcode($0) & 0xFF } ?? SQLITE_OK
             let isCorruption = primaryCode == SQLITE_CORRUPT || primaryCode == SQLITE_NOTADB
             let isContention = primaryCode == SQLITE_BUSY || primaryCode == SQLITE_LOCKED
+            // swift-format-ignore
             ORBLog.db.error("migration failed sqlite=\(primaryCode, privacy: .public) corruption=\(isCorruption, privacy: .public) contention=\(isContention, privacy: .public) retry=\(retryingAfterFailure, privacy: .public); using in-memory fallback")
             sqlite3_close(db)
             db = nil
@@ -670,7 +688,8 @@ package final class DatabaseManager: @unchecked Sendable {
                     ORBLog.db.error("corruption backup incomplete error=\(ORBLog.kind(of: error), privacy: .public)")
                     preservationDetail = "Corruption backup incomplete; no complete verified copy is available. \(error.localizedDescription)."
                 }
-                preservationDetail += " Original files were not moved or deleted by backup recovery and remain at their original paths; ORB will not replace them with a fresh disk database on relaunch. Copies are not a guaranteed consistent SQLite snapshot with a concurrent writer and are not guaranteed durable after power loss."
+                preservationDetail +=
+                    " Original files were not moved or deleted by backup recovery and remain at their original paths; ORB will not replace them with a fresh disk database on relaunch. Copies are not a guaranteed consistent SQLite snapshot with a concurrent writer and are not guaranteed durable after power loss."
             }
             let openedFallback = sqlite3_open_v2(":memory:", &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK
             if openedFallback {
@@ -737,10 +756,10 @@ package final class DatabaseManager: @unchecked Sendable {
         dbLock.lock()
         defer { dbLock.unlock() }
         let sql = """
-        INSERT INTO usage_events
-        (id, timestamp, feature, model_id, cost, prompt_tokens, completion_tokens, total_tokens, requests)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING;
-        """
+            INSERT INTO usage_events
+            (id, timestamp, feature, model_id, cost, prompt_tokens, completion_tokens, total_tokens, requests)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING;
+            """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, event.id)
@@ -758,24 +777,26 @@ package final class DatabaseManager: @unchecked Sendable {
     /// Aggregates the ledger. `grouping` is a closed enum, never caller SQL.
     func usageBuckets(_ grouping: UsageGrouping, since: Date? = nil) -> [UsageBucket] {
         let sql = """
-        SELECT \(grouping.expression) AS k,
-               COALESCE(SUM(cost), 0), SUM(requests),
-               COALESCE(SUM(total_tokens), 0),
-               COALESCE(SUM(CASE WHEN cost IS NULL THEN requests ELSE 0 END), 0)
-        FROM usage_events
-        WHERE timestamp >= ?
-        GROUP BY k ORDER BY \(grouping.order);
-        """
+            SELECT \(grouping.expression) AS k,
+                   COALESCE(SUM(cost), 0), SUM(requests),
+                   COALESCE(SUM(total_tokens), 0),
+                   COALESCE(SUM(CASE WHEN cost IS NULL THEN requests ELSE 0 END), 0)
+            FROM usage_events
+            WHERE timestamp >= ?
+            GROUP BY k ORDER BY \(grouping.order);
+            """
         guard let stmt = prepare(sql) else { return [] }
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_double(stmt, 1, since?.timeIntervalSince1970 ?? 0)
         var rows: [UsageBucket] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             let key = columnTextOrNil(stmt, 0) ?? "Unknown"
-            rows.append(UsageBucket(key: key, cost: sqlite3_column_double(stmt, 1),
-                                    requests: Int(sqlite3_column_int64(stmt, 2)),
-                                    tokens: Int(sqlite3_column_int64(stmt, 3)),
-                                    unpricedRequests: Int(sqlite3_column_int64(stmt, 4))))
+            rows.append(
+                UsageBucket(
+                    key: key, cost: sqlite3_column_double(stmt, 1),
+                    requests: Int(sqlite3_column_int64(stmt, 2)),
+                    tokens: Int(sqlite3_column_int64(stmt, 3)),
+                    unpricedRequests: Int(sqlite3_column_int64(stmt, 4))))
         }
         return rows
     }
@@ -851,9 +872,9 @@ package final class DatabaseManager: @unchecked Sendable {
     func setNotes(_ modelId: String, notes: String) {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
         let sql = """
-        INSERT INTO model_notes (model_id, notes) VALUES (?, ?)
-        ON CONFLICT(model_id) DO UPDATE SET notes=excluded.notes;
-        """
+            INSERT INTO model_notes (model_id, notes) VALUES (?, ?)
+            ON CONFLICT(model_id) DO UPDATE SET notes=excluded.notes;
+            """
         guard let stmt = prepare(sql) else { return }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, modelId)
@@ -880,7 +901,8 @@ package final class DatabaseManager: @unchecked Sendable {
     func searchMemories(query: String, limit: Int = 8) -> [AgentMemory] {
         dbLock.lock()
         defer { dbLock.unlock() }
-        let escaped = query
+        let escaped =
+            query
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "%", with: "\\%")
             .replacingOccurrences(of: "_", with: "\\_")
@@ -908,14 +930,14 @@ package final class DatabaseManager: @unchecked Sendable {
     func saveConversationChecked(_ conv: ChatConversation, agentHistoryJSON: String = "[]") throws {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
         let sql = """
-        INSERT INTO conversations
-        (id, mode, model_id, title, system_prompt, total_cost, total_tokens, agent_history_json, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            mode=excluded.mode, model_id=excluded.model_id, title=excluded.title,
-            system_prompt=excluded.system_prompt, total_cost=excluded.total_cost,
-            total_tokens=excluded.total_tokens, agent_history_json=excluded.agent_history_json;
-        """
+            INSERT INTO conversations
+            (id, mode, model_id, title, system_prompt, total_cost, total_tokens, agent_history_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                mode=excluded.mode, model_id=excluded.model_id, title=excluded.title,
+                system_prompt=excluded.system_prompt, total_cost=excluded.total_cost,
+                total_tokens=excluded.total_tokens, agent_history_json=excluded.agent_history_json;
+            """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, conv.id.uuidString)
@@ -965,7 +987,8 @@ package final class DatabaseManager: @unchecked Sendable {
     func loadConversationsChecked(mode: PlaygroundMode? = nil) throws -> [(conversation: ChatConversation, agentHistoryJSON: String)] {
         dbLock.lock()
         defer { dbLock.unlock() }
-        let sql = mode == nil
+        let sql =
+            mode == nil
             ? "SELECT * FROM conversations ORDER BY created_at DESC;"
             : "SELECT * FROM conversations WHERE mode = ? ORDER BY created_at DESC;"
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
@@ -1018,10 +1041,10 @@ package final class DatabaseManager: @unchecked Sendable {
     func saveMessageChecked(_ message: ChatMessage, conversationId: UUID, sortOrder: Int) throws {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
         let sql = """
-        INSERT OR REPLACE INTO messages
-        (id, conversation_id, role, content, tool_calls_json, tool_call_id, tool_name, sort_order, created_at, status, finish_reason, error_message, parts_json, images_json, reasoning_details_json, reasoning, reasoning_started_at, reasoning_duration_seconds, transcript_json, usage_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-        """
+            INSERT OR REPLACE INTO messages
+            (id, conversation_id, role, content, tool_calls_json, tool_call_id, tool_name, sort_order, created_at, status, finish_reason, error_message, parts_json, images_json, reasoning_details_json, reasoning, reasoning_started_at, reasoning_duration_seconds, transcript_json, usage_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, message.id.uuidString)
@@ -1030,8 +1053,9 @@ package final class DatabaseManager: @unchecked Sendable {
         Self.bindText(stmt, 4, message.content)
 
         if let toolCalls = message.toolCalls, !toolCalls.isEmpty,
-           let data = try? JSONEncoder().encode(toolCalls),
-           let json = String(data: data, encoding: .utf8) {
+            let data = try? JSONEncoder().encode(toolCalls),
+            let json = String(data: data, encoding: .utf8)
+        {
             Self.bindText(stmt, 5, json)
         } else {
             sqlite3_bind_null(stmt, 5)
@@ -1056,22 +1080,25 @@ package final class DatabaseManager: @unchecked Sendable {
         if let reason = message.finishReason { Self.bindText(stmt, 11, reason) } else { sqlite3_bind_null(stmt, 11) }
         if let error = message.errorMessage { Self.bindText(stmt, 12, error) } else { sqlite3_bind_null(stmt, 12) }
         if let parts = message.parts, !parts.isEmpty,
-           let data = try? JSONEncoder().encode(parts),
-           let json = String(data: data, encoding: .utf8) {
+            let data = try? JSONEncoder().encode(parts),
+            let json = String(data: data, encoding: .utf8)
+        {
             Self.bindText(stmt, 13, json)
         } else {
             sqlite3_bind_null(stmt, 13)
         }
         if let images = message.images, !images.isEmpty,
-           let data = try? JSONEncoder().encode(images),
-           let json = String(data: data, encoding: .utf8) {
+            let data = try? JSONEncoder().encode(images),
+            let json = String(data: data, encoding: .utf8)
+        {
             Self.bindText(stmt, 14, json)
         } else {
             sqlite3_bind_null(stmt, 14)
         }
         if let details = message.reasoningDetails, !details.isEmpty,
-           let data = try? JSONEncoder().encode(details),
-           let json = String(data: data, encoding: .utf8) {
+            let data = try? JSONEncoder().encode(details),
+            let json = String(data: data, encoding: .utf8)
+        {
             Self.bindText(stmt, 15, json)
         } else {
             sqlite3_bind_null(stmt, 15)
@@ -1134,7 +1161,8 @@ package final class DatabaseManager: @unchecked Sendable {
     func loadMessagesGroupedChecked(mode: PlaygroundMode? = nil) throws -> [UUID: [ChatMessage]] {
         dbLock.lock()
         defer { dbLock.unlock() }
-        let sql = mode == nil
+        let sql =
+            mode == nil
             ? "SELECT * FROM messages ORDER BY conversation_id, sort_order;"
             : "SELECT m.* FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.mode = ? ORDER BY m.conversation_id, m.sort_order;"
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
@@ -1143,7 +1171,8 @@ package final class DatabaseManager: @unchecked Sendable {
         var grouped: [UUID: [ChatMessage]] = [:]
         while try stepRowChecked(stmt) {
             guard let conversationID = columnTextOrNil(stmt, 1).flatMap(UUID.init(uuidString:)),
-                  let message = messageFromRow(stmt) else { continue }
+                let message = messageFromRow(stmt)
+            else { continue }
             grouped[conversationID, default: []].append(message)
         }
         return grouped
@@ -1229,7 +1258,9 @@ package final class DatabaseManager: @unchecked Sendable {
 
     func markStreamingMessagesInterruptedChecked() throws {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
-        try execChecked("UPDATE messages SET status='interrupted', finish_reason='app_terminated', error_message=COALESCE(error_message, 'Interrupted when ORB closed.') WHERE status='streaming';")
+        try execChecked(
+            "UPDATE messages SET status='interrupted', finish_reason='app_terminated', error_message=COALESCE(error_message, 'Interrupted when ORB closed.') WHERE status='streaming';"
+        )
     }
 
     // MARK: - Jobs (durable media job records)
@@ -1239,20 +1270,20 @@ package final class DatabaseManager: @unchecked Sendable {
     func saveJobRecordChecked(_ record: JobRecord) throws {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
         let sql = """
-        INSERT INTO jobs
-        (id, remote_id, kind, submission_state, polling_state, remote_status,
-         conversation_id, message_id, model_id, usage_cost, recoverable_error,
-         created_at, updated_at, prompt, saved_creation_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            remote_id=excluded.remote_id, kind=excluded.kind,
-            submission_state=excluded.submission_state,
-            polling_state=excluded.polling_state, remote_status=excluded.remote_status,
-            conversation_id=excluded.conversation_id, message_id=excluded.message_id,
-            model_id=excluded.model_id, usage_cost=excluded.usage_cost,
-            recoverable_error=excluded.recoverable_error, updated_at=excluded.updated_at,
-            prompt=excluded.prompt, saved_creation_id=excluded.saved_creation_id;
-        """
+            INSERT INTO jobs
+            (id, remote_id, kind, submission_state, polling_state, remote_status,
+             conversation_id, message_id, model_id, usage_cost, recoverable_error,
+             created_at, updated_at, prompt, saved_creation_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                remote_id=excluded.remote_id, kind=excluded.kind,
+                submission_state=excluded.submission_state,
+                polling_state=excluded.polling_state, remote_status=excluded.remote_status,
+                conversation_id=excluded.conversation_id, message_id=excluded.message_id,
+                model_id=excluded.model_id, usage_cost=excluded.usage_cost,
+                recoverable_error=excluded.recoverable_error, updated_at=excluded.updated_at,
+                prompt=excluded.prompt, saved_creation_id=excluded.saved_creation_id;
+            """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         let textFields: [(Int32, String?)] = [
@@ -1260,7 +1291,7 @@ package final class DatabaseManager: @unchecked Sendable {
             (4, record.submissionState.rawValue), (5, record.pollingState.rawValue),
             (6, record.lastRemoteStatus), (7, record.conversationID?.uuidString),
             (8, record.messageID?.uuidString), (9, record.modelID),
-            (11, record.recoverableError), (14, record.prompt), (15, record.savedCreationID?.uuidString)
+            (11, record.recoverableError), (14, record.prompt), (15, record.savedCreationID?.uuidString),
         ]
         for (index, value) in textFields {
             let result = value.map { Self.bindText(stmt, index, $0) } ?? sqlite3_bind_null(stmt, index)
@@ -1268,8 +1299,9 @@ package final class DatabaseManager: @unchecked Sendable {
         }
         let costResult = record.usageCost.map { sqlite3_bind_double(stmt, 10, $0) } ?? sqlite3_bind_null(stmt, 10)
         guard costResult == SQLITE_OK,
-              sqlite3_bind_double(stmt, 12, record.createdAt.timeIntervalSince1970) == SQLITE_OK,
-              sqlite3_bind_double(stmt, 13, record.updatedAt.timeIntervalSince1970) == SQLITE_OK else {
+            sqlite3_bind_double(stmt, 12, record.createdAt.timeIntervalSince1970) == SQLITE_OK,
+            sqlite3_bind_double(stmt, 13, record.updatedAt.timeIntervalSince1970) == SQLITE_OK
+        else {
             throw DatabaseManagerError.operationFailed(currentError())
         }
         try requireDone(stmt)
@@ -1300,11 +1332,11 @@ package final class DatabaseManager: @unchecked Sendable {
         defer { dbLock.unlock() }
         // suffix is selected only by the fixed queries above; values are bound.
         let sql = """
-        SELECT id, remote_id, kind, submission_state, polling_state, remote_status,
-               conversation_id, message_id, model_id, usage_cost, recoverable_error,
-               created_at, updated_at, prompt, saved_creation_id
-        FROM jobs \(suffix);
-        """
+            SELECT id, remote_id, kind, submission_state, polling_state, remote_status,
+                   conversation_id, message_id, model_id, usage_cost, recoverable_error,
+                   created_at, updated_at, prompt, saved_creation_id
+            FROM jobs \(suffix);
+            """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         if let value, Self.bindText(stmt, 1, value) != SQLITE_OK {
@@ -1330,11 +1362,11 @@ package final class DatabaseManager: @unchecked Sendable {
             if let value = columnTextOrNil(stmt, column), UUID(uuidString: value) == nil { return nil }
         }
         guard let idStr = columnTextOrNil(stmt, 0), let id = UUID(uuidString: idStr),
-              let kind = columnTextOrNil(stmt, 2),
-              let submissionRaw = columnTextOrNil(stmt, 3),
-              let submissionState = JobSubmissionState(rawValue: submissionRaw),
-              let pollingRaw = columnTextOrNil(stmt, 4),
-              let pollingState = JobPollingState(rawValue: pollingRaw)
+            let kind = columnTextOrNil(stmt, 2),
+            let submissionRaw = columnTextOrNil(stmt, 3),
+            let submissionState = JobSubmissionState(rawValue: submissionRaw),
+            let pollingRaw = columnTextOrNil(stmt, 4),
+            let pollingState = JobPollingState(rawValue: pollingRaw)
         else { return nil }
         let createdAt = Date(timeIntervalSince1970: sqlite3_column_double(stmt, 11))
         let updatedAt = Date(timeIntervalSince1970: sqlite3_column_double(stmt, 12))
@@ -1374,17 +1406,17 @@ package final class DatabaseManager: @unchecked Sendable {
         try requireAssetPathNotQuarantined(checksum: record.checksum, path: record.relativePath)
         try validateAssetAttachment(record)
         let sql = """
-        INSERT INTO assets
-        (id, relative_path, remote_reference, mime_type, size_bytes, checksum,
-         job_id, message_id, retention, created_at, library_managed)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-            relative_path=excluded.relative_path, remote_reference=excluded.remote_reference,
-            mime_type=excluded.mime_type, size_bytes=excluded.size_bytes,
-            checksum=excluded.checksum, job_id=excluded.job_id,
-            message_id=excluded.message_id, retention=excluded.retention,
-            library_managed=MIN(assets.library_managed,excluded.library_managed);
-        """
+            INSERT INTO assets
+            (id, relative_path, remote_reference, mime_type, size_bytes, checksum,
+             job_id, message_id, retention, created_at, library_managed)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                relative_path=excluded.relative_path, remote_reference=excluded.remote_reference,
+                mime_type=excluded.mime_type, size_bytes=excluded.size_bytes,
+                checksum=excluded.checksum, job_id=excluded.job_id,
+                message_id=excluded.message_id, retention=excluded.retention,
+                library_managed=MIN(assets.library_managed,excluded.library_managed);
+            """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, record.id.uuidString)
@@ -1420,7 +1452,8 @@ package final class DatabaseManager: @unchecked Sendable {
         dbLock.lock()
         defer { dbLock.unlock() }
         if try libraryHasOwner(checksum: checksum) { return true }
-        let sql = "SELECT 1 WHERE EXISTS (SELECT 1 FROM assets WHERE checksum = ?1 AND (job_id IS NOT NULL OR message_id IS NOT NULL OR remote_reference IS NOT NULL)) OR EXISTS (SELECT 1 FROM asset_library_pins WHERE checksum = ?1);"
+        let sql =
+            "SELECT 1 WHERE EXISTS (SELECT 1 FROM assets WHERE checksum = ?1 AND (job_id IS NOT NULL OR message_id IS NOT NULL OR remote_reference IS NOT NULL)) OR EXISTS (SELECT 1 FROM asset_library_pins WHERE checksum = ?1);"
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, checksum)
@@ -1436,10 +1469,10 @@ package final class DatabaseManager: @unchecked Sendable {
         dbLock.lock()
         defer { dbLock.unlock() }
         let sql = """
-        SELECT id, relative_path, remote_reference, mime_type, size_bytes, checksum,
-               job_id, message_id, retention, created_at, library_managed
-        FROM assets WHERE checksum = ?;
-        """
+            SELECT id, relative_path, remote_reference, mime_type, size_bytes, checksum,
+                   job_id, message_id, retention, created_at, library_managed
+            FROM assets WHERE checksum = ?;
+            """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, checksum)
@@ -1459,10 +1492,10 @@ package final class DatabaseManager: @unchecked Sendable {
 
     func loadAssetRecords() -> [AssetRecord] {
         let sql = """
-        SELECT id, relative_path, remote_reference, mime_type, size_bytes, checksum,
-               job_id, message_id, retention, created_at, library_managed
-        FROM assets ORDER BY created_at DESC;
-        """
+            SELECT id, relative_path, remote_reference, mime_type, size_bytes, checksum,
+                   job_id, message_id, retention, created_at, library_managed
+            FROM assets ORDER BY created_at DESC;
+            """
         guard let stmt = prepare(sql) else { return [] }
         defer { sqlite3_finalize(stmt) }
         var records: [AssetRecord] = []
@@ -1476,10 +1509,10 @@ package final class DatabaseManager: @unchecked Sendable {
         dbLock.lock()
         defer { dbLock.unlock() }
         let sql = """
-        SELECT id, relative_path, remote_reference, mime_type, size_bytes, checksum,
-               job_id, message_id, retention, created_at, library_managed
-        FROM assets WHERE checksum = ? ORDER BY created_at ASC LIMIT 1;
-        """
+            SELECT id, relative_path, remote_reference, mime_type, size_bytes, checksum,
+                   job_id, message_id, retention, created_at, library_managed
+            FROM assets WHERE checksum = ? ORDER BY created_at ASC LIMIT 1;
+            """
         guard let stmt = prepare(sql) else { return nil }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, checksum)
@@ -1489,10 +1522,10 @@ package final class DatabaseManager: @unchecked Sendable {
 
     private func assetRecord(from stmt: OpaquePointer) -> AssetRecord? {
         guard let idStr = columnTextOrNil(stmt, 0), let id = UUID(uuidString: idStr),
-              let relativePath = columnTextOrNil(stmt, 1),
-              let checksum = columnTextOrNil(stmt, 5),
-              let retentionRaw = columnTextOrNil(stmt, 8),
-              let retention = AssetRetention(rawValue: retentionRaw)
+            let relativePath = columnTextOrNil(stmt, 1),
+            let checksum = columnTextOrNil(stmt, 5),
+            let retentionRaw = columnTextOrNil(stmt, 8),
+            let retention = AssetRetention(rawValue: retentionRaw)
         else { return nil }
         return AssetRecord(
             id: id,
@@ -1530,12 +1563,12 @@ package final class DatabaseManager: @unchecked Sendable {
     package func saveTestResult(_ result: TestRunResult) {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
         let sql = """
-        INSERT OR REPLACE INTO test_results
-        (id, scenario_id, scenario_title, category, model_id, response,
-         prompt_tokens, completion_tokens, total_tokens, cost, latency_ms,
-         success, error_message, output_path, timestamp, ttft_ms, tokens_per_sec)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-        """
+            INSERT OR REPLACE INTO test_results
+            (id, scenario_id, scenario_title, category, model_id, response,
+             prompt_tokens, completion_tokens, total_tokens, cost, latency_ms,
+             success, error_message, output_path, timestamp, ttft_ms, tokens_per_sec)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
         guard let stmt = prepare(sql) else { return }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, result.id.uuidString)
@@ -1568,11 +1601,11 @@ package final class DatabaseManager: @unchecked Sendable {
 
     package func loadTestResults() -> [TestRunResult] {
         let sql = """
-        SELECT id, scenario_id, scenario_title, category, model_id, response,
-               prompt_tokens, completion_tokens, total_tokens, cost, latency_ms,
-               success, error_message, output_path, timestamp, ttft_ms, tokens_per_sec
-        FROM test_results ORDER BY timestamp DESC LIMIT 200;
-        """
+            SELECT id, scenario_id, scenario_title, category, model_id, response,
+                   prompt_tokens, completion_tokens, total_tokens, cost, latency_ms,
+                   success, error_message, output_path, timestamp, ttft_ms, tokens_per_sec
+            FROM test_results ORDER BY timestamp DESC LIMIT 200;
+            """
         guard let stmt = prepare(sql) else { return [] }
         defer { sqlite3_finalize(stmt) }
         var results: [TestRunResult] = []
@@ -1596,25 +1629,26 @@ package final class DatabaseManager: @unchecked Sendable {
             let category = TestCategory(rawValue: categoryStr) ?? .webDevelopment
             let id = UUID(uuidString: idStr) ?? UUID()
 
-            results.append(TestRunResult(
-                id: id,
-                scenarioId: scenarioId,
-                scenarioTitle: scenarioTitle,
-                category: category,
-                modelId: modelId,
-                response: response,
-                promptTokens: promptTokens,
-                completionTokens: completionTokens,
-                totalTokens: totalTokens,
-                cost: cost,
-                latencyMs: latencyMs,
-                success: success,
-                errorMessage: errorMessage,
-                outputPath: outputPath,
-                timestamp: timestamp,
-                ttftMs: sqlite3_column_type(stmt, 15) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(stmt, 15)),
-                tokensPerSec: sqlite3_column_type(stmt, 16) == SQLITE_NULL ? nil : sqlite3_column_double(stmt, 16)
-            ))
+            results.append(
+                TestRunResult(
+                    id: id,
+                    scenarioId: scenarioId,
+                    scenarioTitle: scenarioTitle,
+                    category: category,
+                    modelId: modelId,
+                    response: response,
+                    promptTokens: promptTokens,
+                    completionTokens: completionTokens,
+                    totalTokens: totalTokens,
+                    cost: cost,
+                    latencyMs: latencyMs,
+                    success: success,
+                    errorMessage: errorMessage,
+                    outputPath: outputPath,
+                    timestamp: timestamp,
+                    ttftMs: sqlite3_column_type(stmt, 15) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(stmt, 15)),
+                    tokensPerSec: sqlite3_column_type(stmt, 16) == SQLITE_NULL ? nil : sqlite3_column_double(stmt, 16)
+                ))
         }
         return results
     }
@@ -1654,12 +1688,12 @@ package final class DatabaseManager: @unchecked Sendable {
             throw DatabaseManagerError.operationFailed("Could not encode experiment record: \(error.localizedDescription)")
         }
         let sql = """
-        INSERT OR REPLACE INTO experiment_runs
-        (id, scenario_id, scenario_title, scenario_version, category, model_id,
-         completion_status, verdict, prompt_tokens, completion_tokens, total_tokens,
-         known_cost, started_at, finished_at, record_json, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-        """
+            INSERT OR REPLACE INTO experiment_runs
+            (id, scenario_id, scenario_title, scenario_version, category, model_id,
+             completion_status, verdict, prompt_tokens, completion_tokens, total_tokens,
+             known_cost, started_at, finished_at, record_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, record.id.uuidString)
@@ -1688,7 +1722,7 @@ package final class DatabaseManager: @unchecked Sendable {
         var records: [ExperimentRunRecord] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             guard let json = columnTextOrNil(stmt, 0),
-                  let data = json.data(using: .utf8)
+                let data = json.data(using: .utf8)
             else { continue }
             if let record = try? JSONDecoder().decode(ExperimentRunRecord.self, from: data) {
                 records.append(record)
@@ -1702,10 +1736,10 @@ package final class DatabaseManager: @unchecked Sendable {
     package func saveCustomTest(_ test: CustomTest) {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
         let sql = """
-        INSERT OR REPLACE INTO custom_tests
-        (id, title, subtitle, icon, category, system_prompt, user_prompt, notes, created_at, options_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-        """
+            INSERT OR REPLACE INTO custom_tests
+            (id, title, subtitle, icon, category, system_prompt, user_prompt, notes, created_at, options_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """
         guard let stmt = prepare(sql) else { return }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, test.id)
@@ -1723,9 +1757,9 @@ package final class DatabaseManager: @unchecked Sendable {
 
     package func loadCustomTests() -> [CustomTest] {
         let sql = """
-        SELECT id, title, subtitle, icon, category, system_prompt, user_prompt, notes, created_at, options_json
-        FROM custom_tests ORDER BY created_at DESC;
-        """
+            SELECT id, title, subtitle, icon, category, system_prompt, user_prompt, notes, created_at, options_json
+            FROM custom_tests ORDER BY created_at DESC;
+            """
         guard let stmt = prepare(sql) else { return [] }
         defer { sqlite3_finalize(stmt) }
         var tests: [CustomTest] = []
@@ -1785,8 +1819,9 @@ package final class DatabaseManager: @unchecked Sendable {
     @discardableResult
     static func bindText(_ stmt: OpaquePointer?, _ index: Int32, _ text: String) -> Int32 {
         text.utf8CString.withUnsafeBufferPointer { bytes in
-            sqlite3_bind_text64(stmt, index, bytes.baseAddress, UInt64(bytes.count - 1),
-                                unsafeBitCast(-1, to: sqlite3_destructor_type.self), UInt8(SQLITE_UTF8))
+            sqlite3_bind_text64(
+                stmt, index, bytes.baseAddress, UInt64(bytes.count - 1),
+                unsafeBitCast(-1, to: sqlite3_destructor_type.self), UInt8(SQLITE_UTF8))
         }
     }
 

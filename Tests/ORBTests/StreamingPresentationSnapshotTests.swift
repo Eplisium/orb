@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -30,13 +31,18 @@ struct StreamingPresentationSnapshotTests {
         )
         let answer = ChatMessage(
             role: "assistant",
-            content: "## A clear answer\n\nThe result arrives **as it is generated**, with readable prose and calm spacing.\n\n- First useful detail\n- Second useful detail\n\n```swift\nlet stream = updates.map(\\.content)\nprint(stream)\n```\n\nThe next sentence is still arriv",
+            content:
+                "## A clear answer\n\nThe result arrives **as it is generated**, with readable prose and calm spacing.\n\n- First useful detail\n- Second useful detail\n\n```swift\nlet stream = updates.map(\\.content)\nprint(stream)\n```\n\nThe next sentence is still arriv",
             status: .streaming, reasoning: "I checked the constraints before answering.",
             reasoningStartedAt: Date().addingTimeInterval(-7), reasoningDuration: 7
         )
         var tool = ChatMessage(
             role: "assistant", content: "I will check the project first.\n\nHere is what I found so far.",
-            toolCalls: [ToolCallDisplay(id: "fixture-call", name: "read_file", argumentsSummary: "{\"path\":\"Sources/ORB/ChatView.swift\"}", arguments: "{\"path\":\"Sources/ORB/ChatView.swift\"}", result: "Read Sources/ORB/ChatView.swift", isError: false, isExecuting: false)],
+            toolCalls: [
+                ToolCallDisplay(
+                    id: "fixture-call", name: "read_file", argumentsSummary: "{\"path\":\"Sources/ORB/ChatView.swift\"}",
+                    arguments: "{\"path\":\"Sources/ORB/ChatView.swift\"}", result: "Read Sources/ORB/ChatView.swift", isError: false, isExecuting: false)
+            ],
             status: .streaming
         )
 
@@ -52,7 +58,10 @@ struct StreamingPresentationSnapshotTests {
                 PlaygroundMessageView(message: thinking, isStreaming: true, assistantName: "Assistant", accent: PlaygroundTheme.chatAccent, isReasoning: true)
                 Text("CHAT · ANSWERING").font(.caption).foregroundStyle(.secondary)
                 PlaygroundMessageView(message: answer, isStreaming: true, assistantName: "Assistant", accent: PlaygroundTheme.chatAccent)
-                HStack { ActivityPulseOrb(accent: PlaygroundTheme.chatAccent, isActive: true).scaleEffect(0.5).frame(width: 16, height: 16); Text("Streaming…").foregroundStyle(.secondary) }
+                HStack {
+                    ActivityPulseOrb(accent: PlaygroundTheme.chatAccent, isActive: true).scaleEffect(0.5).frame(width: 16, height: 16);
+                    Text("Streaming…").foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 0)
             },
             name: "chat-streaming.png", directory: directory
@@ -60,9 +69,15 @@ struct StreamingPresentationSnapshotTests {
         try save(
             VStack(alignment: .leading, spacing: 22) {
                 Text("AGENT · WORKING").font(.caption).foregroundStyle(.secondary)
-                PlaygroundMessageView(message: ChatMessage(role: "user", content: "Make reasoning, tool activity, and answers read as one conversation."), isStreaming: false, assistantName: "You", accent: PlaygroundTheme.agentAccent)
-                PlaygroundMessageView(message: tool, isStreaming: true, assistantName: "OpenRouter Agent", accent: PlaygroundTheme.agentAccent, showToolCalls: true)
-                HStack { ActivityPulseOrb(accent: PlaygroundTheme.agentAccent, isActive: true).scaleEffect(0.5).frame(width: 16, height: 16); Text("Writing response… · 8s · 1 tool call").foregroundStyle(.secondary) }
+                PlaygroundMessageView(
+                    message: ChatMessage(role: "user", content: "Make reasoning, tool activity, and answers read as one conversation."), isStreaming: false,
+                    assistantName: "You", accent: PlaygroundTheme.agentAccent)
+                PlaygroundMessageView(
+                    message: tool, isStreaming: true, assistantName: "OpenRouter Agent", accent: PlaygroundTheme.agentAccent, showToolCalls: true)
+                HStack {
+                    ActivityPulseOrb(accent: PlaygroundTheme.agentAccent, isActive: true).scaleEffect(0.5).frame(width: 16, height: 16);
+                    Text("Writing response… · 8s · 1 tool call").foregroundStyle(.secondary)
+                }
                 Spacer(minLength: 0)
             },
             name: "agent-streaming.png", directory: directory
@@ -71,21 +86,20 @@ struct StreamingPresentationSnapshotTests {
 
     private func save<Content: View>(_ content: Content, name: String, directory: String) throws {
         for scheme in [ColorScheme.light, .dark] {
-        let canvas = ZStack(alignment: .topLeading) {
-            Color(nsColor: .windowBackgroundColor)
-            content.padding(28)
-        }
-        .frame(width: 850, height: 650)
-        .environment(\.colorScheme, scheme)
-        let renderer = ImageRenderer(content: canvas)
-        renderer.scale = 2
-        let image = try #require(renderer.nsImage)
-        let tiff = try #require(image.tiffRepresentation)
-        let bitmap = try #require(NSBitmapImageRep(data: tiff))
-        let png = try #require(bitmap.representation(using: .png, properties: [:]))
-        let variant = (scheme == .dark ? "dark-" : "light-") + name
-        try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent(variant))
+            let canvas = ZStack(alignment: .topLeading) {
+                Color(nsColor: .windowBackgroundColor)
+                content.padding(28)
+            }
+            .frame(width: 850, height: 650)
+            .environment(\.colorScheme, scheme)
+            let renderer = ImageRenderer(content: canvas)
+            renderer.scale = 2
+            let image = try #require(renderer.nsImage)
+            let tiff = try #require(image.tiffRepresentation)
+            let bitmap = try #require(NSBitmapImageRep(data: tiff))
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            let variant = (scheme == .dark ? "dark-" : "light-") + name
+            try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent(variant))
         }
     }
 }
-

@@ -52,15 +52,17 @@ final class AppLockMonitor {
 
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
+            observers.append(
+                center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                    MainActor.assumeIsolated { lock.lock() }
+                })
+        }
+        observers.append(
+            DistributedNotificationCenter.default().addObserver(
+                forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main
+            ) { _ in
                 MainActor.assumeIsolated { lock.lock() }
             })
-        }
-        observers.append(DistributedNotificationCenter.default().addObserver(
-            forName: .init("com.apple.screenIsLocked"), object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { lock.lock() }
-        })
 
         eventMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel, .mouseMoved]

@@ -1,7 +1,7 @@
 import AppKit
-import SwiftUI
-import ORBDesign
 import ORBCore
+import ORBDesign
+import SwiftUI
 
 /// "Open in browser" buttons for a test project's HTML files. The folder is
 /// scanned once per path, off the main actor (bounded depth, hidden and
@@ -20,7 +20,9 @@ struct ProjectHTMLButtons: View {
                         .orbFont(size: 11, weight: .bold)
                         .foregroundStyle(.secondary)
                     ForEach(files, id: \.self) { file in
-                        Button { NSWorkspace.shared.open(file) } label: {
+                        Button {
+                            NSWorkspace.shared.open(file)
+                        } label: {
                             HStack(spacing: 5) {
                                 Image(systemName: "safari.fill")
                                 Text(relativeName(file)).lineLimit(1)
@@ -80,9 +82,11 @@ struct ModelLeaderboardView: View {
                     }
                     .font(ORBFont.footnote.monospacedDigit())
                 }
-                Text("Pass rate counts only verified passes; unverified text responses are not passes and cancelled runs are left out. Ranked by a confidence-adjusted pass rate, so a single lucky run does not top many reliable ones.")
-                    .font(ORBFont.caption).foregroundStyle(.tertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Pass rate counts only verified passes; unverified text responses are not passes and cancelled runs are left out. Ranked by a confidence-adjusted pass rate, so a single lucky run does not top many reliable ones."
+                )
+                .font(ORBFont.caption).foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -118,12 +122,16 @@ struct ScenarioComparisonView: View {
                 Spacer(minLength: 4)
                 TestVerdictPill(kind: .of(r))
             }
-            Text([TestResultsTable.costText(r.cost), TestResultsTable.latencyText(r.latencyMs),
-                  "\(r.totalTokens.formatted(.number.notation(.compactName))) tok",
-                  r.ttftMs.map { "TTFT " + TestResultsTable.ttftText($0) },
-                  r.tokensPerSec.map { TestResultsTable.throughputText($0) }]
-                    .compactMap { $0 }.joined(separator: " · "))
-                .font(ORBFont.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(2)
+            Text(
+                [
+                    TestResultsTable.costText(r.cost), TestResultsTable.latencyText(r.latencyMs),
+                    "\(r.totalTokens.formatted(.number.notation(.compactName))) tok",
+                    r.ttftMs.map { "TTFT " + TestResultsTable.ttftText($0) },
+                    r.tokensPerSec.map { TestResultsTable.throughputText($0) },
+                ]
+                .compactMap { $0 }.joined(separator: " · ")
+            )
+            .font(ORBFont.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(2)
             ScrollView {
                 Group {
                     if r.response.isEmpty {

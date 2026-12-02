@@ -1,6 +1,7 @@
 import Foundation
 import SQLite3
 import Testing
+
 @testable import ORB
 @testable import ORBCore
 
@@ -13,7 +14,8 @@ private final class W1CoreTempDatabase {
     let path: String
 
     init(_ label: String) {
-        path = ORBTestScratch.root
+        path =
+            ORBTestScratch.root
             .appendingPathComponent("ORB-w1core-\(label)-\(UUID().uuidString).sqlite3").path
     }
 
@@ -108,7 +110,8 @@ struct W1CoreIndexTests {
     func indexMigrationIsIdempotent() throws {
         let file = W1CoreTempDatabase("legacy-index")
         // A pre-index database: the messages table exists, the index does not.
-        try file.rawExec("""
+        try file.rawExec(
+            """
             CREATE TABLE conversations (id TEXT PRIMARY KEY, mode TEXT NOT NULL, model_id TEXT NOT NULL, title TEXT NOT NULL,
               system_prompt TEXT DEFAULT '', total_cost REAL DEFAULT 0, total_tokens INTEGER DEFAULT 0,
               agent_history_json TEXT DEFAULT '[]', created_at REAL NOT NULL);
@@ -228,21 +231,24 @@ struct W1CoreWriter: Sendable, CustomTestStringConvertible {
     static let all: [W1CoreWriter] = [
         // Browser-owned helper that does not take dbLock itself; it is
         // excluded by the connection mutex the transactions hold.
-        W1CoreWriter(name: "setFavorite (unlocked caller)",
-                     write: { db, key in try? db.setFavorite(key, true) },
-                     persisted: { db, key in db.getAllFavorites().contains(key) }),
-        W1CoreWriter(name: "addFavorite",
-                     write: { db, key in db.addFavorite(key) },
-                     persisted: { db, key in db.isFavorite(key) }),
-        W1CoreWriter(name: "saveConversationChecked",
-                     write: { db, key in
-                         var conversation = ChatConversation(modelId: key, mode: .chat)
-                         conversation.title = key
-                         try? db.saveConversationChecked(conversation)
-                     },
-                     persisted: { db, key in
-                         ((try? db.loadConversationsChecked()) ?? []).contains { $0.conversation.modelId == key }
-                     }),
+        W1CoreWriter(
+            name: "setFavorite (unlocked caller)",
+            write: { db, key in try? db.setFavorite(key, true) },
+            persisted: { db, key in db.getAllFavorites().contains(key) }),
+        W1CoreWriter(
+            name: "addFavorite",
+            write: { db, key in db.addFavorite(key) },
+            persisted: { db, key in db.isFavorite(key) }),
+        W1CoreWriter(
+            name: "saveConversationChecked",
+            write: { db, key in
+                var conversation = ChatConversation(modelId: key, mode: .chat)
+                conversation.title = key
+                try? db.saveConversationChecked(conversation)
+            },
+            persisted: { db, key in
+                ((try? db.loadConversationsChecked()) ?? []).contains { $0.conversation.modelId == key }
+            }),
     ]
 }
 
@@ -259,8 +265,9 @@ enum W1CoreTransactionKind: String, CaseIterable, Sendable {
 
 @Suite("W1 core: transaction isolation across threads")
 struct W1CoreTransactionIsolationTests {
-    @Test("a write from another thread waits for a failing transaction and is not rolled back with it",
-          arguments: W1CoreTransactionKind.allCases, W1CoreWriter.all)
+    @Test(
+        "a write from another thread waits for a failing transaction and is not rolled back with it",
+        arguments: W1CoreTransactionKind.allCases, W1CoreWriter.all)
     func concurrentWriteSurvivesRollback(kind: W1CoreTransactionKind, writer: W1CoreWriter) throws {
         let file = W1CoreTempDatabase("isolation")
         let db = DatabaseManager(path: file.path)
