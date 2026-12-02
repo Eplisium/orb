@@ -6,7 +6,7 @@ import AppKit
 /// storage & diagnostics, provider directory). One header style
 /// (`SettingsSectionHeader`) and the semantic colour tokens throughout.
 struct SettingsView: View {
-    @StateObject private var account = AccountService()
+    @LazyState private var account = AccountService()
     @State private var directory = DirectoryService()
     @State private var keySave = SaveFeedback(what: "API key")
     @State private var managementSave = SaveFeedback(what: "Management key")

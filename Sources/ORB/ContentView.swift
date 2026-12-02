@@ -4,7 +4,8 @@ import Combine
 // MARK: - ViewModel
 
 @MainActor
-final class BrowserViewModel: ObservableObject {
+@Observable
+final class BrowserViewModel {
     let api: APIService
     let db: DatabaseManager
 
@@ -27,18 +28,15 @@ final class BrowserViewModel: ObservableObject {
         }
         restoringPrefs = false
         catalogChanged(self.api.catalog)
-        // `$catalog` emits synchronously on willSet with the new value, so the
+        // The listener runs synchronously on every catalog assignment, so the
         // index/version are current before anyone reads `filteredModels`.
         // The browser lists the whole catalog; Chat, Agent and Test Suite
-        // read `api.models` (chat-capable only).
-        catalogSubscription = self.api.$catalog.dropFirst().sink { [weak self] models in
-            MainActor.assumeIsolated { self?.catalogChanged(models) }
-        }
-        // Views observe this view model, not the service, so the service's
-        // loading and error state must republish here to render (a refresh
-        // spinner, the offline banner). One-way, so it cannot loop.
-        apiSubscription = self.api.objectWillChange.sink { [weak self] _ in
-            self?.objectWillChange.send()
+        // read `api.models` (chat-capable only). Views reading the service's
+        // loading and error state through `api` track it directly.
+        self.api.addCatalogListener { [weak self] models in
+            guard let self else { return false }
+            self.catalogChanged(models)
+            return true
         }
         // Notes are saved after a typing pause; quitting inside that pause
         // must not lose them.
@@ -50,10 +48,8 @@ final class BrowserViewModel: ObservableObject {
     }
 
     private let defaults: UserDefaults?
-    private var restoringPrefs = true
-    private var catalogSubscription: AnyCancellable?
-    private var apiSubscription: AnyCancellable?
-    private var terminationSubscription: AnyCancellable?
+    @ObservationIgnored private var restoringPrefs = true
+    @ObservationIgnored private var terminationSubscription: AnyCancellable?
 
     private func persistPrefs() {
         guard let defaults, !restoringPrefs else { return }
@@ -68,47 +64,47 @@ final class BrowserViewModel: ObservableObject {
 
     /// The query actually applied. The search field edits `searchDraft`,
     /// which is debounced into this; setting it directly applies at once.
-    @Published var searchText = "" {
+    var searchText = "" {
         didSet { if searchDraft != searchText { searchDraft = searchText } }
     }
-    /// Live text in the search field. Deliberately not published: the field
+    /// Live text in the search field. Deliberately not observed: the field
     /// keeps its own state, so a keystroke re-renders only the field, not
     /// the shell, the detail pane and every row (the debounced commit to
     /// `searchText` is what the list observes).
-    var searchDraft = "" {
+    @ObservationIgnored var searchDraft = "" {
         didSet { scheduleSearchCommit() }
     }
-    @Published var sortField: SortField = .created { didSet { persistPrefs() } }
-    @Published var sortOrder: SortOrder = .descending { didSet { persistPrefs() } }
-    @Published var filters = BrowserFilterState() { didSet { persistPrefs() } }
-    @Published var pinFavorites = true { didSet { persistPrefs() } }
+    var sortField: SortField = .created { didSet { persistPrefs() } }
+    var sortOrder: SortOrder = .descending { didSet { persistPrefs() } }
+    var filters = BrowserFilterState() { didSet { persistPrefs() } }
+    var pinFavorites = true { didSet { persistPrefs() } }
 
     // Compare selection (Phase 4). Pick order is kept.
-    @Published private(set) var compareIDs: [String] = [] { didSet { persistPrefs() } }
-    @Published private(set) var compareLimitNotice: String?
-    @Published var selectedModel: ModelInfo?
-    @Published var showFavoritesOnly = false
-    @Published var showNewThisWeek = false
-    @Published var copiedModelId: String?
+    private(set) var compareIDs: [String] = [] { didSet { persistPrefs() } }
+    private(set) var compareLimitNotice: String?
+    var selectedModel: ModelInfo?
+    var showFavoritesOnly = false
+    var showNewThisWeek = false
+    var copiedModelId: String?
 
-    @Published var favoriteIds: Set<String> = []
-    @Published var newThisWeekCount = 0
+    var favoriteIds: Set<String> = []
+    var newThisWeekCount = 0
 
     // Per-provider endpoints for the selected model
-    @Published var endpoints: [ModelEndpoint] = []
-    @Published var isLoadingEndpoints = false
+    var endpoints: [ModelEndpoint] = []
+    var isLoadingEndpoints = false
 
     /// ID of the selection the current endpoint fetch belongs to. The List
     /// binding writes `selectedModel` directly before `selectModel` runs, so
     /// this internal value — not the binding-mutated property — is the
     /// authoritative transition identity.
-    private var selectedModelId: String?
-    private var endpointTask: Task<Void, Never>?
+    @ObservationIgnored private var selectedModelId: String?
+    @ObservationIgnored private var endpointTask: Task<Void, Never>?
 
     // MARK: Search debounce
 
     static let searchDebounce: Duration = .milliseconds(150)
-    private var searchTask: Task<Void, Never>?
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
 
     /// Applies the field's text now (Return or ↓ before the debounce fires).
     func commitSearchNow() {
@@ -131,9 +127,9 @@ final class BrowserViewModel: ObservableObject {
     // MARK: Catalog-derived caches
 
     private var catalogVersion = 0
-    private var searchIndex = ModelSearchIndex([])
+    @ObservationIgnored private var searchIndex = ModelSearchIndex([])
     private(set) var providerOptions: [String] = ["All Providers"]
-    private var cachedResult: (version: Int, query: BrowserQuery, models: [ModelInfo])?
+    @ObservationIgnored private var cachedResult: (version: Int, query: BrowserQuery, models: [ModelInfo])?
 
     /// Batch-only variants in the catalog (hidden unless the filter shows them).
     private(set) var batchVariantCount = 0
@@ -156,10 +152,10 @@ final class BrowserViewModel: ObservableObject {
 
     // MARK: Row facts cache
 
-    private var rowFactsCache: [String: ModelRowFacts] = [:]
-    private var rowFactsUnit: PriceUnit?
+    @ObservationIgnored private var rowFactsCache: [String: ModelRowFacts] = [:]
+    @ObservationIgnored private var rowFactsUnit: PriceUnit?
     /// How many times row facts were computed (tests).
-    private(set) var rowFactsBuilds = 0
+    @ObservationIgnored private(set) var rowFactsBuilds = 0
 
     /// Row text (description cleaning is several regex passes) built once
     /// per model per catalog and price unit, not on every row render.
@@ -319,7 +315,7 @@ final class BrowserViewModel: ObservableObject {
     }
 
     /// Last favorite/notes write failure, for tests and the toast.
-    @Published private(set) var lastStorageError: String?
+    private(set) var lastStorageError: String?
 
     func toggleFavorite(_ model: ModelInfo) {
         toggleFavorite(id: model.id)
@@ -619,7 +615,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 // MARK: - ContentView
 
 struct ContentView: View {
-    @StateObject private var vm = BrowserViewModel(defaults: .standard)
+    @LazyState private var vm = BrowserViewModel(defaults: .standard)
     // Keep independent, root-owned coordinators so an Agent run survives its
     // view disappearing and does not prevent a simultaneous direct Chat run.
     @StateObject private var agentService = ChatService(loadMode: .agent)

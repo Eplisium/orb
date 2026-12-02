@@ -148,7 +148,7 @@ private struct FilesBadge: View {
     var body: some View { BusyDot(busy: service.isLoading, tint: tint) }
 }
 private struct TestBadge: View {
-    @ObservedObject var runner = StudioServices.shared.testRunner
+    var runner = StudioServices.shared.testRunner
     let tint: Color
     var body: some View { BusyDot(busy: runner.isRunning, tint: tint) }
 }

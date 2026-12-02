@@ -24,13 +24,13 @@ struct SettingsSceneView: View {
 /// Sidebar footer: credits at a glance, opens Settings. Neutral when no
 /// management key is configured (no network is attempted then).
 struct SidebarAccountChip: View {
-    @StateObject private var account: AccountService
+    @LazyState private var account: AccountService
     private var ledger = UsageLedger.shared
     @Environment(\.openSettings) private var openSettings
 
     init() {
         // Review mode must never consult the Keychain: use an empty store.
-        _account = StateObject(wrappedValue: OnboardingGate.isReviewMode()
+        _account = LazyState(wrappedValue: OnboardingGate.isReviewMode()
             ? AccountService(secretStore: InMemoryCredentialStore())
             : AccountService())
     }

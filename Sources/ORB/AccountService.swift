@@ -8,18 +8,19 @@ import Combine
 /// prohibited from them. When no management key is configured the panels lock
 /// with an actionable message and inference (chat) is unaffected.
 @MainActor
-final class AccountService: ObservableObject {
-    @Published var credits: CreditsData?
-    @Published var activity: [ActivityItem] = []
-    @Published var isLoadingCredits = false
-    @Published var isLoadingActivity = false
-    @Published var creditsError: String?
-    @Published var activityError: String?
-    @Published var hasManagementKey = false
+@Observable
+final class AccountService {
+    var credits: CreditsData?
+    var activity: [ActivityItem] = []
+    var isLoadingCredits = false
+    var isLoadingActivity = false
+    var creditsError: String?
+    var activityError: String?
+    var hasManagementKey = false
     /// Public refresh identity for views; never contains credential bytes.
-    @Published private(set) var credentialRevision = UUID()
+    private(set) var credentialRevision = UUID()
     /// When `/credits` last answered successfully for the current key.
-    @Published private(set) var lastCreditsFetch: Date?
+    private(set) var lastCreditsFetch: Date?
 
     /// A balance older than this is refetched when ORB regains focus.
     static let creditsTTL: TimeInterval = 60
@@ -40,7 +41,7 @@ final class AccountService: ObservableObject {
     /// (or empty) account state.
     private var credentialGeneration = 0
     private var observedStoreRevision: UUID?
-    private var credentialObservation: AnyCancellable?
+    @ObservationIgnored private var credentialObservation: AnyCancellable?
 
     private struct FetchFailure: Error {
         let message: String

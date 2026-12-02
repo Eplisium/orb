@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Sort field menu + a separate direction toggle.
 struct BrowserSortControl: View {
-    @ObservedObject var vm: BrowserViewModel
+    @Bindable var vm: BrowserViewModel
 
     var body: some View {
         HStack(spacing: 2) {
@@ -35,7 +35,7 @@ struct BrowserSortControl: View {
 
 /// The single "Filters" popover: capabilities, price, context, providers.
 struct BrowserFiltersPopover: View {
-    @ObservedObject var vm: BrowserViewModel
+    @Bindable var vm: BrowserViewModel
     @State private var providerSearch = ""
 
     private var providers: [String] {
@@ -152,7 +152,7 @@ struct BrowserFiltersPopover: View {
 
 /// Row of active-filter chips with × and "Clear all".
 struct ActiveFilterChips: View {
-    @ObservedObject var vm: BrowserViewModel
+    @Bindable var vm: BrowserViewModel
 
     var body: some View {
         let chips = vm.filters.chips
@@ -216,7 +216,7 @@ struct SkeletonModelList: View {
 }
 
 struct NoResultsView: View {
-    @ObservedObject var vm: BrowserViewModel
+    @Bindable var vm: BrowserViewModel
 
     var body: some View {
         let suggestions = NoResultsSuggestions.make(search: vm.searchText, filters: vm.filters)
@@ -260,7 +260,7 @@ struct NoResultsView: View {
 
 /// Bar shown under the list while models are selected for comparison.
 struct CompareBar: View {
-    @ObservedObject var vm: BrowserViewModel
+    @Bindable var vm: BrowserViewModel
     let open: () -> Void
 
     var body: some View {
@@ -290,7 +290,7 @@ struct CompareBar: View {
 /// Side-by-side comparison. Latency/throughput come from each model's
 /// endpoints, fetched concurrently on demand (public endpoint, no key).
 struct ComparePanel: View {
-    @ObservedObject var vm: BrowserViewModel
+    @Bindable var vm: BrowserViewModel
     let onTestSuite: ([String]) -> Void
     let onClose: () -> Void
     @AppStorage(PriceUnit.defaultsKey) private var priceUnit: PriceUnit = .perMillion

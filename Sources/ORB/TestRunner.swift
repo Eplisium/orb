@@ -144,34 +144,35 @@ enum TestBatchSelection {
 }
 
 @MainActor
-final class TestRunner: ObservableObject {
+@Observable
+final class TestRunner {
     static let unverifiedMessage = "Text response received; scenario criteria require review."
-    @Published var results: [TestRunResult] = []
-    @Published var isRunning = false
-    @Published var runningScenarioId: String?
-    @Published var activityLabel = ""
-    @Published var activityLog: [ActivityEntry] = []
-    @Published var runningModelId: String?
-    @Published var batchCompleted = 0
-    @Published var batchTotal = 0
+    var results: [TestRunResult] = []
+    var isRunning = false
+    var runningScenarioId: String?
+    var activityLabel = ""
+    var activityLog: [ActivityEntry] = []
+    var runningModelId: String?
+    var batchCompleted = 0
+    var batchTotal = 0
     /// Known spend and the active ceiling for the current batch, for the progress bar.
-    @Published var batchSpent = 0.0
-    @Published var batchCeilingUSD: Double?
-    @Published var batchUnreportedRuns = 0
-    @Published var batchNotice: String?
+    var batchSpent = 0.0
+    var batchCeilingUSD: Double?
+    var batchUnreportedRuns = 0
+    var batchNotice: String?
     /// Total stored results; `results` may hold only the newest page.
-    @Published var totalResultCount = 0
+    var totalResultCount = 0
     /// True once the user asked for every stored result.
-    @Published var showsAllResults = false
+    var showsAllResults = false
 
     typealias AgentRun = (String, String, String, URL, String, @escaping @MainActor @Sendable (String) -> Void) async throws -> NativeAgentRunResult
     private let client: any OpenRouterClientProtocol
     private let agentRun: AgentRun?
     private let agentToolExecutor: NativeAgentRunner.ToolExecutor?
     let approvalPresenter = ApprovalPresenter()
-    @Published private(set) var approvalHostID: UUID?
+    private(set) var approvalHostID: UUID?
     private var approvalHosts: [UUID] = []
-    private var activeApprovals: ApprovalCoordinator?
+    @ObservationIgnored private var activeApprovals: ApprovalCoordinator?
     private var activeApprovalRunID: UUID?
 
     /// The shared runner has one sheet owner even when several windows show
@@ -308,7 +309,7 @@ final class TestRunner: ObservableObject {
     private let saveExperiment: (ExperimentRunRecord) -> Void
     private let outputRoot: URL
     private let usageLedger: UsageLedger
-    private var activeTask: Task<Void, Never>?
+    @ObservationIgnored private var activeTask: Task<Void, Never>?
     private var cancellationRequested = false
 
     init(

@@ -1,12 +1,36 @@
 import Foundation
+import Observation
 
 @MainActor
-final class APIService: ObservableObject {
+@Observable
+final class APIService {
     /// The whole public catalog, every output modality (text, image, video,
     /// speech, embeddings, batch-only variants…). The model browser lists
     /// this.
-    @Published var catalog: [ModelInfo] = [] {
-        didSet { chatCatalog = catalog.filter(\.isChatCapable) }
+    var catalog: [ModelInfo] = [] {
+        didSet {
+            chatCatalog = catalog.filter(\.isChatCapable)
+            notifyCatalogListeners()
+        }
+    }
+
+    /// Synchronous catalog-change listeners. The browser view model rebuilds
+    /// its search index here, so the index matches `catalog` before anything
+    /// reads it (this replaces a `$catalog` publisher subscription; plain
+    /// Observation tracking reports a change only before it is stored).
+    @ObservationIgnored private var catalogListeners: [@MainActor ([ModelInfo]) -> Bool] = []
+
+    /// Calls `listener` after every assignment to `catalog`. Return false
+    /// from the listener to stop listening (e.g. once its owner is gone).
+    func addCatalogListener(_ listener: @escaping @MainActor ([ModelInfo]) -> Bool) {
+        catalogListeners.append(listener)
+    }
+
+    private func notifyCatalogListeners() {
+        let current = catalogListeners
+        catalogListeners = []
+        let kept = current.filter { $0(catalog) }
+        catalogListeners = kept + catalogListeners
     }
 
     /// Models that answer `/chat/completions` with text: the subset Chat,
@@ -25,12 +49,12 @@ final class APIService: ObservableObject {
 
     private var chatCatalog: [ModelInfo] = []
 
-    @Published var isLoading = false
-    @Published var errorMessage: String?
+    var isLoading = false
+    var errorMessage: String?
     /// Set when a refresh failed but cached models are being shown (offline).
-    @Published var lastRefreshError: String?
-    @Published var lastRefresh: Date?
-    @Published var endpointsError: String?
+    var lastRefreshError: String?
+    var lastRefresh: Date?
+    var endpointsError: String?
 
     typealias DataLoader = (URL) async throws -> (Data, URLResponse)
 
@@ -55,7 +79,7 @@ final class APIService: ObservableObject {
     private let cacheURL: URL
 
     /// Clock for the endpoint cache; injectable so tests can age entries.
-    var now: () -> Date = Date.init
+    @ObservationIgnored var now: () -> Date = Date.init
 
     init(
         cacheURL: URL? = nil,

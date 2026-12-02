@@ -314,7 +314,7 @@ enum ModelDetailTab: String, CaseIterable, Identifiable {
 
 struct ModelDetailView: View {
     let model: ModelInfo
-    @ObservedObject var viewModel: BrowserViewModel
+    var viewModel: BrowserViewModel
     @EnvironmentObject private var shell: ShellController
     @AppStorage(PriceUnit.defaultsKey) private var priceUnit: PriceUnit = .perMillion
     @State private var notes: String = ""

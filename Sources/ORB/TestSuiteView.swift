@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Text-only models receive a response check; tool models build projects.
 struct TestSuiteView: View {
-    @ObservedObject var viewModel: BrowserViewModel
-    @ObservedObject private var testRunner = StudioServices.shared.testRunner
+    var viewModel: BrowserViewModel
+    private var testRunner = StudioServices.shared.testRunner
 
     @StudioState("TestSuiteView.selectedCategory") private var selectedCategory: TestCategory? = nil
     @StudioState("TestSuiteView.selectedScenario") private var selectedScenario: TestScenario? = nil

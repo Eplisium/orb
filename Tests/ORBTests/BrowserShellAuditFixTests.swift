@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import Foundation
 import SwiftUI
 import Testing
@@ -64,10 +63,6 @@ private func freshDefaults() -> UserDefaults {
     let defaults = UserDefaults(suiteName: name)!
     defaults.removePersistentDomain(forName: name)
     return defaults
-}
-
-private final class AuditPublishCounter: @unchecked Sendable {
-    var value = 0
 }
 
 // MARK: - Model browser
@@ -240,9 +235,10 @@ struct BrowserViewModelAuditTests {
     func loadingStateRepublishes() async {
         let loader = GatedLoader()
         let vm = auditVM(loader)
-        let publishes = AuditPublishCounter()
-        let subscription = vm.objectWillChange.sink { publishes.value += 1 }
-        defer { subscription.cancel() }
+        // What the browser views read: the service's loading state through
+        // the view model.
+        let publishes = ObservationRecorder { vm.api.isLoading }
+        defer { publishes.cancel() }
 
         let refresh = Task { await vm.refresh() }
         let reached10 = await waitUntil { loader.callCount(catalogURL) == 1 }
@@ -250,7 +246,7 @@ struct BrowserViewModelAuditTests {
 
         // The request is still held: nothing else in refresh() has published yet.
         #expect(vm.api.isLoading)
-        #expect(publishes.value > 0)
+        #expect(publishes.changeCount > 0)
 
         loader.release(catalogURL, json: #"{"data":[]}"#)
         await refresh.value
