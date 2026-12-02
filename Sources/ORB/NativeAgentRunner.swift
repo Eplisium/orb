@@ -97,6 +97,7 @@ enum NativeAgentRunner {
             .filter { effectivePolicy.allowsDefinition(name: $0.function.name) }
         let nativeNames = Set(definitions.map(\.function.name))
         definitions += mcpDefinitions.filter { !nativeNames.contains($0.function.name) }
+        ORBLog.agent.info("run start model=\(modelId, privacy: .public) tools=\(definitions.count, privacy: .public) mcpTools=\(mcpDefinitions.count, privacy: .public) maxTurns=\(maximumTurns, privacy: .public)")
 
         let emit: @Sendable (NativeAgentEvent, Date) async -> Void = { event, arrival in
             await NativeAgentRunner.$eventArrival.withValue(arrival) { await onEvent(event) }
@@ -150,6 +151,7 @@ enum NativeAgentRunner {
 
         for turn in 0..<maximumTurns {
             try Task.checkCancellation()
+            let turnStart = ContinuousClock.now
             await onEvent(.modelTurnStarted(turn))
             var request = OpenRouterRequest(
                 apiKey: apiKey, model: modelId, messages: messages,
@@ -217,6 +219,7 @@ enum NativeAgentRunner {
                     for: error, transientAttempts: transientAttempts, strippedAlready: strippedAlready,
                     canStrip: request.messages.contains { $0.reasoningDetails != nil },
                     hasVisibleOutput: !text.isEmpty)
+                Self.logRecovery(action, turn: turn, error: error)
                 switch action {
                 case .fail: throw error
                 case .stripReasoning:
@@ -243,6 +246,7 @@ enum NativeAgentRunner {
             if let usage = usageAccumulator.value { await onEvent(.usage(turn: turn, cumulative: usage)) }
             try Task.checkCancellation()
             await emit(.turnFinished(reason: finishReason), lastArrival)
+            ORBLog.agent.info("turn \(turn, privacy: .public) end finish=\(finishReason ?? "none", privacy: .public) toolCalls=\(fragments.count, privacy: .public) after \(ORBLog.milliseconds(since: turnStart), privacy: .public) ms")
 
             // A call cut off by the output limit (typically a big write_file)
             // is not run, but it must not end the run either: it is answered
@@ -364,6 +368,7 @@ enum NativeAgentRunner {
 
             for call in calls {
                 try Task.checkCancellation()
+                let toolStart = ContinuousClock.now
                 usedTools.append(call.name)
                 displays.append(.init(
                     id: call.id,
@@ -406,17 +411,22 @@ enum NativeAgentRunner {
                         // stale tail after the final output.
                         let (outputStream, outputSink) = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
                         let forwarder = Task { for await tail in outputStream { await onEvent(.toolOutput(call, tail)) } }
+                        let toolInterval = ORBLog.signposter.beginInterval("tool")
                         do {
                             rawResult = try await ToolOutputRelay.$current.withValue({ outputSink.yield($0) }) {
                                 try await AgentHelperUsageCollector.$current.withValue(helperUsage) {
                                     try await executor(call)
                                 }
                             }
+                            ORBLog.signposter.endInterval("tool", toolInterval)
                             outputSink.finish()
                             await forwarder.value
+                            Self.logTool(call.name, known: true, outcome: rawResult.isError ? "error" : "ok", since: toolStart)
                         } catch {
+                            ORBLog.signposter.endInterval("tool", toolInterval)
                             outputSink.finish()
                             forwarder.cancel()
+                            Self.logTool(call.name, known: true, outcome: ORBLog.kind(of: error), since: toolStart)
                             throw error
                         }
                     } else {
@@ -424,12 +434,14 @@ enum NativeAgentRunner {
                             content: "Denied: the user did not approve \"\(call.name)\" for this session.",
                             isError: true
                         )
+                        Self.logTool(call.name, known: true, outcome: "denied-by-user", since: toolStart)
                     }
                 } else {
                     rawResult = NativeAgentToolResult(
                         content: "Denied: tool \"\(call.name)\" is not permitted in this session's mode.",
                         isError: true
                     )
+                    Self.logTool(call.name, known: false, outcome: "denied-by-policy", since: toolStart)
                 }
                 try Task.checkCancellation()
                 // Bound every result before it is stored or displayed.
@@ -450,6 +462,7 @@ enum NativeAgentRunner {
         // output. Instead force one final tool-free turn so the model reports on
         // the work it actually did.
         try Task.checkCancellation()
+        ORBLog.agent.notice("turn budget spent (\(maximumTurns, privacy: .public)); forcing a tool-free summary")
         await onEvent(.finalizing)
         messages.append(.init(
             role: "user",
@@ -495,6 +508,7 @@ enum NativeAgentRunner {
                 for: error, transientAttempts: finalTransientAttempts, strippedAlready: finalStrippedAlready,
                 canStrip: finalRequest.messages.contains { $0.reasoningDetails != nil },
                 hasVisibleOutput: !finalText.isEmpty)
+            Self.logRecovery(action, turn: maximumTurns, error: error)
             switch action {
             case .fail: throw error
             case .stripReasoning:
@@ -530,6 +544,29 @@ enum NativeAgentRunner {
         )
     }
 
+    /// Logs one tool execution. Native tool names are code identifiers and
+    /// public; MCP names embed the user's server name and a policy-denied
+    /// name is whatever the model wrote, so both stay private. Arguments and
+    /// results are never logged.
+    private static func logTool(_ name: String, known: Bool, outcome: String, since start: ContinuousClock.Instant) {
+        let elapsed = ORBLog.milliseconds(since: start)
+        if known, !MCPRegistry.isMCPTool(name) {
+            ORBLog.agent.info("tool name=\(name, privacy: .public) outcome=\(outcome, privacy: .public) after \(elapsed, privacy: .public) ms") // privacy-reviewed: native tool names are code identifiers
+        } else {
+            ORBLog.agent.info("tool name=\(name, privacy: .private) outcome=\(outcome, privacy: .public) after \(elapsed, privacy: .public) ms")
+        }
+    }
+
+    private static func logRecovery(_ action: AgentTurnRecovery.Action, turn: Int, error: any Error) {
+        let label: String
+        switch action {
+        case .fail: label = "fail"
+        case .stripReasoning: label = "strip-reasoning"
+        case .retry: label = "retry"
+        }
+        ORBLog.agent.notice("turn \(turn, privacy: .public) attempt failed error=\(ORBLog.kind(of: error), privacy: .public) recovery=\(label, privacy: .public)")
+    }
+
     /// The id ORB uses for a tool call. A provider id that was already used
     /// earlier in the conversation gets a turn suffix, so every assistant
     /// `tool_calls` entry, its tool message, and its UI card share one id
@@ -560,7 +597,7 @@ enum NativeAgentRunner {
         toolExecutor: ToolExecutor? = nil,
         policy: ToolPolicy? = nil,
         approvals: ApprovalCoordinator? = nil,
-        onActivity: @escaping @MainActor (String) -> Void
+        onActivity: @escaping @MainActor @Sendable (String) -> Void
     ) async throws -> NativeAgentRunResult {
         try await run(
             prompt: prompt, modelId: modelId, apiKey: apiKey, workspace: workspace,

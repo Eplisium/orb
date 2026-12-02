@@ -31,6 +31,23 @@ enum OpenRouterStreamEvent: Equatable, Sendable {
     case done
 }
 
+extension OpenRouterStreamEvent {
+    /// True for the first model output that counts toward time-to-first-token
+    /// (text, thinking, an image, or a tool call on the primary choice).
+    var isFirstTokenCandidate: Bool {
+        switch self {
+        case .contentDelta(let choice, let text), .reasoningDelta(let choice, let text):
+            return choice == 0 && !text.isEmpty
+        case .reasoningDetails(let choice, _), .imageDelta(let choice, _):
+            return choice == 0
+        case .toolCallFragment(let choice, _, _, _, _, _):
+            return choice == 0
+        default:
+            return false
+        }
+    }
+}
+
 enum OpenRouterStreamError: Error, Equatable, LocalizedError {
     case malformedEvent(String)
     case eventTooLarge(limit: Int)

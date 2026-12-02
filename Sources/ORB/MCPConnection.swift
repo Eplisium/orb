@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import CryptoKit
 
 // MARK: - Configuration
@@ -229,28 +230,25 @@ enum MCPToolNaming {
 /// ownership and continuation bookkeeping remain isolated to MCPConnection.
 /// The last few KB a server wrote to stderr. Setup failures ("npm ERR! 404",
 /// "TOKEN is required", Python tracebacks) are only ever reported there.
-final class MCPStderrTail: @unchecked Sendable {
-    private let lock = NSLock()
+final class MCPStderrTail: Sendable {
     private let limit: Int
-    private var data = Data()
+    private let data = Mutex(Data())
 
     init(limit: Int = 4_096) { self.limit = limit }
 
     func append(_ chunk: Data) {
         guard !chunk.isEmpty else { return }
-        lock.lock()
-        data.append(chunk)
-        if data.count > limit { data = Data(data.suffix(limit)) }
-        lock.unlock()
+        data.withLock { data in
+            data.append(chunk)
+            if data.count > limit { data = Data(data.suffix(limit)) }
+        }
     }
 
-    func reset() { lock.lock(); data.removeAll(); lock.unlock() }
+    func reset() { data.withLock { $0.removeAll() } }
 
     /// The last `lines` non-empty lines, each trimmed; empty when silent.
     func lastLines(_ lines: Int = 5) -> String {
-        lock.lock()
-        let text = String(decoding: data, as: UTF8.self)
-        lock.unlock()
+        let text = data.withLock { String(decoding: $0, as: UTF8.self) }
         return text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -265,20 +263,15 @@ final class MCPStderrTail: @unchecked Sendable {
     }
 }
 
-private final class MCPWriteCancellation: @unchecked Sendable {
-    private let lock = NSLock()
-    private var cancelled = false
+private final class MCPWriteCancellation: Sendable {
+    private let cancelled = Mutex(false)
 
     var isCancelled: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return cancelled
+        cancelled.withLock { $0 }
     }
 
     func cancel() {
-        lock.lock()
-        defer { lock.unlock() }
-        cancelled = true
+        cancelled.withLock { $0 = true }
     }
 }
 
@@ -405,12 +398,14 @@ actor MCPConnection {
         let attempt = StartupAttempt()
         startup = attempt
         let cancellation = attempt.cancellation
+        let startedAt = ContinuousClock.now
         try await withTaskCancellationHandler {
             do {
                 try await startTransport(attempt)
                 try checkStartupTransport(attempt)
                 isReady = true
                 finishStartup(attempt, with: .success(()))
+                ORBLog.mcp.info("server started name=\(self.config.name, privacy: .private) tools=\(self.tools.count, privacy: .public) after \(ORBLog.milliseconds(since: startedAt), privacy: .public) ms")
             } catch {
                 // Shutdown may already have resolved this exact attempt while
                 // its owner was suspended. Do not replace that terminal result
@@ -429,6 +424,7 @@ actor MCPConnection {
                 }
                 if startup === attempt { closeTransport(with: failure) }
                 if !(failure is CancellationError) { lastError = failure.localizedDescription }
+                ORBLog.mcp.error("server start failed name=\(self.config.name, privacy: .private) error=\(ORBLog.kind(of: failure), privacy: .public) after \(ORBLog.milliseconds(since: startedAt), privacy: .public) ms")
                 throw failure
             }
         } onCancel: {
@@ -610,6 +606,7 @@ actor MCPConnection {
     }
 
     func shutdown() {
+        if process != nil { ORBLog.mcp.info("server stop name=\(self.config.name, privacy: .private)") }
         closeTransport(with: MCPError.notConnected)
     }
 
@@ -648,6 +645,7 @@ actor MCPConnection {
         // connected process on this same actor.
         guard process === terminated, !isShuttingDown else { return }
         let status = terminated.terminationStatus
+        ORBLog.mcp.error("server exited unexpectedly name=\(self.config.name, privacy: .private) status=\(status, privacy: .public)")
         let error = MCPError.transport(stderrTail.annotate("server exited unexpectedly (exit code \(status))"))
         closeTransport(with: error)
         lastError = stderrTail.annotate("MCP server \"\(config.name)\" exited unexpectedly (exit code \(status)).")
@@ -940,6 +938,9 @@ actor MCPConnection {
     /// Already-sent calls receive a bounded, best-effort cancel notification.
     private func fail(id: Int, with error: Error) {
         guard let request = pending.removeValue(forKey: id) else { return }
+        if case MCPError.timedOut = error {
+            ORBLog.mcp.error("request timed out method=\(request.method, privacy: .public) name=\(self.config.name, privacy: .private)")
+        }
         request.continuation.resume(throwing: error)
         if let index = outbound.firstIndex(where: { $0.id == id }) {
             let partial = outbound[index].offset > 0

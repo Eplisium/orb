@@ -220,6 +220,7 @@ final class JobController: ObservableObject {
             updatedAt: now,
             prompt: prompt
         )
+        ORBLog.jobs.info("job \(record.id, privacy: .private) \(record.kind, privacy: .public) submitted state=\(record.pollingState.rawValue, privacy: .public)")
         persist(record)
         return record
     }
@@ -258,6 +259,7 @@ final class JobController: ObservableObject {
             createdAt: now,
             updatedAt: now
         )
+        ORBLog.jobs.notice("job \(record.id, privacy: .private) \(kind, privacy: .public) submission \(state.rawValue, privacy: .public)")
         persist(record)
         return record
     }
@@ -517,8 +519,12 @@ final class JobController: ObservableObject {
             retryPendingPersistence(id: record.id)
             return
         }
+        let previousState = record.pollingState
         mutate(&record)
         record.updatedAt = Date()
+        if record.pollingState != previousState {
+            ORBLog.jobs.info("job \(record.id, privacy: .private) \(record.kind, privacy: .public) \(previousState.rawValue, privacy: .public) -> \(record.pollingState.rawValue, privacy: .public)")
+        }
         persist(record)
     }
 

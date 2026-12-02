@@ -629,6 +629,7 @@ final class ChatService: ObservableObject {
         )
         if let replacingAssistant { regenerationBackups[context.runID] = replacingAssistant }
         runState = .init(context: context, phase: .connecting)
+        ORBLog.stream.info("run start mode=chat model=\(modelId, privacy: .public) run=\(context.runID, privacy: .public) regenerate=\(replacingAssistant != nil, privacy: .public)")
         activityLabel = "Connecting…"
         streamingContent = ""
         lastError = nil
@@ -683,11 +684,17 @@ final class ChatService: ObservableObject {
             runState.phase = .streaming
             activityLabel = "Streaming…"
             var lastArrival = Date()
+            var loggedFirstToken = false
             for try await timed in stream {
                 try Task.checkCancellation()
                 guard owns(context.runID) else { return }
                 let event = timed.event
                 lastArrival = timed.arrivedAt
+                if !loggedFirstToken, event.isFirstTokenCandidate {
+                    loggedFirstToken = true
+                    let latency = Int(timed.arrivedAt.timeIntervalSince(context.startedAt) * 1_000)
+                    ORBLog.stream.info("run first token mode=chat run=\(context.runID, privacy: .public) after \(latency, privacy: .public) ms")
+                }
                 switch event {
                 case .contentDelta(let choice, let text) where choice == 0:
                     if !text.isEmpty { freezeReasoningDuration(context, at: timed.arrivedAt) }
@@ -953,6 +960,7 @@ final class ChatService: ObservableObject {
                 rows, of: .init(conversation: conversation, agentHistory: agentHistories[context.conversationID] ?? [])
             )
         } catch {
+            ORBLog.db.error("checkpoint save failed error=\(ORBLog.kind(of: error), privacy: .public)")
             lastError = "Could not save conversation: \(error.localizedDescription)"
         }
         lastCheckpoint = now
@@ -968,6 +976,7 @@ final class ChatService: ObservableObject {
     }
 
     private func terminalCleanup(_ context: PlaygroundRunContext) {
+        logRunEnd(context)
         denyPendingApprovals()
         reasoningActiveRunID = nil
         agentContentCoalescer?.cancel()
@@ -993,6 +1002,22 @@ final class ChatService: ObservableObject {
         ) {
             StudioNotifier.shared.finished(section: context.mode.rawValue, title: notice.title, body: notice.body)
         }
+    }
+
+    /// One line per finished run: mode, outcome, finish reason, duration.
+    /// Never the error text (it can echo provider or tool output).
+    private func logRunEnd(_ context: PlaygroundRunContext) {
+        let outcome: String
+        switch runState.phase {
+        case .completed: outcome = "completed"
+        case .failed: outcome = "failed"
+        case .interrupted: outcome = "interrupted"
+        case .idle, .connecting, .streaming, .executingTool, .awaitingApproval, .stopping: outcome = "ended"
+        }
+        let finishReason = conversations.first(where: { $0.id == context.conversationID })?
+            .messages.first(where: { $0.id == context.assistantMessageID })?.finishReason
+        let elapsed = Int(Date().timeIntervalSince(context.startedAt) * 1_000)
+        ORBLog.stream.info("run end mode=\(context.mode.rawValue, privacy: .public) run=\(context.runID, privacy: .public) outcome=\(outcome, privacy: .public) finish=\(finishReason ?? "none", privacy: .public) after \(elapsed, privacy: .public) ms")
     }
 
     /// First-message title, capped at 44 characters with an ellipsis.
@@ -1127,6 +1152,7 @@ final class ChatService: ObservableObject {
         persistRows(conversationID, [userMessage.id, assistant.id])
         let context = PlaygroundRunContext(runID: UUID(), conversationID: conversationID, assistantMessageID: assistant.id, mode: .agent, startedAt: Date())
         runState = .init(context: context, phase: .connecting)
+        ORBLog.stream.info("run start mode=agent model=\(modelId, privacy: .public) run=\(context.runID, privacy: .public)")
         activityLabel = "Thinking…"
         lastError = nil
         streamingContent = ""
@@ -1433,7 +1459,7 @@ final class ChatService: ObservableObject {
 
     private func makeORBControlExecutor() -> @Sendable (String, String) async -> NativeAgentToolResult {
         { [weak self] name, arguments in
-            await MainActor.run { () -> NativeAgentToolResult in
+            await MainActor.run { [weak self] () -> NativeAgentToolResult in
                 guard let self else { return NativeAgentToolResult(content: "ORB is shutting down.", isError: true) }
                 return ORBControlTools.execute(name: name, argumentsJSON: arguments, host: self)
             }

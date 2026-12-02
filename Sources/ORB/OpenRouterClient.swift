@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 struct OpenRouterRequest: Sendable {
     let apiKey: String
@@ -54,7 +55,7 @@ protocol OpenRouterClientProtocol: Sendable {
     func stream(_ request: OpenRouterRequest) async throws -> AsyncThrowingStream<OpenRouterStreamEvent, Error>
 }
 
-struct HTTPStreamResponse: @unchecked Sendable {
+struct HTTPStreamResponse: Sendable {
     let response: URLResponse
     let body: AsyncThrowingStream<Data, Error>
 }
@@ -113,11 +114,23 @@ enum OpenRouterClientError: Error, Equatable, LocalizedError {
 /// so short deltas from fast models sat in the buffer instead of rendering.
 /// `urlSession(_:dataTask:didReceive:)` hands us each chunk exactly as it
 /// arrives off the socket, which is both far cheaper and immediate.
-final class URLSessionStreamingTransport: NSObject, HTTPStreamingTransport, URLSessionDataDelegate, @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuations: [Int: AsyncThrowingStream<Data, Error>.Continuation] = [:]
-    private var responders: [Int: CheckedContinuation<URLResponse, Error>] = [:]
-    private lazy var session = URLSession(configuration: OpenRouterClient.makeConfiguration(), delegate: self, delegateQueue: nil)
+final class URLSessionStreamingTransport: NSObject, HTTPStreamingTransport, URLSessionDataDelegate, Sendable {
+    private struct State {
+        var continuations: [Int: AsyncThrowingStream<Data, Error>.Continuation] = [:]
+        var responders: [Int: CheckedContinuation<URLResponse, Error>] = [:]
+    }
+    private let state = Mutex(State())
+    /// Created on first use because the session needs `self` as its
+    /// delegate. Guarded so concurrent first requests share one session.
+    private let sessionStore = Mutex<URLSession?>(nil)
+    private var session: URLSession {
+        sessionStore.withLock { stored in
+            if let stored { return stored }
+            let created = URLSession(configuration: OpenRouterClient.makeConfiguration(), delegate: self, delegateQueue: nil)
+            stored = created
+            return created
+        }
+    }
 
     override init() { super.init() }
 
@@ -126,9 +139,7 @@ final class URLSessionStreamingTransport: NSObject, HTTPStreamingTransport, URLS
         let identifier = task.taskIdentifier
 
         let body = AsyncThrowingStream<Data, Error>(bufferingPolicy: .unbounded) { continuation in
-            lock.lock()
-            continuations[identifier] = continuation
-            lock.unlock()
+            state.withLock { $0.continuations[identifier] = continuation }
             continuation.onTermination = { [weak self] _ in
                 task.cancel()
                 self?.clear(identifier)
@@ -143,9 +154,7 @@ final class URLSessionStreamingTransport: NSObject, HTTPStreamingTransport, URLS
         // under one lock; exactly one of them may resume the continuation.
         let response: URLResponse = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                lock.lock()
-                responders[identifier] = continuation
-                lock.unlock()
+                state.withLock { $0.responders[identifier] = continuation }
                 if Task.isCancelled {
                     cancelWaitingForResponse(identifier, task: task)
                 } else {
@@ -161,19 +170,18 @@ final class URLSessionStreamingTransport: NSObject, HTTPStreamingTransport, URLS
 
     private func cancelWaitingForResponse(_ identifier: Int, task: URLSessionDataTask) {
         task.cancel()
-        lock.lock()
-        let responder = responders.removeValue(forKey: identifier)
-        let body = continuations.removeValue(forKey: identifier)
-        lock.unlock()
+        let (responder, body) = state.withLock {
+            ($0.responders.removeValue(forKey: identifier), $0.continuations.removeValue(forKey: identifier))
+        }
         responder?.resume(throwing: CancellationError())
         body?.finish(throwing: CancellationError())
     }
 
     private func clear(_ identifier: Int) {
-        lock.lock()
-        continuations[identifier] = nil
-        responders[identifier] = nil
-        lock.unlock()
+        state.withLock {
+            $0.continuations[identifier] = nil
+            $0.responders[identifier] = nil
+        }
     }
 
     // MARK: URLSessionDataDelegate
@@ -184,25 +192,20 @@ final class URLSessionStreamingTransport: NSObject, HTTPStreamingTransport, URLS
         didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
-        lock.lock()
-        let responder = responders.removeValue(forKey: dataTask.taskIdentifier)
-        lock.unlock()
+        let responder = state.withLock { $0.responders.removeValue(forKey: dataTask.taskIdentifier) }
         responder?.resume(returning: response)
         completionHandler(.allow)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        lock.lock()
-        let continuation = continuations[dataTask.taskIdentifier]
-        lock.unlock()
+        let continuation = state.withLock { $0.continuations[dataTask.taskIdentifier] }
         continuation?.yield(data)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        lock.lock()
-        let continuation = continuations.removeValue(forKey: task.taskIdentifier)
-        let responder = responders.removeValue(forKey: task.taskIdentifier)
-        lock.unlock()
+        let (continuation, responder) = state.withLock {
+            ($0.continuations.removeValue(forKey: task.taskIdentifier), $0.responders.removeValue(forKey: task.taskIdentifier))
+        }
 
         // A failure before the response head must fail the awaiting caller.
         if let responder {
@@ -217,7 +220,7 @@ final class URLSessionStreamingTransport: NSObject, HTTPStreamingTransport, URLS
     }
 }
 
-final class OpenRouterClient: OpenRouterClientProtocol, @unchecked Sendable {
+final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
     typealias Sleeper = @Sendable (Duration) async throws -> Void
 
     /// Shared by the streaming transport. Long-lived SSE connections must not
@@ -277,7 +280,25 @@ final class OpenRouterClient: OpenRouterClientProtocol, @unchecked Sendable {
             throw OpenRouterClientError.invalidRequest(error.localizedDescription)
         }
 
-        let raw = try await initialResponse(for: urlRequest, apiKey: request.apiKey)
+        // Signpost interval: request → first token → finish. Never logs the
+        // body, headers, or key; the model ID is public catalog data.
+        let requestStart = ContinuousClock.now
+        let signpostID = ORBLog.signposter.makeSignpostID()
+        let interval = ORBLog.signposter.beginInterval("stream", id: signpostID)
+        let model = request.model
+        ORBLog.network.info("request start model=\(model, privacy: .public) tools=\(request.tools?.count ?? 0, privacy: .public)")
+        let raw: HTTPStreamResponse
+        do {
+            raw = try await initialResponse(for: urlRequest, apiKey: request.apiKey)
+        } catch {
+            var failedStatus = 0
+            if case OpenRouterClientError.http(let status, _, _) = error { failedStatus = status }
+            ORBLog.network.error("request failed model=\(model, privacy: .public) status=\(failedStatus, privacy: .public) error=\(ORBLog.kind(of: error), privacy: .public) after \(ORBLog.milliseconds(since: requestStart), privacy: .public) ms")
+            ORBLog.signposter.endInterval("stream", interval, "failed")
+            throw error
+        }
+        let status = (raw.response as? HTTPURLResponse)?.statusCode ?? 0
+        ORBLog.network.info("response status=\(status, privacy: .public) model=\(model, privacy: .public) after \(ORBLog.milliseconds(since: requestStart), privacy: .public) ms")
 
         return AsyncThrowingStream { continuation in
             let producer = Task {
@@ -285,6 +306,13 @@ final class OpenRouterClient: OpenRouterClientProtocol, @unchecked Sendable {
                 var terminal = false
                 var sawPrimaryFinish = false
                 var finishDeadline: ContinuousClock.Instant?
+                var sawFirstToken = false
+                var finishReason: String?
+                var outcome = "complete"
+                defer {
+                    ORBLog.stream.info("stream end model=\(model, privacy: .public) outcome=\(outcome, privacy: .public) finish=\(finishReason ?? "none", privacy: .public) after \(ORBLog.milliseconds(since: requestStart), privacy: .public) ms")
+                    ORBLog.signposter.endInterval("stream", interval)
+                }
                 do {
                     let iterator = StreamBodyIterator(raw.body)
                     streamLoop: while true {
@@ -309,14 +337,20 @@ final class OpenRouterClient: OpenRouterClientProtocol, @unchecked Sendable {
                         try Task.checkCancellation()
                         for decodedEvent in try decoder.consume(fragment) {
                             let event = sanitized(decodedEvent, secret: request.apiKey)
+                            if !sawFirstToken, event.isFirstTokenCandidate {
+                                sawFirstToken = true
+                                ORBLog.signposter.emitEvent("first token", id: signpostID)
+                                ORBLog.stream.info("first token model=\(model, privacy: .public) after \(ORBLog.milliseconds(since: requestStart), privacy: .public) ms")
+                            }
                             if case .done = event { terminal = true }
-                            if case .finishReason(let choice, _) = event, choice == 0 {
+                            if case .finishReason(let choice, let reason) = event, choice == 0 {
+                                finishReason = reason
                                 sawPrimaryFinish = true
                                 if finishDeadline == nil, let finishGraceTimeout {
                                     finishDeadline = ContinuousClock.now.advanced(by: finishGraceTimeout)
                                 }
                             }
-                            if case .apiError = event { terminal = true }
+                            if case .apiError = event { terminal = true; outcome = "apiError" }
                             continuation.yield(event)
                         }
                         if terminal { break streamLoop }
@@ -328,12 +362,15 @@ final class OpenRouterClient: OpenRouterClientProtocol, @unchecked Sendable {
                         // must not turn a complete answer into an error.
                         continuation.finish()
                     } else {
+                        outcome = "abruptEOF"
                         _ = try decoder.finish()
                         continuation.finish(throwing: OpenRouterClientError.abruptEOF)
                     }
                 } catch is CancellationError {
+                    outcome = "cancelled"
                     continuation.finish(throwing: CancellationError())
                 } catch {
+                    outcome = ORBLog.kind(of: error)
                     continuation.finish(throwing: sanitized(error, secret: request.apiKey))
                 }
             }
@@ -395,6 +432,7 @@ final class OpenRouterClient: OpenRouterClientProtocol, @unchecked Sendable {
                 throw CancellationError()
             } catch {
                 if retry < retryPolicy.maxRetries, isTransientTransport(error) {
+                    ORBLog.network.notice("request retry \(retry + 1, privacy: .public) after transport error \(ORBLog.kind(of: error), privacy: .public)")
                     try await sleeper(try backoff(for: retry, retryAfter: nil))
                     retry += 1
                     continue
@@ -425,6 +463,7 @@ final class OpenRouterClient: OpenRouterClientProtocol, @unchecked Sendable {
                 retryAfter: retryAfter
             )
             if retry < retryPolicy.maxRetries, isTransientStatus(response.statusCode) {
+                ORBLog.network.notice("request retry \(retry + 1, privacy: .public) after status \(response.statusCode, privacy: .public)")
                 try await sleeper(try backoff(for: retry, retryAfter: retryAfter))
                 retry += 1
                 continue

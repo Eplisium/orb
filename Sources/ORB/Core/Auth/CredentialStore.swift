@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import Combine
+import Synchronization
 
 // MARK: - Credential roles and profiles
 //
@@ -54,23 +55,22 @@ struct CredentialProfile: Codable, Sendable, Equatable, Identifiable {
 /// opaque revisions and reference names are retained/emitted, never secrets
 /// or key-derived hashes. Each in-memory store has its own isolated source;
 /// all wrappers of the production Keychain share one source.
+///
+/// Remains `@unchecked Sendable`: Combine's `PassthroughSubject` is not
+/// `Sendable`, although `send` is documented as thread-safe.
 final class CredentialChanges: @unchecked Sendable {
     static let keychain = CredentialChanges()
-    private let lock = NSLock()
-    private var revisions: [String: UUID] = [:]
+    private let revisions = Mutex<[String: UUID]>([:])
     private let subject = PassthroughSubject<String, Never>()
 
     var publisher: AnyPublisher<String, Never> { subject.eraseToAnyPublisher() }
 
     func revision(for reference: String) -> UUID? {
-        lock.lock(); defer { lock.unlock() }
-        return revisions[reference]
+        revisions.withLock { $0[reference] }
     }
 
     func recordChange(for reference: String) {
-        lock.lock()
-        revisions[reference] = UUID()
-        lock.unlock()
+        revisions.withLock { $0[reference] = UUID() }
         // Subscribers can re-read presence/revisions; never call them locked.
         subject.send(reference)
     }
@@ -109,11 +109,16 @@ struct KeychainCredentialStore: CredentialSecretStore {
     }
 
     func saveSecret(_ secret: String, forReference reference: String) -> String? {
-        KeychainSecrets.save(reference, secret)
+        let failure = KeychainSecrets.save(reference, secret)
+        // The diagnostic string is not logged: only that the save failed.
+        if failure != nil { ORBLog.auth.error("credential save failed (reference \(reference, privacy: .private))") }
+        return failure
     }
 
     func deleteSecret(forReference reference: String) -> Bool {
-        KeychainSecrets.delete(reference)
+        let removed = KeychainSecrets.delete(reference)
+        if !removed { ORBLog.auth.error("credential delete not verified (reference \(reference, privacy: .private))") }
+        return removed
     }
 
     func hasSecret(forReference reference: String) -> Bool {
@@ -122,45 +127,34 @@ struct KeychainCredentialStore: CredentialSecretStore {
 }
 
 /// Test double. No Keychain, no filesystem, nothing shared between instances.
-final class InMemoryCredentialStore: CredentialSecretStore, @unchecked Sendable {
-    private let lock = NSLock()
-    private var secrets: [String: String] = [:]
+final class InMemoryCredentialStore: CredentialSecretStore, Sendable {
+    private let secrets = Mutex<[String: String]>([:])
     let credentialChanges: CredentialChanges? = CredentialChanges()
 
     func secret(forReference reference: String) -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        return secrets[reference]
+        secrets.withLock { $0[reference] }
     }
 
     func saveSecret(_ secret: String, forReference reference: String) -> String? {
-        lock.lock()
-        secrets[reference] = secret
-        lock.unlock()
+        secrets.withLock { $0[reference] = secret }
         credentialChanges?.recordChange(for: reference)
         return nil
     }
 
     func deleteSecret(forReference reference: String) -> Bool {
-        lock.lock()
-        secrets.removeValue(forKey: reference)
-        lock.unlock()
+        _ = secrets.withLock { $0.removeValue(forKey: reference) }
         credentialChanges?.recordChange(for: reference)
         return true // absent afterwards, whether or not it existed
     }
 
     func hasSecret(forReference reference: String) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return secrets[reference] != nil
+        secrets.withLock { $0[reference] != nil }
     }
 
     /// Test-only snapshot of every stored secret, for assertions about where
     /// secrets did and did not land.
     var allSecrets: [String: String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return secrets
+        secrets.withLock { $0 }
     }
 }
 

@@ -563,18 +563,17 @@ actor MCPRegistry {
     /// Used by the settings UI's "Test" button.
     func probe(_ config: MCPServerConfig) async -> Result<MCPProbeReport, Error> {
         let connection = MCPConnection(config: config)
+        // A probe never keeps its process, on success or failure.
+        defer { await connection.shutdown() }
         do {
             try await connection.connect()
-            let report = MCPProbeReport(
+            return .success(MCPProbeReport(
                 serverInfo: await connection.serverInfo,
                 tools: await connection.tools,
                 resources: await connection.resources,
                 prompts: await connection.prompts
-            )
-            await connection.shutdown()
-            return .success(report)
+            ))
         } catch {
-            await connection.shutdown()
             return .failure(error)
         }
     }

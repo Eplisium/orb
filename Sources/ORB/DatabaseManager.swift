@@ -1,28 +1,29 @@
 import Foundation
 import SQLite3
 import Darwin
+import Synchronization
 
-private final class TestDatabaseCleanupRegistry: @unchecked Sendable {
+private final class TestDatabaseCleanupRegistry: Sendable {
     static let shared = TestDatabaseCleanupRegistry()
 
-    private let lock = NSLock()
-    private var paths: Set<String> = []
-    private var registeredExitHandler = false
+    private struct State {
+        var paths: Set<String> = []
+        var registeredExitHandler = false
+    }
+    private let state = Mutex(State())
 
     func register(_ path: String) {
-        lock.lock()
-        paths.insert(path)
-        if !registeredExitHandler {
-            registeredExitHandler = true
-            atexit(cleanupORBTestDatabasesAtExit)
+        state.withLock { state in
+            state.paths.insert(path)
+            if !state.registeredExitHandler {
+                state.registeredExitHandler = true
+                atexit(cleanupORBTestDatabasesAtExit)
+            }
         }
-        lock.unlock()
     }
 
     func unregister(_ path: String) {
-        lock.lock()
-        paths.remove(path)
-        lock.unlock()
+        _ = state.withLock { $0.paths.remove(path) }
     }
 
     func cleanup(_ path: String) {
@@ -31,10 +32,11 @@ private final class TestDatabaseCleanupRegistry: @unchecked Sendable {
     }
 
     func cleanup() {
-        lock.lock()
-        let registeredPaths = paths
-        paths.removeAll()
-        lock.unlock()
+        let registeredPaths = state.withLock { state in
+            let registered = state.paths
+            state.paths.removeAll()
+            return registered
+        }
         for path in registeredPaths { removeFiles(at: path) }
     }
 
@@ -141,15 +143,20 @@ final class DatabaseManager: @unchecked Sendable {
             if let connectionMutex { sqlite3_mutex_enter(connectionMutex) }
             defer { if let connectionMutex { sqlite3_mutex_leave(connectionMutex) } }
             guard sqlite3_get_autocommit(db) != 0 else {
+                ORBLog.db.fault("transaction refused: one is already open on this connection")
                 throw DatabaseManagerError.operationFailed("A transaction is already open on this connection")
             }
+            let interval = ORBLog.signposter.beginInterval("db transaction")
+            defer { ORBLog.signposter.endInterval("db transaction", interval) }
             try execChecked("BEGIN IMMEDIATE;")
             do {
                 let result = try work()
                 try execChecked("COMMIT;")
                 return result
             } catch {
+                let code = sqlite3_extended_errcode(db)
                 try? execChecked("ROLLBACK;")
+                ORBLog.db.error("transaction rolled back error=\(ORBLog.kind(of: error), privacy: .public) sqlite=\(code, privacy: .public)")
                 throw error
             }
         }
@@ -288,7 +295,9 @@ final class DatabaseManager: @unchecked Sendable {
         // FULLMUTEX: the connection is used from the main thread and from
         // background tasks (AssetStore, agent memory), so the SQLite API
         // itself must be serialized. System SQLite here is THREADSAFE=2.
-        if sqlite3_open_v2(dbPath, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) != SQLITE_OK {
+        let openResult = sqlite3_open_v2(dbPath, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil)
+        if openResult != SQLITE_OK {
+            ORBLog.db.error("open failed sqlite=\(openResult, privacy: .public) path=\(self.dbPath, privacy: .private); using in-memory fallback")
             let failed = db
             let msg = failed.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
             sqlite3_close(failed)
@@ -316,7 +325,9 @@ final class DatabaseManager: @unchecked Sendable {
         // version write) can modify the file. A newer ORB's database is left
         // byte-for-byte untouched: this build must not run old code over
         // tables it does not understand or stamp the version back down.
-        if let stored = Self.storedSchemaVersion(db), stored > Self.schemaVersion {
+        let storedVersion = Self.storedSchemaVersion(db)
+        if let stored = storedVersion, stored > Self.schemaVersion {
+            ORBLog.db.error("refusing newer schema \(stored, privacy: .public) > \(Self.schemaVersion, privacy: .public); left untouched")
             sqlite3_close(db)
             db = nil
             let opened = sqlite3_open_v2(":memory:", &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK
@@ -334,6 +345,7 @@ final class DatabaseManager: @unchecked Sendable {
         }
         exec("PRAGMA journal_mode=WAL;")
         exec("PRAGMA foreign_keys=ON;")
+        ORBLog.db.info("opened schema=\(storedVersion ?? -1, privacy: .public) path=\(self.dbPath, privacy: .private)")
     }
 
     /// `PRAGMA user_version`, or nil when it cannot be read (an unreadable or
@@ -624,8 +636,10 @@ final class DatabaseManager: @unchecked Sendable {
             // Media columns (jobs.prompt / jobs.saved_creation_id); additive, no version bump.
             try migrateMediaColumns()
             // Never lower the stamp (openDatabase already refused newer files).
-            if (Self.storedSchemaVersion(db) ?? 0) < Self.schemaVersion {
+            let previousVersion = Self.storedSchemaVersion(db) ?? 0
+            if previousVersion < Self.schemaVersion {
                 try execChecked("PRAGMA user_version=\(Self.schemaVersion);")
+                ORBLog.db.notice("migrated schema \(previousVersion, privacy: .public) -> \(Self.schemaVersion, privacy: .public)")
             }
         } catch {
             // A failed migration must never take the app down. Swap in a
@@ -637,6 +651,7 @@ final class DatabaseManager: @unchecked Sendable {
             let primaryCode = db.map { sqlite3_errcode($0) & 0xFF } ?? SQLITE_OK
             let isCorruption = primaryCode == SQLITE_CORRUPT || primaryCode == SQLITE_NOTADB
             let isContention = primaryCode == SQLITE_BUSY || primaryCode == SQLITE_LOCKED
+            ORBLog.db.error("migration failed sqlite=\(primaryCode, privacy: .public) corruption=\(isCorruption, privacy: .public) contention=\(isContention, privacy: .public) retry=\(retryingAfterFailure, privacy: .public); using in-memory fallback")
             sqlite3_close(db)
             db = nil
             var backupPath: String?
@@ -644,9 +659,11 @@ final class DatabaseManager: @unchecked Sendable {
             if isCorruption && !retryingAfterFailure && dbPath != ":memory:" {
                 do {
                     let copiedPath = try recoveryBackup.preserve(at: URL(fileURLWithPath: dbPath)).path
+                    ORBLog.db.notice("corruption backup verified at \(copiedPath, privacy: .private)")
                     backupPath = copiedPath
                     preservationDetail = "The database and all observed sidecars were copied and byte-verified at \(copiedPath)."
                 } catch {
+                    ORBLog.db.error("corruption backup incomplete error=\(ORBLog.kind(of: error), privacy: .public)")
                     preservationDetail = "Corruption backup incomplete; no complete verified copy is available. \(error.localizedDescription)."
                 }
                 preservationDetail += " Original files were not moved or deleted by backup recovery and remain at their original paths; ORB will not replace them with a fresh disk database on relaunch. Copies are not a guaranteed consistent SQLite snapshot with a concurrent writer and are not guaranteed durable after power loss."

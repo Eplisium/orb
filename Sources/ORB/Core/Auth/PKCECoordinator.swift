@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Security
 
 // MARK: - PKCE authentication (documented OpenRouter OAuth flow)
@@ -268,77 +269,80 @@ struct OpenRouterPKCEExchangeTransport: PKCEExchangeTransport {
 /// waiter. Connections that carry no parseable HTTP head (e.g. speculative
 /// browser preconnects) are closed without affecting the flow; the first
 /// parseable request decides the flow's outcome.
-final class PKCELoopbackListener: @unchecked Sendable {
-    private let lock = NSLock()
-    private var listenFD: Int32 = -1
-    private var port: UInt16?
-    private var waiter: CheckedContinuation<PKCECallbackRequest, Error>?
-    private var pendingRequest: PKCECallbackRequest?
-    private var waitFinished = false
+final class PKCELoopbackListener: Sendable {
+    private struct State {
+        var listenFD: Int32 = -1
+        var port: UInt16?
+        var waiter: CheckedContinuation<PKCECallbackRequest, Error>?
+        var pendingRequest: PKCECallbackRequest?
+        var waitFinished = false
+    }
+    private let state = Mutex(State())
 
     /// Binds the loopback listener and starts the accept loop. Returns the
     /// OS-selected port.
     func start() throws -> UInt16 {
-        lock.lock()
-        defer { lock.unlock() }
-        if let port { return port }
+        try state.withLock { state throws -> UInt16 in
+            if let port = state.port { return port }
 
-        let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
-        guard fd >= 0 else {
-            throw PKCEError.listenerUnavailable("socket() failed (errno \(errno)).")
-        }
-        var yes: Int32 = 1
-        _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
-
-        var addr = sockaddr_in()
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = 0 // OS-selected port
-        addr.sin_addr.s_addr = inet_addr("127.0.0.1") // loopback only: the callback is never reachable off-device
-        let bindResult = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            let fd = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+            guard fd >= 0 else {
+                throw PKCEError.listenerUnavailable("socket() failed (errno \(errno)).")
             }
-        }
-        guard bindResult == 0, Darwin.listen(fd, 8) == 0 else {
-            let code = errno
-            close(fd)
-            throw PKCEError.listenerUnavailable("could not bind a loopback callback port (errno \(code)).")
-        }
+            var yes: Int32 = 1
+            _ = Darwin.setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
 
-        var bound = sockaddr_in()
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        _ = withUnsafeMutablePointer(to: &bound) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                getsockname(fd, $0, &length)
+            var addr = sockaddr_in()
+            addr.sin_family = sa_family_t(AF_INET)
+            addr.sin_port = 0 // OS-selected port
+            addr.sin_addr.s_addr = inet_addr("127.0.0.1") // loopback only: the callback is never reachable off-device
+            let bindResult = withUnsafePointer(to: &addr) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
             }
+            guard bindResult == 0, Darwin.listen(fd, 8) == 0 else {
+                let code = errno
+                close(fd)
+                throw PKCEError.listenerUnavailable("could not bind a loopback callback port (errno \(code)).")
+            }
+
+            var bound = sockaddr_in()
+            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            _ = withUnsafeMutablePointer(to: &bound) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    getsockname(fd, $0, &length)
+                }
+            }
+            let selected = UInt16(bigEndian: bound.sin_port)
+            state.port = selected
+            state.listenFD = fd
+            Thread.detachNewThread { [weak self] in
+                self?.acceptLoop(fd: fd)
+            }
+            return selected
         }
-        let selected = UInt16(bigEndian: bound.sin_port)
-        port = selected
-        listenFD = fd
-        Thread.detachNewThread { [weak self] in
-            self?.acceptLoop(fd: fd)
-        }
-        return selected
     }
 
     /// Awaits the first parsed callback request. Exactly one of {delivery,
     /// stop, timeout} resolves the wait.
     func awaitRequest() async throws -> PKCECallbackRequest {
         try await withCheckedThrowingContinuation { continuation in
-            lock.lock()
-            if waitFinished {
-                lock.unlock()
-                continuation.resume(throwing: PKCEError.listenerStopped)
-                return
+            enum Resolution { case stopped, pending(PKCECallbackRequest), waiting }
+            let resolution: Resolution = state.withLock { state in
+                if state.waitFinished { return .stopped }
+                if let pending = state.pendingRequest {
+                    state.waitFinished = true
+                    return .pending(pending)
+                }
+                state.waiter = continuation
+                return .waiting
             }
-            if let pending = pendingRequest {
-                waitFinished = true
-                lock.unlock()
-                continuation.resume(returning: pending)
-                return
+            switch resolution {
+            case .stopped: continuation.resume(throwing: PKCEError.listenerStopped)
+            case .pending(let pending): continuation.resume(returning: pending)
+            case .waiting: break
             }
-            waiter = continuation
-            lock.unlock()
         }
     }
 
@@ -346,32 +350,30 @@ final class PKCELoopbackListener: @unchecked Sendable {
     /// stored even when no waiter exists yet, so the callback may arrive
     /// before `awaitRequest` is entered.
     func deliver(_ request: PKCECallbackRequest) {
-        lock.lock()
-        if waitFinished {
-            lock.unlock()
-            return
+        let waiter: CheckedContinuation<PKCECallbackRequest, Error>? = state.withLock { state in
+            if state.waitFinished { return nil }
+            if let waiter = state.waiter {
+                state.waitFinished = true
+                state.waiter = nil
+                return waiter
+            }
+            state.pendingRequest = request
+            return nil
         }
-        if let waiter {
-            waitFinished = true
-            self.waiter = nil
-            lock.unlock()
-            waiter.resume(returning: request)
-            return
-        }
-        pendingRequest = request
-        lock.unlock()
+        waiter?.resume(returning: request)
     }
 
     /// Resolves any pending wait with `error` and closes the listening
     /// socket (idempotent; used for timeout, stop, and cancellation).
     func failWait(_ error: Error) {
-        lock.lock()
-        waitFinished = true
-        let waiter = self.waiter
-        self.waiter = nil
-        let fd = listenFD
-        listenFD = -1
-        lock.unlock()
+        let (waiter, fd) = state.withLock { state in
+            state.waitFinished = true
+            let waiter = state.waiter
+            state.waiter = nil
+            let fd = state.listenFD
+            state.listenFD = -1
+            return (waiter, fd)
+        }
         if fd >= 0 { close(fd) }
         waiter?.resume(throwing: error)
     }
@@ -381,9 +383,7 @@ final class PKCELoopbackListener: @unchecked Sendable {
     }
 
     var isStopped: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return listenFD == -1
+        state.withLock { $0.listenFD == -1 }
     }
 
     // MARK: Accept loop and connection handling (listener thread pool)
@@ -504,7 +504,7 @@ final class PKCELoopbackListener: @unchecked Sendable {
 ///
 /// Every outcome — success, typed failure, timeout, cancellation — shuts the
 /// listener down.
-final class PKCECoordinator: @unchecked Sendable {
+final class PKCECoordinator: Sendable {
     static let authorizeBase = URL(string: "https://openrouter.ai/auth")!
     static let callbackHost = "127.0.0.1"
     static let callbackPath = "/callback"
@@ -520,12 +520,14 @@ final class PKCECoordinator: @unchecked Sendable {
     private let workspaceID: String?
     private let requiredWorkspaceID: String?
 
-    private let lock = NSLock()
-    private var listener: PKCELoopbackListener?
-    private var callbackPort: UInt16?
-    private var sessionVerifier: String?
-    private var sessionState: String?
-    private var stateConsumed = false
+    private struct Session {
+        var listener: PKCELoopbackListener?
+        var callbackPort: UInt16?
+        var verifier: String?
+        var state: String?
+        var stateConsumed = false
+    }
+    private let session = Mutex(Session())
 
     init(
         store: any CredentialSecretStore,
@@ -546,14 +548,12 @@ final class PKCECoordinator: @unchecked Sendable {
     }
 
     deinit {
-        listener?.stop()
+        session.withLock { $0.listener }?.stop()
     }
 
     /// True while a callback listener is bound (a flow is in progress).
     var isListenerRunning: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return listener != nil
+        session.withLock { $0.listener != nil }
     }
 
     // MARK: Step 1 — authorize URL
@@ -570,25 +570,28 @@ final class PKCECoordinator: @unchecked Sendable {
             throw error
         }
 
-        lock.lock()
-        guard listener == nil else {
-            lock.unlock()
+        let claimed = session.withLock { session in
+            guard session.listener == nil else { return false }
+            session.listener = fresh
+            session.callbackPort = port
+            session.stateConsumed = false
+            return true
+        }
+        guard claimed else {
             fresh.stop()
+            ORBLog.auth.notice("PKCE flow rejected: a session is already active")
             throw PKCEError.sessionAlreadyActive
         }
-        listener = fresh
-        callbackPort = port
-        stateConsumed = false
-        lock.unlock()
 
         do {
             let verifier = try PKCEMaterial.generateVerifier()
             let state = try PKCEMaterial.generateState()
             let challenge = PKCEMaterial.s256Challenge(forVerifier: verifier)
-            lock.lock()
-            sessionVerifier = verifier
-            sessionState = state
-            lock.unlock()
+            session.withLock { session in
+                session.verifier = verifier
+                session.state = state
+            }
+            ORBLog.auth.info("PKCE flow started")
             return try Self.authorizeURL(
                 callbackPort: port,
                 state: state,
@@ -660,11 +663,13 @@ final class PKCECoordinator: @unchecked Sendable {
         defer { finishSession(matching: activeListener) }
 
         // A stale callback can never be accepted later: bound the wait.
-        let timeout = DispatchWorkItem { activeListener.failWait(PKCEError.callbackTimeout) }
-        DispatchQueue.global().asyncAfter(
-            deadline: .now() + Self.timeInterval(for: callbackTimeout),
-            execute: timeout
-        )
+        let callbackTimeout = callbackTimeout
+        let timeout = Task {
+            try? await Task.sleep(for: callbackTimeout)
+            guard !Task.isCancelled else { return }
+            ORBLog.auth.notice("PKCE callback timed out")
+            activeListener.failWait(PKCEError.callbackTimeout)
+        }
         defer { timeout.cancel() }
 
         let wire: PKCECallbackRequest
@@ -684,7 +689,13 @@ final class PKCECoordinator: @unchecked Sendable {
         // validation so a replayed callback cannot even reach ORB.
         activeListener.stop()
 
-        let code = try validateCallback(wire)
+        let code: String
+        do {
+            code = try validateCallback(wire)
+        } catch {
+            ORBLog.auth.error("PKCE callback rejected: \(ORBLog.kind(of: error), privacy: .public)")
+            throw error
+        }
 
         let result: PKCEKeyExchangeResult
         do {
@@ -696,16 +707,23 @@ final class PKCECoordinator: @unchecked Sendable {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw Self.redactExchangeError(error, secrets: [code, verifier])
+            let redacted = Self.redactExchangeError(error, secrets: [code, verifier])
+            ORBLog.auth.error("PKCE exchange failed: \(ORBLog.kind(of: redacted), privacy: .public)")
+            throw redacted
         }
-        return try deliverKey(result.key)
+        do {
+            let reference = try deliverKey(result.key)
+            ORBLog.auth.info("PKCE flow completed")
+            return reference
+        } catch {
+            ORBLog.auth.error("PKCE key delivery failed: \(ORBLog.kind(of: error), privacy: .public)")
+            throw error
+        }
     }
 
     /// Stops the listener and clears the session so a new flow can start.
     func cancel() {
-        lock.lock()
-        let active = listener
-        lock.unlock()
+        let active = session.withLock { $0.listener }
         guard let active else { return }
         finishSession(matching: active)
     }
@@ -717,46 +735,46 @@ final class PKCECoordinator: @unchecked Sendable {
     /// and only then the code. Success consumes the correlation state — the
     /// SECOND call, even with a perfectly matching callback, is a replay.
     func validateCallback(_ request: PKCECallbackRequest) throws -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let port = callbackPort, let state = sessionState else {
-            throw PKCEError.sessionNotStarted
-        }
-        guard !stateConsumed else {
-            throw PKCEError.replayedCallback
-        }
+        try session.withLock { session throws -> String in
+            guard let port = session.callbackPort, let state = session.state else {
+                throw PKCEError.sessionNotStarted
+            }
+            guard !session.stateConsumed else {
+                throw PKCEError.replayedCallback
+            }
 
-        // 1. Origin: exactly the loopback origin ORB registered. The listener
-        //    only speaks plaintext HTTP on 127.0.0.1, so scheme and host are
-        //    pinned by construction; the Host header must match exactly.
-        let expectedHost = "\(Self.callbackHost):\(port)"
-        guard let host = request.hostHeader?
-            .trimmingCharacters(in: .whitespaces)
-            .lowercased(),
-            host == expectedHost else {
-            throw PKCEError.callbackOriginRejected
-        }
+            // 1. Origin: exactly the loopback origin ORB registered. The listener
+            //    only speaks plaintext HTTP on 127.0.0.1, so scheme and host are
+            //    pinned by construction; the Host header must match exactly.
+            let expectedHost = "\(Self.callbackHost):\(port)"
+            guard let host = request.hostHeader?
+                .trimmingCharacters(in: .whitespaces)
+                .lowercased(),
+                host == expectedHost else {
+                throw PKCEError.callbackOriginRejected
+            }
 
-        // 2. Path: exactly the documented callback path ORB registered.
-        guard request.path == Self.callbackPath else {
-            throw PKCEError.callbackPathRejected
-        }
+            // 2. Path: exactly the documented callback path ORB registered.
+            guard request.path == Self.callbackPath else {
+                throw PKCEError.callbackPathRejected
+            }
 
-        // 3. One-time correlation: ORB's state token, present exactly once,
-        //    matching exactly.
-        let states = request.queryItems.filter { $0.name == "state" }.compactMap(\.value)
-        guard states.count == 1, states[0] == state else {
-            throw PKCEError.stateMismatch
-        }
+            // 3. One-time correlation: ORB's state token, present exactly once,
+            //    matching exactly.
+            let states = request.queryItems.filter { $0.name == "state" }.compactMap(\.value)
+            guard states.count == 1, states[0] == state else {
+                throw PKCEError.stateMismatch
+            }
 
-        // 4. The authorization code, present exactly once.
-        let codes = request.queryItems.filter { $0.name == "code" }.compactMap(\.value)
-        guard codes.count == 1, !codes[0].isEmpty else {
-            throw PKCEError.missingCode
-        }
+            // 4. The authorization code, present exactly once.
+            let codes = request.queryItems.filter { $0.name == "code" }.compactMap(\.value)
+            guard codes.count == 1, !codes[0].isEmpty else {
+                throw PKCEError.missingCode
+            }
 
-        stateConsumed = true
-        return codes[0]
+            session.stateConsumed = true
+            return codes[0]
+        }
     }
 
     // MARK: Delivery
@@ -783,24 +801,18 @@ final class PKCECoordinator: @unchecked Sendable {
         let verifier: String?
     }
 
-    /// Synchronous lock scope (NSLock.unlock is unavailable in async contexts).
+    /// Synchronous lock scope, kept out of the async caller.
     private func sessionSnapshot() -> SessionSnapshot {
-        lock.lock()
-        defer { lock.unlock() }
-        return SessionSnapshot(listener: listener, verifier: sessionVerifier)
+        session.withLock { SessionSnapshot(listener: $0.listener, verifier: $0.verifier) }
     }
 
     private func finishSession(matching finished: PKCELoopbackListener) {
         finished.stop()
-        lock.lock()
-        if listener === finished {
-            listener = nil
-            callbackPort = nil
-            sessionVerifier = nil
-            sessionState = nil
-            stateConsumed = false
+        session.withLock { session in
+            if session.listener === finished {
+                session = Session()
+            }
         }
-        lock.unlock()
     }
 
     /// Scrubs the code and verifier out of any exchange error before it can
@@ -818,11 +830,6 @@ final class PKCECoordinator: @unchecked Sendable {
                 message: PKCESecretRedactor.redact(error.localizedDescription, secrets: secrets)
             )
         }
-    }
-
-    private static func timeInterval(for duration: Duration) -> TimeInterval {
-        let components = duration.components
-        return TimeInterval(components.seconds) + TimeInterval(components.attoseconds) / 1e18
     }
 }
 
