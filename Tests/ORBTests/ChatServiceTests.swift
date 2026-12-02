@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 import Testing
 @testable import ORB
 
@@ -146,6 +145,31 @@ struct ChatServiceTests {
         let deadline = ContinuousClock.now + timeout
         while service.isStreaming, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
         #expect(!service.isStreaming)
+    }
+
+    @Test("status and timing changes do not invalidate a reader of conversations only")
+    func perPropertyTracking() {
+        let (service, _, _) = service(scripts: [])
+        let first = service.newConversation(modelId: "fixture/model", mode: .chat)
+        _ = service.newConversation(modelId: "fixture/model", mode: .agent)
+        // A sidebar-style reader: only `conversations`.
+        let list = ObservationRecorder { service.conversations.map(\.id) }
+        defer { list.cancel() }
+        // A status-style reader, to prove the changes below are observable.
+        let status = ObservationRecorder { (service.activityLabel, service.tokensPerSecond) }
+        defer { status.cancel() }
+
+        service.activityLabel = "Thinking…"
+        service.tokensPerSecond = 42
+        service.streamingContent = "partial"
+        service.lastError = "fixture failure"
+        service.selectConversation(first)
+
+        #expect(status.changeCount == 2)
+        #expect(list.changeCount == 0, "a conversations-only reader must ignore status, timing and selection")
+
+        _ = service.newConversation(modelId: "fixture/other", mode: .agent)
+        #expect(list.changeCount >= 1, "a new conversation must still reach the reader")
     }
 
     @Test("Agent transcript preserves reasoning, commentary, tool, reasoning, answer order")
@@ -454,9 +478,8 @@ struct ChatServiceTests {
         let pieces = (0..<1_000).map { "segment-\($0)-body," }
         let events = pieces.map { OpenRouterStreamEvent.contentDelta(choiceIndex: 0, text: $0) } + [.done]
         let (service, _, _) = service(scripts: [.init(events: events)])
-        var phasePublishes = 0
-        let subscription = service.$runState.sink { _ in phasePublishes += 1 }
-        defer { subscription.cancel() }
+        let phaseObservations = ObservationRecorder { service.runState }
+        defer { phaseObservations.cancel() }
 
         let started = ContinuousClock.now
         await service.sendAgentMessage(
@@ -472,7 +495,7 @@ struct ChatServiceTests {
         #expect(service.contentPublishCount <= ChatServiceTestsCadence.bound(
             elapsed: elapsed, characters: pieces.joined().count, overhead: 2))
         #expect(service.contentPublishCount < pieces.count / 2, "publishes must not track deltas")
-        #expect(phasePublishes < 20, "An unchanged phase must not invalidate the view per token")
+        #expect(phaseObservations.changeCount < 20, "An unchanged phase must not invalidate the view per token")
     }
 
     @Test("Agent preserves visible prose from earlier tool turns")
@@ -526,18 +549,17 @@ struct ChatServiceTests {
             .init(events: events),
             .init(events: [.contentDelta(choiceIndex: 0, text: "done"), .done])
         ])
-        var conversationPublishes = 0
-        let subscription = service.$activeConversation.sink { _ in conversationPublishes += 1 }
-        defer { subscription.cancel() }
+        let conversationObservations = ObservationRecorder { service.activeConversation }
+        defer { conversationObservations.cancel() }
         let started = ContinuousClock.now
         await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         try await waitUntilIdle(service)
         let elapsed = started.duration(to: .now)
         let call = try #require(service.activeConversation?.messages.last?.toolCalls?.first)
         #expect(call.arguments == "{\"value\":\"\(String(repeating: "a", count: 1_000))\"}")
-        #expect(conversationPublishes <= ChatServiceTestsCadence.bound(elapsed: elapsed, characters: 1_020),
+        #expect(conversationObservations.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, characters: 1_020),
                 "Tool previews should follow the frame cadence")
-        #expect(conversationPublishes < 500, "previews must not publish per fragment")
+        #expect(conversationObservations.changeCount < 500, "previews must not publish per fragment")
     }
 
     @Test("Agent flushes the trailing reasoning delta before completion")
@@ -590,9 +612,8 @@ struct ChatServiceTests {
         let events: [OpenRouterStreamEvent] = (0..<1_000).map { _ in .reasoningDelta(choiceIndex: 0, text: "step,") }
             + [.contentDelta(choiceIndex: 0, text: "done"), .done]
         let (service, _, _) = service(scripts: [.init(events: events)])
-        var publishes = 0
-        let subscription = service.$conversations.sink { _ in publishes += 1 }
-        defer { subscription.cancel() }
+        let publishes = ObservationRecorder { service.conversations }
+        defer { publishes.cancel() }
         let started = ContinuousClock.now
         if mode == .chat {
             await service.sendMessage("hello", modelId: "test/model")
@@ -602,9 +623,9 @@ struct ChatServiceTests {
         try await waitUntilIdle(service)
         let elapsed = started.duration(to: .now)
         #expect(service.activeConversation?.messages.last?.reasoning == String(repeating: "step,", count: 1_000))
-        #expect(publishes <= ChatServiceTestsCadence.bound(elapsed: elapsed, characters: 5_004),
+        #expect(publishes.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, characters: 5_004),
                 "reasoning should be coalesced before observable mutations")
-        #expect(publishes < 500, "reasoning must not publish per token")
+        #expect(publishes.changeCount < 500, "reasoning must not publish per token")
     }
 
     @Test("opaque reasoning details are lossless without per-token conversation publishes", arguments: [PlaygroundMode.chat, .agent])
@@ -615,9 +636,8 @@ struct ChatServiceTests {
              .reasoningDetails(choiceIndex: 0, details: [block])]
         } + [.contentDelta(choiceIndex: 0, text: "answer"), .done]
         let (service, _, _) = service(scripts: [.init(events: events)])
-        var publishes = 0
-        let subscription = service.$conversations.sink { _ in publishes += 1 }
-        defer { subscription.cancel() }
+        let publishes = ObservationRecorder { service.conversations }
+        defer { publishes.cancel() }
         let started = ContinuousClock.now
         if mode == .chat {
             service.sendMessage("hello", modelId: "test/model")
@@ -630,9 +650,9 @@ struct ChatServiceTests {
         #expect(assistant.reasoningDetails == blocks)
         let elapsed = started.duration(to: .now)
         // Two live channels: visible reasoning and opaque details.
-        #expect(publishes <= ChatServiceTestsCadence.bound(elapsed: elapsed, channels: 2, characters: 2_506),
+        #expect(publishes.changeCount <= ChatServiceTestsCadence.bound(elapsed: elapsed, channels: 2, characters: 2_506),
                 "opaque detail fragments must share the frame cadence")
-        #expect(publishes < 500, "details must not publish per fragment")
+        #expect(publishes.changeCount < 500, "details must not publish per fragment")
     }
 
     @Test("Agent marks a text answer cut off by the model as truncated")
@@ -717,17 +737,17 @@ struct ChatServiceTests {
         // set before the message mutation publishes), then wait on that
         // record with a deadline rather than an iteration count.
         let laterThinking = LaterThinkingProbe()
-        var observation: AnyCancellable?
-        observation = service.$conversations.sink { [weak service] conversations in
-            MainActor.assumeIsolated {
-                guard let service else { return }
-                for conversation in conversations {
-                    guard let message = conversation.messages.last,
-                          message.content.contains("Need to check."),
-                          service.isReasoningMessage(message.id, conversationID: conversation.id) else { continue }
-                    laterThinking.seen = true
-                }
+        // Tracks the conversations and the reasoning flag; sees every state
+        // between two changes of either.
+        let observation = ObservationRecorder { [weak service] () -> Bool in
+            guard let service else { return false }
+            return service.conversations.contains { conversation in
+                guard let message = conversation.messages.last else { return false }
+                return message.content.contains("Need to check.")
+                    && service.isReasoningMessage(message.id, conversationID: conversation.id)
             }
+        } onState: { seen in
+            if seen { laterThinking.seen = true }
         }
         await service.sendAgentMessage("hello", modelId: "test/model", workspace: FileManager.default.temporaryDirectory.path, fullComputerAccess: false)
         let deadline = ContinuousClock.now + .seconds(30)
@@ -736,8 +756,7 @@ struct ChatServiceTests {
         }
         #expect(laterThinking.seen)
         try await waitUntilIdle(service)
-        observation?.cancel()
-        observation = nil
+        observation.cancel()
         let message = try #require(service.activeConversation?.messages.last)
         #expect(message.reasoning == "first thoughtsecond thought")
         #expect(message.content == "Need to check.\n\nDone.")

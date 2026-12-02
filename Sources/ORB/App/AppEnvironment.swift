@@ -14,7 +14,8 @@ import SwiftUI
 // for the supervised shell session.
 
 @MainActor
-final class AppEnvironment: ObservableObject {
+@Observable
+final class AppEnvironment {
     // MARK: Owned long-lived controllers
 
     /// The application's durable media-job controller. One instance for the

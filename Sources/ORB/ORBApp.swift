@@ -5,11 +5,11 @@ import AppKit
 struct ORBApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @State private var focusManager = FocusManager()
-    @StateObject private var shell = ShellController()
+    @State private var shell = ShellController()
     // Application-owned dependencies (W07): one container for the app's
     // lifetime, handed to the view tree so features can stop creating
     // per-view controller instances.
-    @StateObject private var environment = AppEnvironment()
+    @State private var environment = AppEnvironment()
 
     var body: some Scene {
         // One main window (SHELL-1 / CORE-3). `Window` is single-instance:
@@ -20,8 +20,8 @@ struct ORBApp: App {
             ContentView()
                 .orbAppearance()
                 .environment(focusManager)
-                .environmentObject(shell)
-                .environmentObject(environment)
+                .environment(shell)
+                .environment(environment)
                 .frame(
                     minWidth: ORBShell.minimumWindowSize.width,
                     minHeight: ORBShell.minimumWindowSize.height
@@ -49,7 +49,7 @@ struct ORBApp: App {
 /// Quit, About and Help stay live. `orb://` links are handled by
 /// `ContentView.onOpenURL`, which holds them until unlock.
 struct ShellCommands: Commands {
-    @ObservedObject var shell: ShellController
+    let shell: ShellController
     let focusManager: FocusManager
     var lock: AppLock = .shared
     var updates: UpdateChecker = .shared
@@ -71,70 +71,92 @@ struct ShellCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About ORB") { AboutWindow.show() }
-            Button("Check for Updates…") { Task { await updates.checkNow() } }
-                .disabled(updates.isChecking)
+            ObservedMenuContent {
+                Button("About ORB") { AboutWindow.show() }
+                Button("Check for Updates…") { Task { await updates.checkNow() } }
+                    .disabled(updates.isChecking)
+            }
         }
         CommandGroup(after: .appSettings) {
-            Button("Lock ORB") { lock.lock() }
-                .shortcut(.lockNow)
-                .disabled(locked || !lock.isEnabled)
+            ObservedMenuContent {
+                Button("Lock ORB") { lock.lock() }
+                    .shortcut(.lockNow)
+                    .disabled(locked || !lock.isEnabled)
+            }
         }
         CommandGroup(replacing: .newItem) {
-            Button("New Chat") { send(.newChat) }
-                .shortcut(.newChat)
-                .disabled(locked)
-            Button("New Agent Session") { send(.newAgent) }
-                .shortcut(.newAgent)
-                .disabled(locked)
+            ObservedMenuContent {
+                Button("New Chat") { send(.newChat) }
+                    .shortcut(.newChat)
+                    .disabled(locked)
+                Button("New Agent Session") { send(.newAgent) }
+                    .shortcut(.newAgent)
+                    .disabled(locked)
+            }
         }
         CommandGroup(after: .textEditing) {
-            let target = findTarget
-            Button(target.menuTitle) {
-                switch target {
-                case .browserSearch:
-                    openWindow(id: ORBShell.mainWindowID)
-                    focusManager.searchFocused = true
-                case .sessionSearch:
-                    conversationActions?.searchSessions?()
-                case .unavailable:
-                    break
+            ObservedMenuContent {
+                let target = findTarget
+                Button(target.menuTitle) {
+                    switch target {
+                    case .browserSearch:
+                        openWindow(id: ORBShell.mainWindowID)
+                        focusManager.searchFocused = true
+                    case .sessionSearch:
+                        conversationActions?.searchSessions?()
+                    case .unavailable:
+                        break
+                    }
                 }
+                .shortcut(.find)
+                .disabled(locked || target == .unavailable)
             }
-            .shortcut(.find)
-            .disabled(locked || target == .unavailable)
         }
         CommandMenu("Go") {
-            Button("Command Palette…") { send(.showPalette) }
-                .shortcut(.palette)
-                .disabled(locked)
-            Button("Refresh Models") { send(.refreshModels) }
-                .shortcut(.refresh)
-                .disabled(locked)
-            Divider()
-            ForEach(Array(ShellShortcuts.numberedSections.enumerated()), id: \.offset) { offset, section in
-                Button(section.title) { send(.section(section)) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(offset + 1)")), modifiers: .command)
+            ObservedMenuContent {
+                Button("Command Palette…") { send(.showPalette) }
+                    .shortcut(.palette)
                     .disabled(locked)
-            }
-            ForEach(ShellShortcuts.extraSectionCommands, id: \.1) { section, command in
-                Button(section.title) { send(.section(section)) }
-                    .shortcut(command)
+                Button("Refresh Models") { send(.refreshModels) }
+                    .shortcut(.refresh)
                     .disabled(locked)
+                Divider()
+                ForEach(Array(ShellShortcuts.numberedSections.enumerated()), id: \.offset) { offset, section in
+                    Button(section.title) { send(.section(section)) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(offset + 1)")), modifiers: .command)
+                        .disabled(locked)
+                }
+                ForEach(ShellShortcuts.extraSectionCommands, id: \.1) { section, command in
+                    Button(section.title) { send(.section(section)) }
+                        .shortcut(command)
+                        .disabled(locked)
+                }
             }
         }
         // Replaces the default "ORB Help" item, which only says help isn't
         // available.
         CommandGroup(replacing: .help) {
-            Button("Keyboard Shortcuts") { send(.showShortcuts) }
-                .shortcut(.shortcuts)
-                .disabled(locked)
-            Divider()
-            Button("ORB on GitHub") { NSWorkspace.shared.open(ORBProjectLinks.readme) }
-            Button("Report an Issue…") { NSWorkspace.shared.open(ORBProjectLinks.issues) }
-            Button("Release Notes") { NSWorkspace.shared.open(ORBProjectLinks.releases) }
+            ObservedMenuContent {
+                Button("Keyboard Shortcuts") { send(.showShortcuts) }
+                    .shortcut(.shortcuts)
+                    .disabled(locked)
+                Divider()
+                Button("ORB on GitHub") { NSWorkspace.shared.open(ORBProjectLinks.readme) }
+                Button("Report an Issue…") { NSWorkspace.shared.open(ORBProjectLinks.issues) }
+                Button("Release Notes") { NSWorkspace.shared.open(ORBProjectLinks.releases) }
+            }
         }
     }
+}
+
+/// Menu-bar content that reads `@Observable` state (lock, shell, updates).
+/// Observation tracking is guaranteed for a `View` body, so menu items built
+/// here refresh their titles and enabled state when that state changes, as
+/// they did when the commands held `@ObservedObject`s.
+struct ObservedMenuContent<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
 }
 
 /// Applies the hidden-title-bar fallback (`ORBShell.useHiddenTitleBar`) at

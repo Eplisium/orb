@@ -139,42 +139,44 @@ extension ShellShortcuts {
 
 /// The "Model" menu, acting on the browser's selected model.
 struct ModelCommands: Commands {
-    @ObservedObject var shell: ShellController
+    let shell: ShellController
     var lock: AppLock = .shared
 
     var body: some Commands {
         CommandMenu("Model") {
-            // Nothing acts on a model while the lock screen is up.
-            let id = lock.isLocked ? nil : shell.focusedModelID
-            Button(shell.focusedModelIsFavorite ? "Remove from Favorites" : "Add to Favorites") {
-                if let id { shell.send(.toggleFavorite(id)) }
-            }
-            .shortcut(.toggleFavorite)
-            .disabled(id == nil)
-            Button(shell.focusedModelIsComparing ? "Remove from Compare" : "Add to Compare") {
-                if let id { shell.send(.toggleCompare(id)) }
-            }
-            .disabled(id == nil)
-            Button("Open Compare") { shell.send(.openCompare) }
-                .shortcut(.openCompare)
-                .disabled(lock.isLocked)
-            Divider()
-            Button("Copy Model ID") { if let id { shell.send(.copyModelID(id)) } }
-                .shortcut(.copyModelID)
-                .disabled(id == nil)
-            Button("Chat with Model") { if let id { shell.send(.chatWithModel(id)) } }
-                .shortcut(.chatWithModel)
-                // Batch-only and non-text models cannot open in Chat.
-                .disabled(id == nil || !shell.focusedModelCanChat)
-            Button("Open on OpenRouter") { if let id { shell.send(.openOnOpenRouter(id)) } }
-                .disabled(id.flatMap(ModelInfo.openRouterURL(for:)) == nil)
-            Divider()
-            Menu("Export Model List") {
-                ForEach(ModelExportFormat.allCases) { format in
-                    Button("As \(format.title)…") { shell.send(.exportModels(format)) }
+            ObservedMenuContent {
+                // Nothing acts on a model while the lock screen is up.
+                let id = lock.isLocked ? nil : shell.focusedModelID
+                Button(shell.focusedModelIsFavorite ? "Remove from Favorites" : "Add to Favorites") {
+                    if let id { shell.send(.toggleFavorite(id)) }
                 }
+                .shortcut(.toggleFavorite)
+                .disabled(id == nil)
+                Button(shell.focusedModelIsComparing ? "Remove from Compare" : "Add to Compare") {
+                    if let id { shell.send(.toggleCompare(id)) }
+                }
+                .disabled(id == nil)
+                Button("Open Compare") { shell.send(.openCompare) }
+                    .shortcut(.openCompare)
+                    .disabled(lock.isLocked)
+                Divider()
+                Button("Copy Model ID") { if let id { shell.send(.copyModelID(id)) } }
+                    .shortcut(.copyModelID)
+                    .disabled(id == nil)
+                Button("Chat with Model") { if let id { shell.send(.chatWithModel(id)) } }
+                    .shortcut(.chatWithModel)
+                    // Batch-only and non-text models cannot open in Chat.
+                    .disabled(id == nil || !shell.focusedModelCanChat)
+                Button("Open on OpenRouter") { if let id { shell.send(.openOnOpenRouter(id)) } }
+                    .disabled(id.flatMap(ModelInfo.openRouterURL(for:)) == nil)
+                Divider()
+                Menu("Export Model List") {
+                    ForEach(ModelExportFormat.allCases) { format in
+                        Button("As \(format.title)…") { shell.send(.exportModels(format)) }
+                    }
+                }
+                .disabled(lock.isLocked)
             }
-            .disabled(lock.isLocked)
         }
     }
 }

@@ -34,7 +34,7 @@ struct VideoView: View {
     @StudioState("VideoView.promptHistoryRevision") private var promptHistoryRevision = 0
     @State private var dropTargetFirst = false
     @State private var dropTargetLast = false
-    @EnvironmentObject private var shell: ShellController
+    @Environment(ShellController.self) private var shell
 
     /// Preset staged by Apply for a different model; consumed by the model-change reset.
     @State private var pendingPreset: VideoPresetValues? = nil

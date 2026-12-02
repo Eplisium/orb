@@ -8,7 +8,7 @@ import SwiftUI
 /// `AgentConversationMode`); `ChatView` and `AgentView` are the entry points.
 struct ConversationScreen<Mode: ConversationScreenMode>: View {
     var viewModel: BrowserViewModel
-    @ObservedObject var chatService: ChatService
+    var chatService: ChatService
     var mode: Mode
     private let hasAPIKeyProvider: () -> Bool
 

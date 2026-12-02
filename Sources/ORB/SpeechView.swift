@@ -30,7 +30,7 @@ struct SpeechView: View {
     @StudioState("SpeechView.playback") private var playback = StudioAudioPlayback()
     @StudioState("SpeechView.promptHistoryRevision") private var promptHistoryRevision = 0
     @State private var audioDropTargeted = false
-    @EnvironmentObject private var shell: ShellController
+    @Environment(ShellController.self) private var shell
     private let promptHistory = StudioPromptHistory(studio: .speech)
 
     enum Mode: String, CaseIterable { case tts = "Text → Speech", stt = "Speech → Text" }

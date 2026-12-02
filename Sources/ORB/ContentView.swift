@@ -618,8 +618,8 @@ struct ContentView: View {
     @LazyState private var vm = BrowserViewModel(defaults: .standard)
     // Keep independent, root-owned coordinators so an Agent run survives its
     // view disappearing and does not prevent a simultaneous direct Chat run.
-    @StateObject private var agentService = ChatService(loadMode: .agent)
-    @StateObject private var chatService = ChatService(loadMode: .chat)
+    @LazyState private var agentService = ChatService(loadMode: .agent)
+    @LazyState private var chatService = ChatService(loadMode: .chat)
     /// Last section, restored per window scene. `-orb.startSection <name>`
     /// (launch argument / defaults override) still wins on first appearance.
     @SceneStorage(ORBShell.sectionStorageKey) private var storedSection = ""
@@ -629,9 +629,9 @@ struct ContentView: View {
     @State private var databaseFailure: DatabaseLaunchFailure?
     @State private var activeSheet: ShellSheet?
     @Environment(FocusManager.self) private var focusManager
-    @EnvironmentObject private var shell: ShellController
+    @Environment(ShellController.self) private var shell
     // Application-owned dependencies (W07).
-    @EnvironmentObject private var environment: AppEnvironment
+    @Environment(AppEnvironment.self) private var environment
     @Environment(\.openSettings) private var openSettings
     @FocusState private var searchFocused: Bool
     @FocusState private var listFocused: Bool

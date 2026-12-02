@@ -152,7 +152,7 @@ protocol ConversationScreenMode: DynamicProperty {
 
 /// The optional per-session system prompt editor in both settings inspectors.
 struct ConversationSystemPromptSection: View {
-    @ObservedObject var chatService: ChatService
+    var chatService: ChatService
     let caption: String
     /// Agent disables the editor until a session exists.
     var disabledWithoutConversation = false

@@ -29,7 +29,7 @@ struct SavedCreationsLibraryView: View {
     @State private var gridWidth: CGFloat = 0
     /// Set by "Show in Library" from a studio or the job tray (STUDIO-4).
     @StudioState(StudioNavigation.libraryFocusKey) private var focusID: UUID? = nil
-    @EnvironmentObject private var shell: ShellController
+    @Environment(ShellController.self) private var shell
     @State private var pendingDelete: [SavedCreation]?
     @State private var undoPresentation = LibraryUndoPresentation()
     @State private var maintenanceObserver = UUID()

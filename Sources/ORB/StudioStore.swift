@@ -155,7 +155,7 @@ private struct TestBadge: View {
 
 /// Chat / Agent row badge: observes the root-owned chat service directly.
 struct ChatActivityBadge: View {
-    @ObservedObject var service: ChatService
+    var service: ChatService
     let tint: Color
     var body: some View { BusyDot(busy: service.runState.isActive, tint: tint) }
 }

@@ -140,7 +140,7 @@ struct ImagesView: View {
     @State private var pendingPreset: ImagePresetValues? = nil
     /// The endpoint lookup for the selected model; Generate waits for it.
     @State private var endpointLookup = ImageEndpointLookup()
-    @EnvironmentObject private var shell: ShellController
+    @Environment(ShellController.self) private var shell
     @StudioState("ImagesView.promptHistoryRevision") private var promptHistoryRevision = 0
     @State private var referenceDropTargeted = false
     private let promptHistory = StudioPromptHistory(studio: .images)

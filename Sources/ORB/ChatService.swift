@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 enum PlaygroundMode: String, CaseIterable, Identifiable, Sendable {
     case agent = "Agent"
@@ -9,20 +10,21 @@ enum PlaygroundMode: String, CaseIterable, Identifiable, Sendable {
 /// App-facing conversation coordinator. Every asynchronous mutation is scoped
 /// to the run, conversation, and assistant-message IDs captured at start.
 @MainActor
-final class ChatService: ObservableObject {
-    @Published var conversations: [ChatConversation] = []
-    @Published var activeConversation: ChatConversation?
-    @Published private(set) var runState = PlaygroundRunState()
-    @Published var streamingContent = ""
-    @Published var lastError: String? {
+@Observable
+final class ChatService {
+    var conversations: [ChatConversation] = []
+    var activeConversation: ChatConversation?
+    private(set) var runState = PlaygroundRunState()
+    var streamingContent = ""
+    var lastError: String? {
         didSet { lastErrorConversationID = nil }
     }
     private(set) var lastErrorConversationID: UUID?
-    @Published var lastUsage: ChatUsage?
-    @Published var activityLabel = ""
-    @Published var tokensPerSecond: Double = 0
+    var lastUsage: ChatUsage?
+    var activityLabel = ""
+    var tokensPerSecond: Double = 0
 
-    private(set) var contentPublishCount = 0
+    @ObservationIgnored private(set) var contentPublishCount = 0
     private var reasoningActiveRunID: UUID?
     var isStreaming: Bool { runState.isActive }
 
@@ -70,7 +72,7 @@ final class ChatService: ObservableObject {
     private let agentMaximumTurns: Int
     /// Test seam: replaces the native tool executor for Agent runs. Nil (the
     /// default) runs the real tools.
-    var agentToolExecutor: NativeAgentRunner.ToolExecutor?
+    @ObservationIgnored var agentToolExecutor: NativeAgentRunner.ToolExecutor?
     /// Nil uses the app ledger; tests can inject an in-memory event sink.
     private let usageLedger: UsageLedger?
     /// Source of MCP server configs for the Agent tool policy. Injected so
@@ -81,26 +83,26 @@ final class ChatService: ObservableObject {
     /// Risky agent tools (terminal, computer control, MCP) wait here for the user.
     let approvalPresenter = ApprovalPresenter()
     private let approvals = ApprovalCoordinator()
-    private var streamTask: Task<Void, Never>?
-    private var agentHistories: [UUID: [AgentAPIMessage]] = [:]
-    private var agentPendingContent = ""
-    private var agentNeedsTurnSeparator = false
-    private var agentReasoningContent = ""
-    private var agentReasoningDetails: [ReasoningDetail] = []
+    @ObservationIgnored private var streamTask: Task<Void, Never>?
+    @ObservationIgnored private var agentHistories: [UUID: [AgentAPIMessage]] = [:]
+    @ObservationIgnored private var agentPendingContent = ""
+    @ObservationIgnored private var agentNeedsTurnSeparator = false
+    @ObservationIgnored private var agentReasoningContent = ""
+    @ObservationIgnored private var agentReasoningDetails: [ReasoningDetail] = []
     private(set) var agentCumulativeUsage: ChatUsage?
-    private var agentContentCoalescer: StreamPublishCoalescer<String>?
-    private var agentReasoningCoalescer: StreamPublishCoalescer<String>?
-    private var agentDetailCoalescer: StreamPublishCoalescer<[ReasoningDetail]>?
-    private var agentToolPreviews: [AssembledAgentToolCall] = []
-    private var agentToolPreviewCoalescer: StreamPublishCoalescer<[AssembledAgentToolCall]>?
-    private var regenerationBackups: [UUID: ChatMessage] = [:]
-    private var lastCheckpoint: ContinuousClock.Instant?
+    @ObservationIgnored private var agentContentCoalescer: StreamPublishCoalescer<String>?
+    @ObservationIgnored private var agentReasoningCoalescer: StreamPublishCoalescer<String>?
+    @ObservationIgnored private var agentDetailCoalescer: StreamPublishCoalescer<[ReasoningDetail]>?
+    @ObservationIgnored private var agentToolPreviews: [AssembledAgentToolCall] = []
+    @ObservationIgnored private var agentToolPreviewCoalescer: StreamPublishCoalescer<[AssembledAgentToolCall]>?
+    @ObservationIgnored private var regenerationBackups: [UUID: ChatMessage] = [:]
+    @ObservationIgnored private var lastCheckpoint: ContinuousClock.Instant?
     /// Messages created during the current run besides its assistant row
     /// (Agent tool results). Checkpoints upsert exactly these plus the
     /// assistant, never the whole conversation.
-    private var runInsertedMessageIDs: Set<UUID> = []
+    @ObservationIgnored private var runInsertedMessageIDs: Set<UUID> = []
     /// Debounced system-prompt save (the editor writes on every keystroke).
-    private var pendingPromptSave: (conversationID: UUID, task: Task<Void, Never>)?
+    @ObservationIgnored private var pendingPromptSave: (conversationID: UUID, task: Task<Void, Never>)?
     static let systemPromptSaveDelay: Duration = .milliseconds(600)
     private let loadMode: PlaygroundMode?
 

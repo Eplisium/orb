@@ -315,7 +315,7 @@ enum ModelDetailTab: String, CaseIterable, Identifiable {
 struct ModelDetailView: View {
     let model: ModelInfo
     var viewModel: BrowserViewModel
-    @EnvironmentObject private var shell: ShellController
+    @Environment(ShellController.self) private var shell
     @AppStorage(PriceUnit.defaultsKey) private var priceUnit: PriceUnit = .perMillion
     @State private var notes: String = ""
     /// Last value written, so navigation doesn't rewrite unchanged notes

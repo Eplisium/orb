@@ -31,7 +31,7 @@ struct EmbeddingsView: View {
     /// Rows + cosine matrix computed once per result, off main (STUDIO-9).
     @StudioState("EmbeddingsView.summary") private var summary = EmbeddingResultSummary.empty
     @StudioState("EmbeddingsView.promptHistoryRevision") private var promptHistoryRevision = 0
-    @EnvironmentObject private var shell: ShellController
+    @Environment(ShellController.self) private var shell
     private let promptHistory = StudioPromptHistory(studio: .embeddings)
 
     enum Tool: String, CaseIterable { case embed = "Embed", rerank = "Rerank" }

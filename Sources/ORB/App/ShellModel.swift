@@ -192,18 +192,19 @@ struct ShellRequest: Equatable {
 
 /// Bridge from App-scene commands to ContentView.
 @MainActor
-final class ShellController: ObservableObject {
-    @Published var pending: ShellRequest?
+@Observable
+final class ShellController {
+    var pending: ShellRequest?
     /// The browser's selected model, mirrored for the Model menu.
-    @Published var focusedModelID: String?
-    @Published var focusedModelIsFavorite = false
+    var focusedModelID: String?
+    var focusedModelIsFavorite = false
     /// The focused model is in the compare tray (menu reads "Remove from Compare").
-    @Published var focusedModelIsComparing = false
+    var focusedModelIsComparing = false
     /// False for batch-only / non-text models: the Model menu disables Chat.
-    @Published var focusedModelCanChat = true
+    var focusedModelCanChat = true
     /// The main window's visible section (set by ContentView), so menus
     /// can act on the current context. nil until the window reports it.
-    @Published var currentSection: SidebarSection?
+    var currentSection: SidebarSection?
     func send(_ action: ShellAction) { pending = ShellRequest(action: action) }
 
     /// Routes an `orb://` URL; returns false (and does nothing) when the
