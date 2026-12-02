@@ -25,7 +25,7 @@ struct SettingsSceneView: View {
 /// management key is configured (no network is attempted then).
 struct SidebarAccountChip: View {
     @StateObject private var account: AccountService
-    @ObservedObject private var ledger = UsageLedger.shared
+    private var ledger = UsageLedger.shared
     @Environment(\.openSettings) private var openSettings
 
     init() {

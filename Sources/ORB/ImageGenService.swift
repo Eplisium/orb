@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - Image generation (`POST /images`)
 
@@ -223,18 +224,19 @@ struct ImageGenUsage: Decodable {
 }
 
 @MainActor
-final class ImageGenService: ObservableObject {
-    @Published var models: [ImageGenModel] = []
-    @Published var isLoadingModels = false
-    @Published var modelsError: String?
+@Observable
+final class ImageGenService {
+    var models: [ImageGenModel] = []
+    var isLoadingModels = false
+    var modelsError: String?
     /// Number of image requests currently in flight (requests may overlap).
-    @Published private(set) var inFlight = 0
+    private(set) var inFlight = 0
     var isGenerating: Bool { inFlight > 0 }
-    @Published var lastUsage: ImageGenUsage?
+    var lastUsage: ImageGenUsage?
 
     private let transport: MediaTransport
     /// The service, not a transient view caller, owns the shared refresh.
-    private var modelsTask: Task<Void, Never>?
+    @ObservationIgnored private var modelsTask: Task<Void, Never>?
 
     init(transport: MediaTransport = MediaTransport()) { self.transport = transport }
 

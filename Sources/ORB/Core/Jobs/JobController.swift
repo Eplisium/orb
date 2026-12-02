@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 
 // MARK: - Durable media job records (W06)
 //
@@ -105,7 +105,8 @@ struct JobRecord: Equatable, Identifiable, Sendable, Codable {
 /// `lastPersistenceError` — a failed database write must never crash or
 /// abort a media flow.
 @MainActor
-final class JobController: ObservableObject {
+@Observable
+final class JobController {
     /// The controller used by the default view path. Backed by the shared
     /// database so records survive restarts. Created once per process and
     /// before any poll loop can start, so it runs the launch recovery.
@@ -150,7 +151,7 @@ final class JobController: ObservableObject {
     private(set) var memoryOnlyRecordIDs: Set<UUID> = []
     private(set) var persistenceConflicts: [UUID: JobPersistenceConflict] = [:]
     /// Emitted after mutations so services can refresh even without a poll tick.
-    @Published private(set) var revision = 0
+    private(set) var revision = 0
 
     var pendingRecords: [JobRecord] { sorted(Array(pending.values)) }
     var unsavedRecordCount: Int { pending.count }

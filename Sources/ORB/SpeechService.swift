@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - Speech: TTS (`POST /audio/speech`) + STT (`POST /audio/transcriptions`)
 
@@ -150,9 +151,10 @@ struct TranscriptionResponse: Decodable {
 }
 
 @MainActor
-final class SpeechService: ObservableObject {
-    @Published var isWorking = false
-    @Published var lastError: String?
+@Observable
+final class SpeechService {
+    var isWorking = false
+    var lastError: String?
 
     private let transport: MediaTransport
 

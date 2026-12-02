@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Darwin
 
 struct SavedCreation: Identifiable, Codable, Equatable, Sendable {
@@ -36,15 +37,16 @@ private struct CreationsManifest: Codable {
 /// SQLite is authoritative after registration. JSON is a retryable compatibility
 /// export, never an owner inventory or an input on subsequent opens.
 @MainActor
-final class SavedCreationsStore: ObservableObject {
+@Observable
+final class SavedCreationsStore {
     static let shared: SavedCreationsStore = {
         do { return try SavedCreationsStore() }
         catch { return SavedCreationsStore(loadFailure: error) }
     }()
-    @Published private(set) var creations: [SavedCreation] = []
-    @Published private(set) var exportWarning: String?
-    @Published private(set) var cleanupWarning: String?
-    @Published private(set) var reclamationStatus = ""
+    private(set) var creations: [SavedCreation] = []
+    private(set) var exportWarning: String?
+    private(set) var cleanupWarning: String?
+    private(set) var reclamationStatus = ""
     let loadError: Error?
     private let assetStore: AssetStore
     private let indexURL: URL
@@ -52,8 +54,8 @@ final class SavedCreationsStore: ObservableObject {
     private let failpoint: (LibraryOwnershipPhase) throws -> Void
     private let undoDuration: TimeInterval
     private var snapshot: LibrarySnapshot?
-    private var previousSave: Task<Void, Never>?
-    private var maintenanceTask: Task<Void, Never>?
+    @ObservationIgnored private var previousSave: Task<Void, Never>?
+    @ObservationIgnored private var maintenanceTask: Task<Void, Never>?
     private var foregroundMaintenanceTask: Task<Void, Never>?
     private var foregroundObservers: Set<UUID> = []
     private(set) var foregroundMaintenanceGeneration = 0

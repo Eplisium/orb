@@ -323,15 +323,16 @@ final class AVAudioEngineAdapter: NSObject, StudioAudioEngine, AVAudioPlayerDele
 
 /// Play/pause/stop/scrub model for one audio clip.
 @MainActor
-final class StudioAudioPlayback: ObservableObject {
-    @Published private(set) var isPlaying = false
-    @Published private(set) var currentTime: TimeInterval = 0
-    @Published private(set) var duration: TimeInterval = 0
-    @Published private(set) var loadedID: UUID?
-    @Published private(set) var error: String?
-    @Published private(set) var failedID: UUID?
+@Observable
+final class StudioAudioPlayback {
+    private(set) var isPlaying = false
+    private(set) var currentTime: TimeInterval = 0
+    private(set) var duration: TimeInterval = 0
+    private(set) var loadedID: UUID?
+    private(set) var error: String?
+    private(set) var failedID: UUID?
     private var engine: StudioAudioEngine?
-    private var timer: Timer?
+    @ObservationIgnored private var timer: Timer?
 
     /// Raw PCM has no container or sample rate: never offer Play for it.
     static func canPlay(mimeType: String) -> Bool {
@@ -410,7 +411,7 @@ final class StudioAudioPlayback: ObservableObject {
 struct StudioAudioPlayerBar: View {
     let creation: SavedCreation
     let store: SavedCreationsStore
-    @ObservedObject var playback: StudioAudioPlayback
+    var playback: StudioAudioPlayback
 
     var body: some View {
         let loaded = playback.loadedID == creation.id

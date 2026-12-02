@@ -6,10 +6,10 @@ import UniformTypeIdentifiers
 // MARK: - Speech studio (TTS + STT)
 
 struct SpeechView: View {
-    @ObservedObject private var service = StudioServices.shared.speech
+    private var service = StudioServices.shared.speech
     @StudioState("SpeechView.speechModels") private var speechModels = ModalityModelChoices()
     @StudioState("SpeechView.transcriptionModels") private var transcriptionModels = ModalityModelChoices()
-    @ObservedObject private var creations = SavedCreationsStore.shared
+    private var creations = SavedCreationsStore.shared
     @StudioState("SpeechView.mode") private var mode: Mode = .tts
     @StudioState("SpeechView.text") private var text = ""
     @StudioState("SpeechView.voice") private var voice = ""

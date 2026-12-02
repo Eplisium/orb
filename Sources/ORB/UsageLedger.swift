@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - Append-only usage & cost ledger
 //
@@ -67,15 +68,16 @@ enum UsageFeature: String, CaseIterable, Sendable {
 }
 
 @MainActor
-final class UsageLedger: ObservableObject {
+@Observable
+final class UsageLedger {
     static let shared = UsageLedger()
 
     /// Bumps on every write so open Settings views refresh live.
-    @Published private(set) var revision = 0
+    private(set) var revision = 0
     /// Original events, including generated IDs and timestamps, retained until
     /// SQLite accepts them. This queue intentionally does not claim durability.
-    @Published private(set) var pendingEvents: [UsageEvent] = []
-    @Published private(set) var persistenceError: String?
+    private(set) var pendingEvents: [UsageEvent] = []
+    private(set) var persistenceError: String?
 
     var persistenceWarning: String? {
         guard !pendingEvents.isEmpty else { return nil }

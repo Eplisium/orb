@@ -1,5 +1,5 @@
 import Foundation
-import Combine
+import Observation
 
 // MARK: - Video generation (`POST /videos` + polling)
 
@@ -225,26 +225,28 @@ struct PollRetryPolicy: Sendable, Equatable {
 }
 
 @MainActor
-final class VideoGenService: ObservableObject {
-    @Published var models: [VideoGenModel] = []
-    @Published var isLoadingModels = false
-    @Published var modelsError: String?
+@Observable
+final class VideoGenService {
+    var models: [VideoGenModel] = []
+    var isLoadingModels = false
+    var modelsError: String?
     /// Last job any poll loop reported (most recently updated). With several
     /// concurrent polls this is only a "something changed" signal for views.
-    @Published var activeJob: VideoJob?
-    @Published var jobError: String?
+    var activeJob: VideoJob?
+    var jobError: String?
 
     private let transport: MediaTransport
     /// The service, not a transient view caller, owns the shared refresh.
-    private var modelsTask: Task<Void, Never>?
+    @ObservationIgnored private var modelsTask: Task<Void, Never>?
     /// Application-owned durable job state (W06). Injectable so tests can
     /// isolate storage; the default view path uses the shared controller so
     /// job records survive navigation and app restarts.
     private let jobController: JobController
     /// Storage changes can occur without an active job (unknown submissions,
     /// failed terminal writes, explicit retry, or another service sharing it).
-    @Published private(set) var jobRecordsRevision = 0
-    private var jobRecordsObservation: AnyCancellable?
+    /// Reads the controller's observable revision directly, so a view reading
+    /// this tracks every job-record write.
+    var jobRecordsRevision: Int { jobController.revision }
     private let retryPolicy: PollRetryPolicy
     /// One owned poll task per remote job, so resuming job B never stops job
     /// A. Each entry carries a generation token so a replaced loop's cleanup
@@ -254,17 +256,17 @@ final class VideoGenService: ObservableObject {
     /// Remote IDs whose owned poll loop is running. Distinct from
     /// `activeJob`, which deliberately keeps the last known state after a
     /// local stop — a stopped job is not an in-flight run.
-    @Published private(set) var inFlightRemoteIDs: Set<String> = [] {
+    private(set) var inFlightRemoteIDs: Set<String> = [] {
         didSet { isPolling = !inFlightRemoteIDs.isEmpty }
     }
     /// True while any job is being polled (drives the sidebar activity badge).
-    @Published private(set) var isPolling = false
+    private(set) var isPolling = false
     /// Remote IDs whose result is being downloaded+saved right now.
-    @Published private(set) var downloadingRemoteIDs: Set<String> = []
-    private var downloadTasks: [String: Task<SavedCreation, Error>] = [:]
+    private(set) var downloadingRemoteIDs: Set<String> = []
+    @ObservationIgnored private var downloadTasks: [String: Task<SavedCreation, Error>] = [:]
     /// Complete downloads whose local save failed. Keep the URL available for
     /// export, and reuse the bytes on retry instead of downloading again.
-    @Published private(set) var retainedDownloads: [String: (file: URL, mimeType: String)] = [:]
+    private(set) var retainedDownloads: [String: (file: URL, mimeType: String)] = [:]
 
     init(
         transport: MediaTransport = MediaTransport(),
@@ -276,9 +278,6 @@ final class VideoGenService: ObservableObject {
         // default view path shares the application-owned controller.
         self.jobController = jobController ?? JobController.shared
         self.retryPolicy = retryPolicy
-        jobRecordsObservation = self.jobController.$revision.sink { [weak self] revision in
-            self?.jobRecordsRevision = revision
-        }
     }
 
     func fetchModels() async {

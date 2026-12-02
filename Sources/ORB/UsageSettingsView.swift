@@ -4,7 +4,7 @@ import Charts
 /// Settings → Usage & Credits: saved spend, requests, and tokens from the local ledger,
 /// plus observable pending-write failures and an explicit retry action.
 struct UsageSettingsView: View {
-    @ObservedObject private var ledger = UsageLedger.shared
+    private var ledger = UsageLedger.shared
     @State private var range: Range = .allTime
     @State private var features: [UsageBucket] = []
     @State private var models: [UsageBucket] = []

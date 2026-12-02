@@ -8,8 +8,8 @@ import UniformTypeIdentifiers
 // Remote workspace uploads are separate from locally saved creations.
 
 struct FilesView: View {
-    @ObservedObject private var service = StudioServices.shared.files
-    @ObservedObject private var listing = StudioServices.shared.remoteFileList
+    private var service = StudioServices.shared.files
+    private var listing = StudioServices.shared.remoteFileList
     @StudioState("FilesView.errorMessage") private var errorMessage: String? = nil
     // Shared so "Show all in Library" from a studio can open the Library tab.
     // The local Library is the default (STUDIO-11): it needs no network and

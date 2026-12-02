@@ -6,8 +6,8 @@ import UniformTypeIdentifiers
 // MARK: - Video studio
 
 struct VideoView: View {
-    @ObservedObject private var service = StudioServices.shared.video
-    @StateObject private var saved = SavedCreationsStore.shared
+    private var service = StudioServices.shared.video
+    private var saved = SavedCreationsStore.shared
     @StudioState("VideoView.prompt") private var prompt = ""
     @StudioState("VideoView.selectedModelId") private var selectedModelId = ""
     @StudioState("VideoView.aspectRatio") private var aspectRatio = "auto"

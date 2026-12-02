@@ -21,7 +21,7 @@ func exportCreation(_ creation: SavedCreation, store: SavedCreationsStore) throw
 }
 
 struct SavedCreationsLibraryView: View {
-    @ObservedObject private var store = SavedCreationsStore.shared
+    private var store = SavedCreationsStore.shared
     @AppStorage("orb.library.layout") private var layout = LibraryLayout.grid.rawValue
     @State private var query = LibraryQuery()
     @State private var selection = LibrarySelection()

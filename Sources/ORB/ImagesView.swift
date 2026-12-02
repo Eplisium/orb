@@ -109,8 +109,8 @@ enum MediaStudioImageFile {
 // knobs, reference images, gallery with save, and cost tracking.
 
 struct ImagesView: View {
-    @ObservedObject private var service = StudioServices.shared.images
-    @StateObject private var saved = SavedCreationsStore.shared
+    private var service = StudioServices.shared.images
+    private var saved = SavedCreationsStore.shared
     @StudioState("ImagesView.prompt") private var prompt = ""
     @StudioState("ImagesView.selectedModelId") private var selectedModelId = ""
     @StudioState("ImagesView.imageCount") private var imageCount = 1

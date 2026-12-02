@@ -6,10 +6,10 @@ import UniformTypeIdentifiers
 // MARK: - Embeddings + rerank lab
 
 struct EmbeddingsView: View {
-    @ObservedObject private var service = StudioServices.shared.embeddings
+    private var service = StudioServices.shared.embeddings
     @StudioState("EmbeddingsView.embeddingModels") private var embeddingModels = ModalityModelChoices()
     @StudioState("EmbeddingsView.rerankModels") private var rerankModels = ModalityModelChoices()
-    @ObservedObject private var creations = SavedCreationsStore.shared
+    private var creations = SavedCreationsStore.shared
     @StudioState("EmbeddingsView.modelId") private var modelId = ""
     @StudioState("EmbeddingsView.rerankModelId") private var rerankModelId = ""
     @StudioState("EmbeddingsView.inputText") private var inputText = ""

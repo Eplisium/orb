@@ -12,8 +12,9 @@ import UserNotifications
 
 /// Observable holder for one piece of persisted view state.
 @MainActor
-final class StudioBox<Value>: ObservableObject {
-    @Published var value: Value
+@Observable
+final class StudioBox<Value> {
+    var value: Value
     init(_ value: Value) { self.value = value }
 }
 
@@ -36,10 +37,10 @@ final class StudioStore {
 @MainActor
 @propertyWrapper
 struct StudioState<Value>: DynamicProperty {
-    @ObservedObject private var box: StudioBox<Value>
+    private let box: StudioBox<Value>
 
     init(wrappedValue: @autoclosure () -> Value, _ key: String) {
-        _box = ObservedObject(wrappedValue: StudioStore.shared.box(key, initial: wrappedValue))
+        box = StudioStore.shared.box(key, initial: wrappedValue)
     }
 
     var wrappedValue: Value {
@@ -122,27 +123,27 @@ private struct BusyDot: View {
 }
 
 private struct ImagesBadge: View {
-    @ObservedObject var service = StudioServices.shared.images
+    var service = StudioServices.shared.images
     let tint: Color
     var body: some View { BusyDot(busy: service.isGenerating, tint: tint) }
 }
 private struct VideoBadge: View {
-    @ObservedObject var service = StudioServices.shared.video
+    var service = StudioServices.shared.video
     let tint: Color
     var body: some View { BusyDot(busy: service.isPolling, tint: tint) }
 }
 private struct SpeechBadge: View {
-    @ObservedObject var service = StudioServices.shared.speech
+    var service = StudioServices.shared.speech
     let tint: Color
     var body: some View { BusyDot(busy: service.isWorking, tint: tint) }
 }
 private struct EmbeddingsBadge: View {
-    @ObservedObject var service = StudioServices.shared.embeddings
+    var service = StudioServices.shared.embeddings
     let tint: Color
     var body: some View { BusyDot(busy: service.isWorking, tint: tint) }
 }
 private struct FilesBadge: View {
-    @ObservedObject var service = StudioServices.shared.files
+    var service = StudioServices.shared.files
     let tint: Color
     var body: some View { BusyDot(busy: service.isLoading, tint: tint) }
 }

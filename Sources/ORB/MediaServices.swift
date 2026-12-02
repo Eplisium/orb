@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // MARK: - Shared Generate model catalog
 
@@ -165,12 +166,13 @@ struct RerankResponse: Decodable {
 }
 
 @MainActor
-final class EmbeddingService: ObservableObject {
+@Observable
+final class EmbeddingService {
     /// Separate in-flight counts (STUDIO-3): an embed finishing must not
     /// re-enable or relabel a rerank that is still running, and vice versa.
-    @Published private(set) var embedsInFlight = 0
-    @Published private(set) var reranksInFlight = 0
-    @Published var lastError: String?
+    private(set) var embedsInFlight = 0
+    private(set) var reranksInFlight = 0
+    var lastError: String?
     var isEmbedding: Bool { embedsInFlight > 0 }
     var isReranking: Bool { reranksInFlight > 0 }
     /// Either operation running (sidebar busy dot).
@@ -269,15 +271,16 @@ struct FileDeleteConfirmation: Decodable, Equatable, Sendable {
 }
 
 @MainActor
-final class FileService: ObservableObject {
+@Observable
+final class FileService {
     /// Documented Files API upload maximum: 100 MiB (104,857,600 bytes).
     /// A larger file is rejected with HTTP 413, so ORB refuses it locally
     /// before any request is sent.
     static let maxUploadBytes = 104_857_600
 
-    @Published var files: [WorkspaceFile] = []
-    @Published var isLoading = false
-    @Published var lastError: String?
+    var files: [WorkspaceFile] = []
+    var isLoading = false
+    var lastError: String?
 
     private let transport: MediaTransport
 
@@ -411,7 +414,8 @@ struct GenerationMetadata: Decodable {
 }
 
 @MainActor
-final class GenerationService: ObservableObject {
+@Observable
+final class GenerationService {
     private let transport: MediaTransport
 
     init(transport: MediaTransport = MediaTransport()) { self.transport = transport }
@@ -472,10 +476,11 @@ struct KeyInfo: Decodable {
 }
 
 @MainActor
-final class DirectoryService: ObservableObject {
-    @Published var providers: [ProviderInfo] = []
-    @Published var keyInfo: KeyInfo?
-    @Published var lastError: String?
+@Observable
+final class DirectoryService {
+    var providers: [ProviderInfo] = []
+    var keyInfo: KeyInfo?
+    var lastError: String?
     /// The message `fetchKeyInfo` last put in `lastError`, so a later
     /// successful key lookup clears its own error and not a providers one.
     private var keyInfoError: String?

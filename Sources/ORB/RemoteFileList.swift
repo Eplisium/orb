@@ -1,17 +1,18 @@
 import Foundation
-import Combine
+import Observation
 
 /// Shared pagination state for the remote Files page; the local Library is separate.
 @MainActor
-final class RemoteFileList: ObservableObject {
-    @Published private(set) var files: [WorkspaceFile] = []
-    @Published private(set) var nextCursor: String?
-    @Published private(set) var hasMore = false
-    @Published private(set) var isFetchingPage = false
-    @Published var pageError: String?
+@Observable
+final class RemoteFileList {
+    private(set) var files: [WorkspaceFile] = []
+    private(set) var nextCursor: String?
+    private(set) var hasMore = false
+    private(set) var isFetchingPage = false
+    var pageError: String?
 
     private let service: FileService
-    private var pageTask: Task<Void, Never>?
+    @ObservationIgnored private var pageTask: Task<Void, Never>?
     private var pageCursor: String?
     private var generation = UUID()
     private var consumedCursors: Set<String> = []
