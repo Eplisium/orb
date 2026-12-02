@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 
 /// Native functions owned and executed by ORB.
 /// Full-access tools intentionally run with the current user's permissions.
@@ -608,13 +609,12 @@ enum NativeAgentTools {
     /// Every child process group ORB's agent tools started and has not yet
     /// reaped, so quitting ORB can stop them instead of orphaning a build or
     /// a server it launched.
-    private final class LiveProcessRegistry: @unchecked Sendable {
-        private let lock = NSLock()
-        private var groups: Set<pid_t> = []
+    private final class LiveProcessRegistry: Sendable {
+        private let groups = Mutex<Set<pid_t>>([])
 
-        func insert(_ pid: pid_t) { lock.lock(); groups.insert(pid); lock.unlock() }
-        func remove(_ pid: pid_t) { lock.lock(); groups.remove(pid); lock.unlock() }
-        var snapshot: Set<pid_t> { lock.lock(); defer { lock.unlock() }; return groups }
+        func insert(_ pid: pid_t) { _ = groups.withLock { $0.insert(pid) } }
+        func remove(_ pid: pid_t) { _ = groups.withLock { $0.remove(pid) } }
+        var snapshot: Set<pid_t> { groups.withLock { $0 } }
     }
 
     private static let liveProcesses = LiveProcessRegistry()
@@ -636,13 +636,18 @@ enum NativeAgentTools {
         for pid in liveProcesses.snapshot.intersection(groups) where pid > 0 { _ = sendSignal(-pid, SIGKILL) }
     }
 
-    private final class ProcessBox: @unchecked Sendable {
-        private let lock = NSLock()
+    /// One lifecycle lock serializes group signalling with process
+    /// observation (pitfall 17): the leader is observed with `waitid(WNOWAIT)`
+    /// and only reaped once its pipes reach EOF or the group is killed.
+    private final class ProcessBox: Sendable {
+        private struct State {
+            var pid: pid_t?
+            var cancelled = false
+            var didTimeOut = false
+            var forceKillDeadline: ContinuousClock.Instant?
+        }
+        private let state = Mutex(State())
         private let sendSignal: ProcessSignalSender
-        private var pid: pid_t?
-        private var cancelled = false
-        private var didTimeOut = false
-        private var forceKillDeadline: ContinuousClock.Instant?
 
         init(sendSignal: @escaping ProcessSignalSender = { Darwin.kill($0, $1) }) {
             self.sendSignal = sendSignal
@@ -651,39 +656,38 @@ enum NativeAgentTools {
         /// The time limit passed: stop the group like a cancellation, but
         /// report partial output instead of throwing.
         func timeOut() {
-            lock.lock()
-            let running = pid != nil && !cancelled
-            if running { didTimeOut = true }
-            lock.unlock()
+            let running = state.withLock { state in
+                let running = state.pid != nil && !state.cancelled
+                if running { state.didTimeOut = true }
+                return running
+            }
             if running { terminate() }
         }
 
         var timedOut: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return didTimeOut
+            state.withLock { $0.didTimeOut }
         }
 
         func store(_ pid: pid_t) {
-            lock.lock()
-            self.pid = pid
-            if cancelled {
-                signalProcessGroup(pid, signal: SIGTERM)
-                forceKillDeadline = ContinuousClock.now.advanced(by: .milliseconds(500))
+            state.withLock { state in
+                state.pid = pid
+                if state.cancelled {
+                    signalProcessGroup(pid, signal: SIGTERM)
+                    state.forceKillDeadline = ContinuousClock.now.advanced(by: .milliseconds(500))
+                }
             }
-            lock.unlock()
         }
 
         func terminate() {
-            lock.lock()
-            cancelled = true
-            if let pid {
-                signalProcessGroup(pid, signal: SIGTERM)
-                if forceKillDeadline == nil {
-                    forceKillDeadline = ContinuousClock.now.advanced(by: .milliseconds(500))
+            state.withLock { state in
+                state.cancelled = true
+                if let pid = state.pid {
+                    signalProcessGroup(pid, signal: SIGTERM)
+                    if state.forceKillDeadline == nil {
+                        state.forceKillDeadline = ContinuousClock.now.advanced(by: .milliseconds(500))
+                    }
                 }
             }
-            lock.unlock()
         }
 
         private func signalProcessGroup(_ pid: pid_t, signal: Int32) {
@@ -691,119 +695,116 @@ enum NativeAgentTools {
             _ = sendSignal(-pid, signal)
         }
 
+        private enum WaitStep {
+            case sleep(TimeInterval)
+            case exited(Int32)
+            case failed(POSIXErrorCode)
+        }
+
+        /// Reaps the leader. Called with the lifecycle lock held.
+        private static func reap(_ expectedPID: pid_t, _ state: inout State) -> WaitStep {
+            var status: Int32 = 0
+            let result = Darwin.waitpid(expectedPID, &status, 0)
+            if result == expectedPID {
+                state.pid = nil
+                let signal = status & 0x7f
+                return .exited(signal == 0 ? (status >> 8) & 0xff : 128 + signal)
+            }
+            let code = errno
+            state.pid = nil
+            return .failed(POSIXErrorCode(rawValue: code) ?? .EIO)
+        }
+
         func waitForExit(
             _ expectedPID: pid_t,
             pipesClosed: @Sendable () -> Bool
         ) throws -> Int32 {
             while true {
-                lock.lock()
-                guard pid == expectedPID else {
-                    lock.unlock()
-                    throw POSIXError(.ECHILD)
-                }
+                // Each pass inspects and signals under the lock; sleeping
+                // happens outside it so terminate() is never blocked.
+                let step: WaitStep = state.withLock { state in
+                    guard state.pid == expectedPID else { return .failed(.ECHILD) }
 
-                if let deadline = forceKillDeadline {
-                    let remaining = ContinuousClock.now.duration(to: deadline)
-                    if remaining > .zero {
-                        lock.unlock()
-                        let parts = remaining.components
-                        let seconds = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
-                        Thread.sleep(forTimeInterval: min(0.005, seconds))
-                        continue
+                    if let deadline = state.forceKillDeadline {
+                        let remaining = ContinuousClock.now.duration(to: deadline)
+                        if remaining > .zero {
+                            let parts = remaining.components
+                            let seconds = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+                            return .sleep(min(0.005, seconds))
+                        }
+                        signalProcessGroup(expectedPID, signal: SIGKILL)
+                        state.forceKillDeadline = nil
                     }
-                    signalProcessGroup(expectedPID, signal: SIGKILL)
-                    forceKillDeadline = nil
-                }
 
-                if cancelled {
-                    var status: Int32 = 0
-                    let result = Darwin.waitpid(expectedPID, &status, 0)
-                    if result == expectedPID {
-                        pid = nil
-                        lock.unlock()
-                        let signal = status & 0x7f
-                        return signal == 0 ? (status >> 8) & 0xff : 128 + signal
+                    if state.cancelled {
+                        return Self.reap(expectedPID, &state)
                     }
-                    let code = errno
-                    pid = nil
-                    lock.unlock()
-                    throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
-                }
 
-                var info = siginfo_t()
-                let observed = Darwin.waitid(
-                    P_PID,
-                    id_t(expectedPID),
-                    &info,
-                    WEXITED | WNOHANG | WNOWAIT
-                )
-                if observed == -1, errno != EINTR {
-                    let code = errno
-                    pid = nil
-                    lock.unlock()
-                    throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+                    var info = siginfo_t()
+                    let observed = Darwin.waitid(
+                        P_PID,
+                        id_t(expectedPID),
+                        &info,
+                        WEXITED | WNOHANG | WNOWAIT
+                    )
+                    if observed == -1, errno != EINTR {
+                        let code = errno
+                        state.pid = nil
+                        return .failed(POSIXErrorCode(rawValue: code) ?? .EIO)
+                    }
+                    guard info.si_pid == expectedPID, pipesClosed() else {
+                        return .sleep(0.005)
+                    }
+                    return Self.reap(expectedPID, &state)
                 }
-                guard info.si_pid == expectedPID, pipesClosed() else {
-                    lock.unlock()
-                    Thread.sleep(forTimeInterval: 0.005)
-                    continue
+                switch step {
+                case .sleep(let seconds):
+                    Thread.sleep(forTimeInterval: seconds)
+                case .exited(let code):
+                    return code
+                case .failed(let code):
+                    throw POSIXError(code)
                 }
-
-                var status: Int32 = 0
-                let result = Darwin.waitpid(expectedPID, &status, 0)
-                if result == expectedPID {
-                    pid = nil
-                    lock.unlock()
-                    let signal = status & 0x7f
-                    return signal == 0 ? (status >> 8) & 0xff : 128 + signal
-                }
-                let code = errno
-                pid = nil
-                lock.unlock()
-                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
             }
         }
 
         var isCancelled: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return cancelled
+            state.withLock { $0.cancelled }
         }
     }
 
-    private final class BoundedPipeCollector: @unchecked Sendable {
-        private let lock = NSLock()
+    private final class BoundedPipeCollector: Sendable {
+        private struct State {
+            var data = Data()
+            var omitted = 0
+            var eof = false
+        }
+        private let state = Mutex(State())
         private let limit: Int
-        private var data = Data()
-        private var omitted = 0
-        private var eof = false
 
         init(limit: Int = 60_000) { self.limit = limit }
 
         func append(_ chunk: Data) {
-            lock.lock()
-            guard !chunk.isEmpty else {
-                eof = true
-                lock.unlock()
-                return
+            state.withLock { state in
+                guard !chunk.isEmpty else {
+                    state.eof = true
+                    return
+                }
+                let remaining = max(0, limit - state.data.count)
+                state.data.append(chunk.prefix(remaining))
+                state.omitted += max(0, chunk.count - remaining)
             }
-            let remaining = max(0, limit - data.count)
-            data.append(chunk.prefix(remaining))
-            omitted += max(0, chunk.count - remaining)
-            lock.unlock()
         }
 
         var reachedEOF: Bool {
-            lock.lock()
-            defer { lock.unlock() }
-            return eof
+            state.withLock { $0.eof }
         }
 
         var output: String {
-            lock.lock()
-            defer { lock.unlock() }
-            let value = String(decoding: data, as: UTF8.self)
-            return omitted == 0 ? value : value + "\n… output truncated (\(omitted) bytes omitted) …"
+            state.withLock { state in
+                let value = String(decoding: state.data, as: UTF8.self)
+                return state.omitted == 0 ? value : value + "\n… output truncated (\(state.omitted) bytes omitted) …"
+            }
         }
     }
 
@@ -1000,12 +1001,14 @@ enum NativeAgentTools {
 
     /// Throttles live command output to a rolling tail, at most a few
     /// updates per second, so a chatty build cannot flood the UI.
-    private final class OutputProgress: @unchecked Sendable {
-        private let lock = NSLock()
+    private final class OutputProgress: Sendable {
+        private struct State {
+            var tail = Data()
+            var lastSent = ContinuousClock.now.advanced(by: .seconds(-1))
+            var dirty = false
+        }
+        private let state = Mutex(State())
         private let sink: @Sendable (String) -> Void
-        private var tail = Data()
-        private var lastSent = ContinuousClock.now.advanced(by: .seconds(-1))
-        private var dirty = false
         static let tailBytes = 4_000
         static let interval: Duration = .milliseconds(250)
 
@@ -1013,22 +1016,24 @@ enum NativeAgentTools {
 
         func append(_ chunk: Data) {
             guard !chunk.isEmpty else { return }
-            lock.lock()
-            tail.append(chunk)
-            if tail.count > Self.tailBytes { tail = Data(tail.suffix(Self.tailBytes)) }
-            dirty = true
-            let due = ContinuousClock.now - lastSent >= Self.interval
-            let text = due ? String(decoding: tail, as: UTF8.self) : nil
-            if due { lastSent = .now; dirty = false }
-            lock.unlock()
+            let text: String? = state.withLock { state in
+                state.tail.append(chunk)
+                if state.tail.count > Self.tailBytes { state.tail = Data(state.tail.suffix(Self.tailBytes)) }
+                state.dirty = true
+                let due = ContinuousClock.now - state.lastSent >= Self.interval
+                let text = due ? String(decoding: state.tail, as: UTF8.self) : nil
+                if due { state.lastSent = .now; state.dirty = false }
+                return text
+            }
             if let text { sink(text) }
         }
 
         func flush() {
-            lock.lock()
-            let text = dirty ? String(decoding: tail, as: UTF8.self) : nil
-            dirty = false
-            lock.unlock()
+            let text: String? = state.withLock { state in
+                let text = state.dirty ? String(decoding: state.tail, as: UTF8.self) : nil
+                state.dirty = false
+                return text
+            }
             if let text { sink(text) }
         }
     }

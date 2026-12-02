@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 // MARK: - Agent support types (Phase D)
 
@@ -32,33 +33,30 @@ struct AgentMemory: Sendable, Equatable {
 /// In-memory task board backing the agent's `plan_tasks` tool. The board is
 /// intentionally ephemeral: it tracks the current run's checklist, while
 /// durable state lives in files and memories.
-final class AgentTaskBoard: @unchecked Sendable {
+final class AgentTaskBoard: Sendable {
     static let shared = AgentTaskBoard()
 
-    private let lock = NSLock()
-    private var items: [[String: String]] = []
+    private let items = Mutex<[[String: String]]>([])
 
     private init() {}
 
     func replace(with rawItems: [[String: Any]]) {
-        lock.lock()
-        defer { lock.unlock() }
-        items = rawItems.prefix(50).compactMap { item in
-            guard let title = item["title"] as? String, !title.isEmpty else { return nil }
-            let status = (item["status"] as? String ?? "pending").lowercased()
-            let normalized: String
-            switch status {
-            case "completed", "in_progress", "pending": normalized = status
-            default: normalized = "pending"
+        items.withLock { items in
+            items = rawItems.prefix(50).compactMap { item in
+                guard let title = item["title"] as? String, !title.isEmpty else { return nil }
+                let status = (item["status"] as? String ?? "pending").lowercased()
+                let normalized: String
+                switch status {
+                case "completed", "in_progress", "pending": normalized = status
+                default: normalized = "pending"
+                }
+                return ["title": title, "status": normalized]
             }
-            return ["title": title, "status": normalized]
         }
     }
 
     var snapshot: [[String: String]] {
-        lock.lock()
-        defer { lock.unlock() }
-        return items
+        items.withLock { $0 }
     }
 
     var summary: String {

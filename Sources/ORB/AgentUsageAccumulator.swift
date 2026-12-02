@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Separately billed helper requests. This is budget metadata, NEVER a second
 /// ledger charge: each helper has already recorded its own usage event.
@@ -13,29 +14,29 @@ struct AgentHelperUsage: Sendable, Equatable {
 /// Generate requests cannot leak charges into each other's comparison budget.
 /// Ledger calls are synchronous on MainActor; the lock also permits injected
 /// executors to read the completed snapshot from another actor.
-final class AgentHelperUsageCollector: @unchecked Sendable {
+final class AgentHelperUsageCollector: Sendable {
     @TaskLocal static var current: AgentHelperUsageCollector?
-    private let lock = NSLock()
-    private var seenIDs: Set<String> = []
-    private var usage = AgentHelperUsage()
+    private struct State {
+        var seenIDs: Set<String> = []
+        var usage = AgentHelperUsage()
+    }
+    private let state = Mutex(State())
 
     func record(_ event: UsageEvent) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard seenIDs.insert(event.id).inserted else { return }
-        usage.requestCount += event.requests
-        if let cost = event.cost, cost.isFinite, cost >= 0,
-           (usage.knownCostSubtotal + cost).isFinite {
-            usage.knownCostSubtotal += cost
-        } else {
-            usage.unpricedRequestCount += event.requests
+        state.withLock { state in
+            guard state.seenIDs.insert(event.id).inserted else { return }
+            state.usage.requestCount += event.requests
+            if let cost = event.cost, cost.isFinite, cost >= 0,
+               (state.usage.knownCostSubtotal + cost).isFinite {
+                state.usage.knownCostSubtotal += cost
+            } else {
+                state.usage.unpricedRequestCount += event.requests
+            }
         }
     }
 
     var snapshot: AgentHelperUsage {
-        lock.lock()
-        defer { lock.unlock() }
-        return usage
+        state.withLock { $0.usage }
     }
 }
 
