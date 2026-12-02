@@ -22,6 +22,13 @@ enum KeychainOpenAccess {
     /// Falls back to `nil` (system default ACL, which also trusts only the
     /// creating app) if the trusted-application object can't be built —
     /// never to an allow-everything ACL.
+    ///
+    /// The ACL APIs are deprecated with the file-based keychain, but they are
+    /// still required: ORB's items live in that keychain (the data-protection
+    /// keychain needs a keychain-access-group entitlement and provisioning
+    /// profile a self-signed build does not have), and existing and migrated
+    /// items must keep this ORB-only ACL. Only this function is exempted.
+    @diagnose(DeprecatedDeclaration, as: ignored, reason: "file-based keychain ACL; no replacement without entitlements")
     static func makeAccess(label: String = "ORB credentials") -> SecAccess? {
         var trusted: SecTrustedApplication?
         guard SecTrustedApplicationCreateFromPath(nil, &trusted) == errSecSuccess,
