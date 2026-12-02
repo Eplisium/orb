@@ -22,6 +22,13 @@ package struct MCPServerConfig: Codable, Sendable, Identifiable, Equatable {
     package var secretEnv: [String: String]? = nil
     /// Optional folder the server starts in (`cwd` in imported configs).
     package var workingDirectory: String? = nil
+    /// Endpoint of a remote server (Streamable HTTP). When set, ORB connects
+    /// to this URL and the command, arguments, environment and folder are
+    /// unused. Optional, so every stdio config decodes and re-encodes as before.
+    package var url: String? = nil
+    /// Credential-store reference of the bearer token sent with every request
+    /// to `url`. A REFERENCE, never the token itself.
+    package var bearerTokenReference: String? = nil
 
     package init(
         id: UUID = UUID(),
@@ -31,7 +38,9 @@ package struct MCPServerConfig: Codable, Sendable, Identifiable, Equatable {
         env: [String: String] = [:],
         isEnabled: Bool = true,
         secretEnv: [String: String]? = nil,
-        workingDirectory: String? = nil
+        workingDirectory: String? = nil,
+        url: String? = nil,
+        bearerTokenReference: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -41,11 +50,23 @@ package struct MCPServerConfig: Codable, Sendable, Identifiable, Equatable {
         self.isEnabled = isEnabled
         self.secretEnv = secretEnv
         self.workingDirectory = workingDirectory
+        self.url = url
+        self.bearerTokenReference = bearerTokenReference
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, command, args, env, isEnabled, secretEnv
+        case id, name, command, args, env, isEnabled, secretEnv, url
         case workingDirectory = "cwd"
+        case bearerTokenReference = "bearerTokenRef"
+    }
+
+    /// A remote (URL) server rather than a local command.
+    package var isRemote: Bool { url != nil }
+
+    /// Store reference for a remote server's bearer token. Its own prefix, so
+    /// it can never equal an env-variable reference of the same config.
+    static func bearerTokenReference(configID: UUID) -> String {
+        "orb-mcp-http-v1-\(configID.uuidString.lowercased())-bearer"
     }
 
     /// Prefix of every reference minted by the current scheme.
@@ -688,37 +709,16 @@ actor MCPConnection {
 
     /// Follows `nextCursor` across pages of one list method.
     private func listAllPages(method: String, key: String) async throws -> [JSONValue]? {
-        var entries: [JSONValue] = []
-        var cursor: String?
-        var sawArray = false
-        for _ in 0..<Self.maximumListPages {
-            let params: JSONValue = cursor.map { .object(["cursor": .string($0)]) } ?? .object([:])
-            let result = try await send(method: method, params: params)
-            if let page = result.objectValue?[key]?.arrayValue {
-                sawArray = true
-                entries += page
-            }
-            guard let next = result.objectValue?["nextCursor"]?.stringValue, !next.isEmpty, next != cursor else { break }
-            cursor = next
+        try await MCPWire.listAllPages(key: key, maximumPages: Self.maximumListPages) { params in
+            try await send(method: method, params: params)
         }
-        return sawArray ? entries : nil
     }
 
     // MARK: Requests
 
     func listResources() async throws -> [MCPResourceDescriptor] {
         guard let entries = try await listAllPages(method: "resources/list", key: "resources") else { return [] }
-        return entries.compactMap { entry in
-            guard let object = entry.objectValue,
-                  let uri = object["uri"]?.stringValue else { return nil }
-            return MCPResourceDescriptor(
-                serverName: config.name,
-                uri: uri,
-                name: object["name"]?.stringValue ?? uri,
-                description: object["description"]?.stringValue,
-                mimeType: object["mimeType"]?.stringValue
-            )
-        }
+        return MCPWire.resources(entries, server: config.name)
     }
 
     /// Reads a resource and flattens it to text the model can consume.
@@ -727,41 +727,12 @@ actor MCPConnection {
             method: "resources/read",
             params: .object(["uri": .string(uri)])
         )
-        guard let contents = result.objectValue?["contents"]?.arrayValue else { return "" }
-        return contents.compactMap { entry -> String? in
-            guard let object = entry.objectValue else { return nil }
-            if let text = object["text"]?.stringValue { return text }
-            // Binary blobs cannot be inlined; describe them instead of
-            // dumping base64 into the conversation.
-            if object["blob"] != nil {
-                let mime = object["mimeType"]?.stringValue ?? "application/octet-stream"
-                return "[binary resource: \(mime)]"
-            }
-            return nil
-        }.joined(separator: "\n\n")
+        return MCPWire.resourceText(result)
     }
 
     func listPrompts() async throws -> [MCPPromptDescriptor] {
         guard let entries = try await listAllPages(method: "prompts/list", key: "prompts") else { return [] }
-        return entries.compactMap { entry in
-            guard let object = entry.objectValue,
-                  let name = object["name"]?.stringValue else { return nil }
-            let arguments = (object["arguments"]?.arrayValue ?? []).compactMap { raw -> MCPPromptDescriptor.Argument? in
-                guard let argument = raw.objectValue,
-                      let argumentName = argument["name"]?.stringValue else { return nil }
-                return .init(
-                    name: argumentName,
-                    description: argument["description"]?.stringValue,
-                    required: argument["required"]?.boolValue ?? false
-                )
-            }
-            return MCPPromptDescriptor(
-                serverName: config.name,
-                name: name,
-                description: object["description"]?.stringValue,
-                arguments: arguments
-            )
-        }
+        return MCPWire.prompts(entries, server: config.name)
     }
 
     /// Expands a prompt template into concrete message text.
@@ -771,33 +742,14 @@ actor MCPConnection {
             method: "prompts/get",
             params: .object(["name": .string(name), "arguments": .object(mapped)])
         )
-        guard let messages = result.objectValue?["messages"]?.arrayValue else { return "" }
-        return messages.compactMap { entry -> String? in
-            guard let object = entry.objectValue else { return nil }
-            let content = object["content"]
-            if let text = content?.objectValue?["text"]?.stringValue { return text }
-            if let text = content?.stringValue { return text }
-            return nil
-        }.joined(separator: "\n\n")
+        return MCPWire.promptText(result)
     }
 
     func listTools() async throws -> [MCPToolDescriptor] {
         guard let entries = try await listAllPages(method: "tools/list", key: "tools") else {
             throw MCPError.protocolError("tools/list did not return a tools array")
         }
-        return entries.compactMap { entry in
-            guard let object = entry.objectValue,
-                  let name = object["name"]?.stringValue else { return nil }
-            return MCPToolDescriptor(
-                serverName: config.name,
-                toolName: name,
-                description: object["description"]?.stringValue ?? "MCP tool \(name)",
-                inputSchema: object["inputSchema"] ?? .object([
-                    "type": .string("object"),
-                    "properties": .object([:])
-                ])
-            )
-        }
+        return MCPWire.tools(entries, server: config.name)
     }
 
     func callTool(name: String, arguments: JSONValue) async throws -> NativeAgentToolResult {
@@ -1052,13 +1004,7 @@ actor MCPConnection {
         let continuation = request.continuation
 
         if let error = message["error"]?.objectValue {
-            let rawCode = error["code"].flatMap { value -> Double? in
-                if case .number(let number) = value { return number }
-                return nil
-            }
-            let code = rawCode.flatMap { Int(exactly: $0) } ?? 0
-            let text = error["message"]?.stringValue ?? "unknown error"
-            continuation.resume(throwing: MCPError.server(code: code, message: text))
+            continuation.resume(throwing: MCPWire.serverError(error))
             return
         }
         continuation.resume(returning: message["result"] ?? .object([:]))

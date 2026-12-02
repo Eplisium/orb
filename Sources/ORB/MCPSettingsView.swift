@@ -173,22 +173,26 @@ struct MCPSettingsView: View {
                 .foregroundStyle(.secondary)
                 .help(MCPAgentAvailability.header)
 
-            TextField("Command (e.g. npx)", text: config.command)
+            if config.wrappedValue.isRemote {
+                MCPRemoteServerEditor(config: config)
+            } else {
+                TextField("Command (e.g. npx)", text: config.command)
+                    .textFieldStyle(.roundedBorder)
+                    .orbFont(size: 11, design: .monospaced)
+
+                MCPArgumentsField(args: config.args)
+
+                TextField("Working folder (optional)", text: Binding(
+                    get: { config.wrappedValue.workingDirectory ?? "" },
+                    set: { config.wrappedValue.workingDirectory = $0.isEmpty ? nil : $0 }
+                ))
                 .textFieldStyle(.roundedBorder)
                 .orbFont(size: 11, design: .monospaced)
 
-            MCPArgumentsField(args: config.args)
+                MCPEnvironmentEditor(config: config)
 
-            TextField("Working folder (optional)", text: Binding(
-                get: { config.wrappedValue.workingDirectory ?? "" },
-                set: { config.wrappedValue.workingDirectory = $0.isEmpty ? nil : $0 }
-            ))
-            .textFieldStyle(.roundedBorder)
-            .orbFont(size: 11, design: .monospaced)
-
-            MCPEnvironmentEditor(config: config)
-
-            secretConsentSection(config.wrappedValue)
+                secretConsentSection(config.wrappedValue)
+            }
 
             if needsApply.contains(id), config.wrappedValue.isEnabled {
                 HStack(spacing: 8) {
@@ -238,6 +242,13 @@ struct MCPSettingsView: View {
             } label: {
                 Label("Add Server", systemImage: "plus")
             }
+            Button {
+                configs.append(MCPServerConfig(name: MCPRegistry.uniqueName("Remote Server", in: configs), command: "", url: ""))
+                persist()
+            } label: {
+                Label("Add Remote Server", systemImage: "globe")
+            }
+            .help("Connect to an MCP server by URL (Streamable HTTP)")
             Button {
                 importText = ""
                 importError = nil
@@ -503,7 +514,7 @@ enum MCPRowEdit: Equatable {
     case unchanged
     /// The Enabled switch flipped.
     case toggled
-    /// Name, command, arguments, folder or environment changed.
+    /// Name, command, arguments, folder, environment, URL or token changed.
     case launchInputsChanged
 
     static func classify(old: MCPServerConfig, new: MCPServerConfig) -> MCPRowEdit {
@@ -525,7 +536,7 @@ enum MCPRowStatusText {
 /// values are deleted, so nothing keeps running or lingers in the Keychain.
 enum MCPServerRemoval {
     static func confirmationMessage(for config: MCPServerConfig) -> String {
-        let secrets = (config.secretEnv ?? [:]).count
+        let secrets = (config.secretEnv ?? [:]).count + (config.bearerTokenReference == nil ? 0 : 1)
         let secretNote = secrets == 0 ? "" : " Its \(secrets) Keychain value\(secrets == 1 ? "" : "s") will be deleted."
         return "ORB stops the server if it is running.\(secretNote) This can't be undone."
     }
@@ -622,6 +633,74 @@ private struct MCPEnvironmentEditor: View {
         error = nil
         newKey = ""
         newValue = ""
+    }
+}
+
+/// URL and optional bearer token of a remote (Streamable HTTP) server. The
+/// token goes straight into the Keychain; the settings file keeps only a
+/// reference, and the token is never shown again.
+private struct MCPRemoteServerEditor: View {
+    @Binding var config: MCPServerConfig
+    @State private var token = ""
+    @State private var message: String?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("Server URL (e.g. https://example.com/mcp)", text: Binding(
+                get: { config.url ?? "" },
+                set: { config.url = $0 }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .orbFont(size: 11, design: .monospaced)
+            Text("Remote server over Streamable HTTP. Use https://; plain http:// works only for servers on this Mac.")
+                .orbFont(size: 11)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Text("BEARER TOKEN")
+                .orbFont(size: 11, weight: .bold)
+                .foregroundStyle(.secondary)
+            if config.bearerTokenReference != nil {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill").orbFont(size: 11).foregroundStyle(.green)
+                    Text("Authorization: Bearer").orbFont(size: 11, design: .monospaced)
+                    Text("stored in the Keychain").orbFont(size: 11).foregroundStyle(.secondary)
+                    Spacer()
+                    Button {
+                        config = MCPRegistry.removingBearerToken(from: config, store: KeychainCredentialStore())
+                        message = nil
+                    } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove bearer token")
+                }
+            }
+            HStack(spacing: 6) {
+                SecureField(config.bearerTokenReference == nil ? "Token (optional)" : "New token", text: $token)
+                    .textFieldStyle(.roundedBorder)
+                    .orbFont(size: 11, design: .monospaced)
+                Button(config.bearerTokenReference == nil ? "Save" : "Replace") { save() }
+                    .controlSize(.small)
+                    .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let message {
+                Text(message).orbFont(size: 11).foregroundStyle(failed ? .red : .green)
+            }
+        }
+    }
+
+    private func save() {
+        let replacing = config.bearerTokenReference != nil
+        let result = MCPRegistry.settingBearerToken(token, in: config, store: KeychainCredentialStore())
+        if let failure = result.error {
+            failed = true
+            message = failure
+            return
+        }
+        config = result.config
+        token = ""
+        failed = false
+        message = replacing ? "✓ Token replaced. Reconnect the server to use it." : "✓ Token saved in the Keychain."
     }
 }
 

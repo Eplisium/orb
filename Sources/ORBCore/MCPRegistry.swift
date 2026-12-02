@@ -56,17 +56,17 @@ package actor MCPRegistry {
     /// Defaults remain production-backed; tests supply an isolated in-memory source.
     private let configProvider: @Sendable () -> [MCPServerConfig]
     /// Injectable construction also permits deterministic suspended-startup tests.
-    private let connectionFactory: @Sendable (MCPServerConfig) async -> MCPConnection
+    private let connectionFactory: @Sendable (MCPServerConfig) async -> any MCPServerConnection
 
     init(
         configProvider: @escaping @Sendable () -> [MCPServerConfig] = { MCPRegistry.loadConfigs() },
-        connectionFactory: @escaping @Sendable (MCPServerConfig) async -> MCPConnection = { MCPConnection(config: $0) }
+        connectionFactory: @escaping @Sendable (MCPServerConfig) async -> any MCPServerConnection = { MCPServerConnections.make($0) }
     ) {
         self.configProvider = configProvider
         self.connectionFactory = connectionFactory
     }
 
-    private var connections: [String: MCPConnection] = [:]
+    private var connections: [String: any MCPServerConnection] = [:]
     /// Exact launch snapshots, not just names/UUIDs. Never log these (env may
     /// contain plaintext credentials). A replacement UUID is a new identity.
     private var connectedConfigs: [String: MCPServerConfig] = [:]
@@ -190,9 +190,38 @@ package actor MCPRegistry {
     /// variables whose secret could not be verified as removed.
     @discardableResult
     package nonisolated static func deleteSecrets(of config: MCPServerConfig, store: CredentialSecretStore) -> [String] {
-        (config.secretEnv ?? [:]).sorted { $0.key < $1.key }.compactMap { variable, reference in
+        var failed = (config.secretEnv ?? [:]).sorted { $0.key < $1.key }.compactMap { variable, reference in
             store.deleteSecret(forReference: reference) ? nil : variable
         }
+        if let reference = config.bearerTokenReference, !store.deleteSecret(forReference: reference) {
+            failed.append("bearer token")
+        }
+        return failed
+    }
+
+    /// Stores a remote server's bearer token: the store gets the token, the
+    /// config gets only its reference. Returns the updated config, or an
+    /// error string when the save failed (the config is then unchanged).
+    package nonisolated static func settingBearerToken(
+        _ token: String, in config: MCPServerConfig, store: CredentialSecretStore
+    ) -> (config: MCPServerConfig, error: String?) {
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return (config, "Enter a token.") }
+        let reference = config.bearerTokenReference ?? MCPServerConfig.bearerTokenReference(configID: config.id)
+        if let error = store.saveSecret(trimmed, forReference: reference) { return (config, error) }
+        var updated = config
+        updated.bearerTokenReference = reference
+        return (updated, nil)
+    }
+
+    /// Removes a remote server's bearer token (reference and stored value).
+    package nonisolated static func removingBearerToken(
+        from config: MCPServerConfig, store: CredentialSecretStore
+    ) -> MCPServerConfig {
+        var updated = config
+        if let reference = updated.bearerTokenReference { _ = store.deleteSecret(forReference: reference) }
+        updated.bearerTokenReference = nil
+        return updated
     }
 
     /// Stores `value` as a secret env variable of `config`: the store gets
@@ -482,7 +511,7 @@ package actor MCPRegistry {
 
     /// Check both identity and launch inputs after every cross-actor read/RPC.
     /// A late result from a replaced process must not describe the new server.
-    private func isCurrentConnection(_ connection: MCPConnection, named name: String) -> Bool {
+    private func isCurrentConnection(_ connection: any MCPServerConnection, named name: String) -> Bool {
         guard connections[name] === connection, let config = connectedConfigs[name] else { return false }
         return isDesired(config)
     }
@@ -499,7 +528,8 @@ package actor MCPRegistry {
             await existing.shutdown()
         }
         guard !Task.isCancelled, isDesired(config) else { return }
-        guard !config.command.isEmpty else {
+        // A remote config's URL is validated when it connects.
+        guard config.isRemote || !config.command.isEmpty else {
             lastErrors[config.name] = "Command is empty."
             failedConfigs[config.name] = config
             return
@@ -562,8 +592,8 @@ package actor MCPRegistry {
     /// Verifies a single configuration by connecting and listing its tools.
     /// Used by the settings UI's "Test" button.
     package func probe(_ config: MCPServerConfig) async -> Result<MCPProbeReport, Error> {
-        let connection = MCPConnection(config: config)
-        // A probe never keeps its process, on success or failure.
+        let connection = MCPServerConnections.make(config)
+        // A probe never keeps its process (or session), on success or failure.
         defer { await connection.shutdown() }
         do {
             try await connection.connect()
@@ -705,7 +735,7 @@ package actor MCPRegistry {
     /// Reads a resource by URI from ONE server's connection. URIs are
     /// server-defined, so a bridge only ever reads from the server whose name
     /// it carries.
-    private func readResource(uri: String, from connection: MCPConnection) async -> NativeAgentToolResult {
+    private func readResource(uri: String, from connection: any MCPServerConnection) async -> NativeAgentToolResult {
         guard await connection.resources.contains(where: { $0.uri == uri }) else {
             return .init(content: "No resource \(uri) is published by MCP server \"\(await connection.name)\".", isError: true)
         }
@@ -719,7 +749,7 @@ package actor MCPRegistry {
         }
     }
 
-    private func expandPrompt(name: String, arguments: [String: String], from connection: MCPConnection) async -> NativeAgentToolResult {
+    private func expandPrompt(name: String, arguments: [String: String], from connection: any MCPServerConnection) async -> NativeAgentToolResult {
         guard await connection.prompts.contains(where: { $0.name == name }) else {
             return .init(content: "No prompt \(name) is published by MCP server \"\(await connection.name)\".", isError: true)
         }
@@ -855,7 +885,7 @@ package actor MCPRegistry {
     }
 
     private func callConnected(
-        _ connection: MCPConnection,
+        _ connection: any MCPServerConnection,
         named name: String,
         route: (server: String, tool: String),
         argumentsJSON: String
