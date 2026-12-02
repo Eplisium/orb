@@ -15,6 +15,8 @@ swift test --skip-build --no-parallel
 swift build -c release && bash build_app.sh --adhoc && open ORB.app   # optional: run the packaged app
 ```
 
+[docs/build-and-release.md](docs/build-and-release.md) covers packaging (stripped app plus dSYM), formatting, the dead-code scan, the warnings gate, CI, and the release flow.
+
 ## Before you open a pull request
 
 1. **Build and test cleanly.**
@@ -25,14 +27,15 @@ swift build -c release && bash build_app.sh --adhoc && open ORB.app   # optional
    bash scripts/check_warnings.sh build.log     # CI fails if warnings rise above the baseline
    ```
    Don't pipe test output through `grep` or `tail` without `pipefail`. Otherwise a failing run can look like it passed. Run the full suite serially (`--no-parallel`); a few streaming tests measure wall-clock timing. If you remove warnings, lower the numbers in `scripts/warnings-baseline.txt` in the same commit.
-2. **Add tests.** Use Swift Testing (`import Testing`, `@Test`, `#expect`). For bug fixes, write a failing test first where practical.
-3. **Keep tests offline and hermetic.** Tests must never read the real Keychain, call OpenRouter with a key, or write the production database (`~/Library/Application Support/ORB`). Inject stores, clients, and transports instead. `DatabaseManager` isolates itself to a temporary database under tests. Put on-disk fixtures under `ORBTestScratch.root` (the resolved system temporary directory), never a path in your home directory.
-4. **Gate opt-in tests with traits**, not early returns, so they show as skipped:
+2. **Format what you touch.** `bash scripts/format.sh <changed files>` applies `.swift-format`; `bash scripts/lint_format.sh --summary` reports the rest. CI reports the lint count but doesn't fail on it yet. Don't reformat files you aren't otherwise changing.
+3. **Add tests.** Use Swift Testing (`import Testing`, `@Test`, `#expect`). For bug fixes, write a failing test first where practical.
+4. **Keep tests offline and hermetic.** Tests must never read the real Keychain, call OpenRouter with a key, or write the production database (`~/Library/Application Support/ORB`). Inject stores, clients, and transports instead. `DatabaseManager` isolates itself to a temporary database under tests. Put on-disk fixtures under `ORBTestScratch.root` (the resolved system temporary directory), never a path in your home directory.
+5. **Gate opt-in tests with traits**, not early returns, so they show as skipped:
    ```swift
    @Test("…", .enabled(if: ProcessInfo.processInfo.environment["MY_FLAG"] != nil, "why"))
    ```
    Run rendering snapshot tests separately from the full suite (see the README).
-5. **Update docs.** Update the README, `docs/ARCHITECTURE.md`, and add an entry to the unreleased version's **Added**, **Changed**, or **Fixed** list in `CHANGELOG.md` if behavior changes.
+6. **Update docs.** Update the README, `docs/ARCHITECTURE.md`, and add an entry to the unreleased version's **Added**, **Changed**, or **Fixed** list in `CHANGELOG.md` if behavior changes.
 
 ## Conventions
 
