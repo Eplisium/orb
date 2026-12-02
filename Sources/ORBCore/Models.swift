@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 // MARK: - OpenRouter API Response
 
@@ -187,10 +188,11 @@ package struct ModelInfo: Codable, Identifiable, Hashable {
     /// A model expires at the end of that UTC day.
     var expirationInstant: Date? {
         guard let raw = expirationDate?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return nil }
-        if let day = ModelInfo.fullDateFormatter.date(from: String(raw.prefix(10))), raw.count == 10 {
+        let fullDate = ModelInfo.fullDateFormatter.withLock { $0.date(from: String(raw.prefix(10))) }
+        if let day = fullDate, raw.count == 10 {
             return day.addingTimeInterval(86_400)
         }
-        return ModelInfo.isoFormatter.date(from: raw) ?? ModelInfo.fullDateFormatter.date(from: String(raw.prefix(10)))
+        return ModelInfo.isoFormatter.withLock { $0.date(from: raw) } ?? fullDate
     }
 
     package func hasExpired(now: Date) -> Bool {
@@ -214,17 +216,18 @@ package struct ModelInfo: Codable, Identifiable, Hashable {
         }
     }
 
-    private static let isoFormatter: ISO8601DateFormatter = {
+    // `ISO8601DateFormatter` is not `Sendable`; a `Mutex` owns each shared one.
+    private static let isoFormatter: Mutex<ISO8601DateFormatter> = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
-        return f
+        return Mutex(f)
     }()
 
-    private static let fullDateFormatter: ISO8601DateFormatter = {
+    private static let fullDateFormatter: Mutex<ISO8601DateFormatter> = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withFullDate]
         f.timeZone = TimeZone(identifier: "UTC")
-        return f
+        return Mutex(f)
     }()
 
     private static let dateFormatter: DateFormatter = {

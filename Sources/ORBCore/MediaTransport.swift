@@ -96,6 +96,8 @@ package enum MediaEndpointURL {
 /// UI can show one coherent failure shape.
 /// `open` only so tests can inject a recording double that overrides
 /// `send`; the request builders themselves stay shared with production.
+/// `@unchecked Sendable` only because an `open` class cannot be checked: its
+/// own stored properties are immutable `let`s of Sendable types.
 open class MediaTransport: @unchecked Sendable {
     private let session: URLSession
     private let baseURL = MediaEndpointURL.apiBase

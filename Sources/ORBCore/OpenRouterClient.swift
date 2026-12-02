@@ -533,7 +533,9 @@ private actor StreamBodyIterator {
 
     func next() async throws -> Data? {
         var local = iterator
-        let value = try await local.next()
+        // Pass the actor's isolation so the non-Sendable iterator never
+        // leaves it (plain `next()` would run it on the concurrent executor).
+        let value = try await local.next(isolation: self)
         iterator = local
         return value
     }

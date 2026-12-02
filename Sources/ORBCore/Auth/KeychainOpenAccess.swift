@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import Synchronization
 
 // MARK: - ORB-only keychain access
 //
@@ -77,7 +78,11 @@ struct ReviewModeKeychainBackend: KeychainBackend {
 /// is the one keychain operation that can still raise a system dialog, and a
 /// lock screen with a keychain prompt over it is worse than no lock at all.
 package enum KeychainGate {
-    nonisolated(unsafe) package static var allowsLegacyReads = false
+    package static var allowsLegacyReads: Bool {
+        get { legacyReads.withLock { $0 } }
+        set { legacyReads.withLock { $0 = newValue } }
+    }
+    private static let legacyReads = Mutex(false)
 }
 
 // MARK: - Secret storage with one-time legacy mirror

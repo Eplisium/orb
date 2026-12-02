@@ -65,7 +65,7 @@ enum DatabaseManagerError: Error, LocalizedError {
 }
 
 /// Describes why ORB fell back to a non-persistent database at launch.
-package struct DatabaseLaunchFailure: Equatable {
+package struct DatabaseLaunchFailure: Equatable, Sendable {
     package let title: String
     package let detail: String
     /// Main-file path of a complete byte-verified COPY of the observed file set.
@@ -166,7 +166,11 @@ package final class DatabaseManager: @unchecked Sendable {
     private(set) var launchFailure: DatabaseLaunchFailure?
     /// The launch failure from the most recently constructed manager, for UI
     /// presentation. (The shared manager is constructed before SwiftUI exists.)
-    package static var lastLaunchFailure: DatabaseLaunchFailure?
+    package static var lastLaunchFailure: DatabaseLaunchFailure? {
+        get { lastLaunchFailureStorage.withLock { $0 } }
+        set { lastLaunchFailureStorage.withLock { $0 = newValue } }
+    }
+    private static let lastLaunchFailureStorage = Mutex<DatabaseLaunchFailure?>(nil)
 
     init(path: String? = nil, recoveryBackup: DatabaseRecoveryBackup = DatabaseRecoveryBackup()) {
         self.recoveryBackup = recoveryBackup

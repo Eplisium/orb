@@ -69,7 +69,11 @@ enum AssetStoreError: Error, LocalizedError, Equatable {
 
 /// Stores generated assets durably. Not actor-isolated: file work happens on
 /// the caller's task, keeping the main actor free for rendering.
-package final class AssetStore {
+///
+/// `@unchecked Sendable`: every stored property is an immutable `let` of a
+/// Sendable type (`DatabaseManager` locks internally) except `unlink`, a test
+/// seam left non-`@Sendable` so fixtures can record calls in local state.
+package final class AssetStore: @unchecked Sendable {
     /// Default location: Application Support/ORB/Assets.
     static func defaultBaseDirectory() -> URL {
         let appSupport = FileManager.default
