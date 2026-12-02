@@ -68,7 +68,7 @@ if [ -n "$DSYM" ]; then
     fi
     # A stripped executable keeps no debug map (N_OSO stab entries).
     if [ "$(nm -ap "$binary" | grep -c ' OSO ' || true)" -ne 0 ]; then
-        echo "error: $binary still has debug-map symbols; expected strip -x" >&2
+        echo "error: $binary still has debug-map symbols; expected a stripped executable" >&2
         status=1
     fi
     [ "$status" -eq 0 ] && echo "dSYM OK: $DSYM ($binary_uuids)"

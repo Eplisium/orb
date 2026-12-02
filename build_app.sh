@@ -11,14 +11,14 @@
 #                    signing identity. Automatic when $CI is set.
 #   --build          Run `swift build` for the chosen configuration first.
 #   --output DIR     Write the bundle into DIR (default: the repository root).
-#   --no-strip       Release only: keep the executable's local symbols and
+#   --no-strip       Release only: keep the executable's symbols and
 #                    skip the dSYM (for profiling a packaged build).
 #   -h, --help       Show this help.
 #
 # Release packaging writes DIR/<AppName>.app.dSYM (debug symbols, kept outside
-# the bundle; its UUID matches the executable) and then strips local symbols
-# from the bundled executable with `strip -x` before signing. Debug packaging
-# is never stripped and produces no dSYM.
+# the bundle; its UUID matches the executable) and then strips the bundled
+# executable with `strip` before signing. Debug packaging is never stripped
+# and produces no dSYM.
 #
 # Environment:
 #   CONFIG=release|debug   Build configuration (default release; overridden by
@@ -118,14 +118,16 @@ cp "$BINARY" "$EXECUTABLE"
 # SwiftPM already links release builds with -dead_strip. The remaining bulk is
 # the symbol table (about two thirds of the file), which a shipped app does not
 # need: keep the debug info in a dSYM next to the bundle for symbolicating
-# crash reports, then strip local symbols from the bundled copy. strip keeps
-# LC_UUID, so the dSYM still matches. This runs before signing, because
+# crash reports, then strip the bundled copy. Plain `strip` (not `-x`) also
+# drops the global symbols of the ORBCore/ORBDesign `package` declarations that
+# link in from the static libraries; an executable keeps only what dyld needs.
+# strip keeps LC_UUID, so the dSYM still matches. This runs before signing, because
 # stripping a signed executable invalidates its signature.
 if [ "$CONFIG" = release ] && [ "$STRIP" = 1 ]; then
     echo "==> dsymutil → $(basename "$DSYM_BUNDLE")"
     dsymutil "$BINARY" -o "$DSYM_BUNDLE"
     UNSTRIPPED_BYTES="$(stat -f %z "$EXECUTABLE")"
-    strip -x "$EXECUTABLE"
+    strip "$EXECUTABLE"
     echo "Stripped executable: $UNSTRIPPED_BYTES → $(stat -f %z "$EXECUTABLE") bytes"
 fi
 

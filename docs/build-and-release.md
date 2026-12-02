@@ -30,7 +30,7 @@ bash scripts/verify_bundle.sh /tmp/orb-package/ORB.app
 Release packaging (the default) also does the following:
 
 1. `dsymutil` writes the debug symbols to `ORB.app.dSYM` **next to** the bundle, not inside it. Keep the dSYM to symbolicate crash reports from that build.
-2. `strip -x` removes local symbols from the bundled executable. This runs **before** signing, because stripping changes the file and would break the signature. `strip` keeps the Mach-O UUID, so the dSYM still matches the executable.
+2. `strip` removes the symbol table from the bundled executable, keeping only what dyld needs (plain `strip`, not `-x`, so the global symbols of the libraries' `package` declarations go too). This runs **before** signing, because stripping changes the file and would break the signature. `strip` keeps the Mach-O UUID, so the dSYM still matches the executable.
 
 The symbol table is about two thirds of the release executable. Measured on 1.2.0 (arm64):
 
