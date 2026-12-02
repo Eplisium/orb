@@ -11,7 +11,14 @@
 #                    signing identity. Automatic when $CI is set.
 #   --build          Run `swift build` for the chosen configuration first.
 #   --output DIR     Write the bundle into DIR (default: the repository root).
+#   --no-strip       Release only: keep the executable's local symbols and
+#                    skip the dSYM (for profiling a packaged build).
 #   -h, --help       Show this help.
+#
+# Release packaging writes DIR/<AppName>.app.dSYM (debug symbols, kept outside
+# the bundle; its UUID matches the executable) and then strips local symbols
+# from the bundled executable with `strip -x` before signing. Debug packaging
+# is never stripped and produces no dSYM.
 #
 # Environment:
 #   CONFIG=release|debug   Build configuration (default release; overridden by
@@ -19,16 +26,19 @@
 #   CI=...                 Any non-empty value implies --adhoc.
 #
 # Prerequisite: `swift build -c release` (or `swift build` with --debug) has
-# succeeded, or pass --build.
+# succeeded, or pass --build. The dSYM step reads the object files in .build,
+# so package from the same build tree.
 set -euo pipefail
 
-usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+# Print the comment block above (line 2 up to the first non-comment line).
+usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1' "$0" | sed 's/^# \{0,1\}//'; }
 
 # --- Configuration ---
 PROJECT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CONFIG="${CONFIG:-release}"
 ADHOC=0
 RUN_BUILD=0
+STRIP=1
 OUTPUT_DIR="$PROJECT_DIR"
 APP_NAME="ORB"
 if [ -n "${CI:-}" ]; then ADHOC=1; fi
@@ -39,6 +49,7 @@ while [ $# -gt 0 ]; do
         --debug) CONFIG="debug" ;;
         --adhoc) ADHOC=1 ;;
         --build) RUN_BUILD=1 ;;
+        --no-strip) STRIP=0 ;;
         --output)
             [ $# -ge 2 ] || { echo "Error: --output needs a directory" >&2; exit 2; }
             OUTPUT_DIR="$2"; shift ;;
@@ -57,6 +68,7 @@ esac
 mkdir -p "$OUTPUT_DIR"
 OUTPUT_DIR="$(cd "$OUTPUT_DIR" && pwd)"
 APP_BUNDLE="$OUTPUT_DIR/$APP_NAME.app"
+DSYM_BUNDLE="$OUTPUT_DIR/$APP_NAME.app.dSYM"
 BUNDLE_ID="com.eplisium.orb"
 ICON_SOURCE="$PROJECT_DIR/Resources/AppIcon.icns"
 
@@ -91,14 +103,31 @@ echo "Found binary: $BINARY"
 echo "Version: $SHORT_VERSION ($BUILD_NUMBER), configuration: $CONFIG"
 
 # --- Remove old bundle ---
-rm -rf "$APP_BUNDLE"
+# A dSYM left by an earlier release run would not match a new build.
+rm -rf "$APP_BUNDLE" "$DSYM_BUNDLE"
 
 # --- Create .app bundle structure ---
 mkdir -p "$APP_BUNDLE/Contents/MacOS"
 mkdir -p "$APP_BUNDLE/Contents/Resources"
 
 # --- Copy binary ---
-cp "$BINARY" "$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+EXECUTABLE="$APP_BUNDLE/Contents/MacOS/$APP_NAME"
+cp "$BINARY" "$EXECUTABLE"
+
+# --- Release: dSYM + strip ---
+# SwiftPM already links release builds with -dead_strip. The remaining bulk is
+# the symbol table (about two thirds of the file), which a shipped app does not
+# need: keep the debug info in a dSYM next to the bundle for symbolicating
+# crash reports, then strip local symbols from the bundled copy. strip keeps
+# LC_UUID, so the dSYM still matches. This runs before signing, because
+# stripping a signed executable invalidates its signature.
+if [ "$CONFIG" = release ] && [ "$STRIP" = 1 ]; then
+    echo "==> dsymutil → $(basename "$DSYM_BUNDLE")"
+    dsymutil "$BINARY" -o "$DSYM_BUNDLE"
+    UNSTRIPPED_BYTES="$(stat -f %z "$EXECUTABLE")"
+    strip -x "$EXECUTABLE"
+    echo "Stripped executable: $UNSTRIPPED_BYTES → $(stat -f %z "$EXECUTABLE") bytes"
+fi
 
 # SwiftPM resource bundles (none today) must ship next to the executable.
 for resource_bundle in "$BIN_DIR"/*.bundle; do
@@ -232,6 +261,7 @@ else
         echo "         (rcodesign: https://github.com/indygreg/apple-platform-rs/releases)."
         echo "WARNING: falling back to ad-hoc signing (Keychain/TCC prompts return after rebuilds)."
         codesign --force --deep --sign - "$APP_BUNDLE"
+        codesign --verify --deep --strict "$APP_BUNDLE"
     fi
 fi
 
@@ -241,6 +271,9 @@ echo "=== App bundle created ==="
 echo "Location: $APP_BUNDLE"
 echo "Version:  $SHORT_VERSION ($BUILD_NUMBER)"
 echo "Size:     $(du -sh "$APP_BUNDLE" | cut -f1)"
+if [ -d "$DSYM_BUNDLE" ]; then
+    echo "dSYM:     $DSYM_BUNDLE ($(du -sh "$DSYM_BUNDLE" | cut -f1))"
+fi
 echo ""
 echo "Bundle structure:"
 find "$APP_BUNDLE" -type f | sort | sed "s|$APP_BUNDLE/||"
