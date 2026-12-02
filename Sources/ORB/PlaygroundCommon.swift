@@ -79,62 +79,6 @@ enum PlaygroundModelDefaults {
     }
 }
 
-struct MessageBottomOffsetKey: PreferenceKey {
-    static var defaultValue: CGFloat = .infinity
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
-struct MessageTopGeometry: Equatable {
-    let top: CGFloat
-    let height: CGFloat
-}
-
-struct MessageTopOffsetKey: PreferenceKey {
-    static var defaultValue = MessageTopGeometry(top: .infinity, height: 0)
-    static func reduce(value: inout MessageTopGeometry, nextValue: () -> MessageTopGeometry) {
-        value = nextValue()
-    }
-}
-
-/// Distinguishes an upward scroll (the content origin moves down) from a
-/// growing or collapsing reply. Small wheel ticks add up across follow-scroll
-/// corrections; layout shrinkage and window resizing must not count as input.
-struct MessageScrollIntent {
-    private(set) var previousTop: CGFloat?
-    private var previousContentHeight: CGFloat?
-    private var previousViewportHeight: CGFloat?
-    private(set) var upwardDistance: CGFloat = 0
-
-    mutating func observe(top: CGFloat, contentHeight: CGFloat, viewportHeight: CGFloat, threshold: CGFloat) -> Bool {
-        guard top.isFinite, contentHeight.isFinite, viewportHeight.isFinite else { return false }
-        defer {
-            previousTop = top
-            previousContentHeight = contentHeight
-            previousViewportHeight = viewportHeight
-        }
-        guard let previousTop, let previousContentHeight, let previousViewportHeight else { return false }
-        // At the bottom, collapsing a panel or expanding the window clamps
-        // the content origin upward without any wheel input. Discount that
-        // layout-driven movement before accumulating manual upward travel.
-        let layoutShift = max(0, previousContentHeight - contentHeight)
-            + max(0, viewportHeight - previousViewportHeight)
-        let upwardStep = max(0, top - previousTop - layoutShift)
-        // Automatic follow-scrolls move the origin back down between wheel
-        // ticks. Only returning to the bottom (or switching sessions) resets.
-        upwardDistance += upwardStep
-        return upwardDistance > threshold
-    }
-
-    mutating func reset() {
-        previousTop = nil
-        previousContentHeight = nil
-        previousViewportHeight = nil
-        upwardDistance = 0
-    }
-}
-
 // MARK: - Suggestion
 
 struct PlaygroundSuggestion {
