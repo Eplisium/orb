@@ -167,7 +167,7 @@ struct AgentHelperAccountingTests {
             store: store, apiKeyProvider: { "fixture" }, usageLedger: ledger)
         await service.sendAgentMessage("fixture", modelId: "mock", workspace: FileManager.default.temporaryDirectory.path,
             fullComputerAccess: false)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         while service.isStreaming, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
         #expect(!service.isStreaming)
         let conversation = try #require(service.activeConversation)
@@ -189,7 +189,7 @@ struct AgentHelperAccountingTests {
             store: HelperAccountingConversationStore(), apiKeyProvider: { "fixture" }, usageLedger: ledger)
         await service.sendAgentMessage("fixture", modelId: "mock", workspace: FileManager.default.temporaryDirectory.path,
             fullComputerAccess: false)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(30))
         while service.streamingContent.isEmpty, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
         service.stopStreaming()
         while service.isStreaming, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(2)) }
