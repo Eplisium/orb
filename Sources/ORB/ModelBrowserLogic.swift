@@ -1,5 +1,6 @@
 import Foundation
 import ORBCore
+import Synchronization
 
 // MARK: - Model browser logic (Phase 4)
 //
@@ -301,24 +302,24 @@ enum BrowserPrefsStore {
 // MARK: Compare
 
 /// Staged model IDs for the Test Suite "Compare Models" picker. Single use.
-final class CompareHandoff: @unchecked Sendable {
+final class CompareHandoff: Sendable {
     static let shared = CompareHandoff()
-    private let lock = NSLock()
-    private var staged: [String]?
+    private let staged = Mutex<[String]?>(nil)
 
     func stage(_ ids: [String]) {
-        lock.lock(); defer { lock.unlock() }
-        staged = ids.isEmpty ? nil : ids
+        staged.withLock { $0 = ids.isEmpty ? nil : ids }
         // A Test Suite already on screen will not re-run `.task`; tell it.
+        // Posted on the main queue: the observer is a main-actor view.
         if !ids.isEmpty {
             DispatchQueue.main.async { NotificationCenter.default.post(name: .testSuiteCompareHandoffStaged, object: nil) }
         }
     }
 
     func take() -> [String]? {
-        lock.lock(); defer { lock.unlock() }
-        defer { staged = nil }
-        return staged
+        staged.withLock { value in
+            defer { value = nil }
+            return value
+        }
     }
 
     /// Only models the Test Suite can actually run, de-duplicated and capped.
@@ -413,7 +414,7 @@ struct ComparisonColumn: Identifiable, Equatable {
     }
 
     /// Row order shared by the panel and the exports.
-    static let rows: [(title: String, value: (ComparisonColumn) -> String)] = [
+    static let rows: [(title: String, value: @Sendable (ComparisonColumn) -> String)] = [
         ("Model ID", { $0.id }),
         ("Input price", { $0.inputPrice }),
         ("Output price", { $0.outputPrice }),

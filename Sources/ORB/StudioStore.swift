@@ -85,7 +85,10 @@ final class StudioNotifier {
         let center = UNUserNotificationCenter.current()
         if !requested {
             requested = true
-            center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+            // `@Sendable` keeps this completion nonisolated: the framework
+            // calls it on a background queue, and a closure inheriting this
+            // class's main-actor isolation would trap there in Swift 6 mode.
+            center.requestAuthorization(options: [.alert, .sound]) { @Sendable _, _ in }
         }
         let content = UNMutableNotificationContent()
         content.title = title

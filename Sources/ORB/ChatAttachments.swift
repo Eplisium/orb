@@ -595,10 +595,9 @@ final class ComposerPasteMonitor {
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             guard event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
                   event.charactersIgnoringModifiers?.lowercased() == "v" else { return event }
-            let handled: NSEvent? = MainActor.assumeIsolated {
-                Self.handlePaste(event, isActive: isActive, onAttach: onAttach, onError: onError)
-            }
-            return handled
+            // Local monitors run on the main thread, and this closure inherits
+            // `install`'s main-actor isolation, so it calls straight through.
+            return Self.handlePaste(event, isActive: isActive, onAttach: onAttach, onError: onError)
         }
     }
 

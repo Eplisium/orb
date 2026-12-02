@@ -106,7 +106,7 @@ actor ApprovalCoordinator {
                 handlerTasks[request.id] = Task { [handler] in
                     guard !Task.isCancelled else { return }
                     let resolved = await handler(request)
-                    await self.fulfill(id: request.id, decision: resolved)
+                    self.fulfill(id: request.id, decision: resolved)
                 }
             }
         } onCancel: {

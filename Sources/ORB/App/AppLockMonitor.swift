@@ -41,10 +41,14 @@ final class AppLockMonitor {
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var started = false
+    /// Read by the idle timer on the main actor; kept here so the `@Sendable`
+    /// timer closure captures only `self`, not the non-Sendable defaults.
+    private var defaults: UserDefaults = .standard
 
     func start(lock: AppLock, defaults: UserDefaults = .standard) {
         guard !started else { return }
         started = true
+        self.defaults = defaults
 
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
@@ -68,7 +72,7 @@ final class AppLockMonitor {
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, lock.isEnabled, lock.isUnlocked else { return }
-                let limit = AppLockPolicy.idleMinutes(in: defaults)
+                let limit = AppLockPolicy.idleMinutes(in: self.defaults)
                 if AppLockPolicy.shouldLock(idleSeconds: Date().timeIntervalSince(self.lastActivity), limitMinutes: limit) {
                     lock.lock()
                 }

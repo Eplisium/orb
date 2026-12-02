@@ -12,7 +12,8 @@ import ORBCore
 /// Loads an `NSImage` from a `ChatImageAttachment` (data URL or remote).
 /// Remote images download on demand and cache in memory for the session.
 enum AssistantImageLoader {
-    private static let cache = NSCache<NSString, NSImage>()
+    // NSCache is documented thread-safe; it just isn't annotated `Sendable`.
+    nonisolated(unsafe) private static let cache = NSCache<NSString, NSImage>()
 
     static func load(_ attachment: ChatImageAttachment) async -> NSImage? {
         if let cached = cache.object(forKey: attachment.dataURL as NSString) {

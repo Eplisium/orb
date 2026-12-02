@@ -30,7 +30,10 @@ final class QuickLookPreview: NSObject, QLPreviewPanelDataSource, QLPreviewPanel
     }
 
     nonisolated func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> QLPreviewItem! {
-        MainActor.assumeIsolated { urls.indices.contains(index) ? urls[index] as NSURL : nil }
+        // Read the Sendable `URL` on the main actor; bridge to the
+        // (non-Sendable) `QLPreviewItem` existential outside the closure.
+        let url = MainActor.assumeIsolated { urls.indices.contains(index) ? urls[index] : nil }
+        return url.map { $0 as NSURL }
     }
 
     nonisolated func windowWillClose(_ notification: Notification) {

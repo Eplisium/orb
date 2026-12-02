@@ -147,7 +147,7 @@ enum TestBatchSelection {
 @MainActor
 @Observable
 final class TestRunner {
-    static let unverifiedMessage = "Text response received; scenario criteria require review."
+    nonisolated static let unverifiedMessage = "Text response received; scenario criteria require review."
     var results: [TestRunResult] = []
     var isRunning = false
     var runningScenarioId: String?

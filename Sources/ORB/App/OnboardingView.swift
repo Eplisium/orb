@@ -111,6 +111,8 @@ protocol OnboardingOutcomeStore: Sendable {
     func record(_ outcome: OnboardingOutcome)
 }
 
+/// `@unchecked Sendable`: `UserDefaults` is documented thread-safe but not
+/// annotated `Sendable`; this wrapper holds nothing else.
 struct UserDefaultsOnboardingStore: OnboardingOutcomeStore, @unchecked Sendable {
     static let key = "orb.onboarding.outcome"
     let defaults: UserDefaults

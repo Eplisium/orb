@@ -233,7 +233,8 @@ struct PlaygroundWelcome: View {
     }
 
     /// Suggestions in rows of two, in order; a trailing odd one gets its own row.
-    static func rows(_ suggestions: [PlaygroundSuggestion]) -> [[PlaygroundSuggestion]] {
+    /// Pure layout logic, so callable from any isolation.
+    nonisolated static func rows(_ suggestions: [PlaygroundSuggestion]) -> [[PlaygroundSuggestion]] {
         stride(from: 0, to: suggestions.count, by: 2).map {
             Array(suggestions[$0..<min($0 + 2, suggestions.count)])
         }
@@ -545,7 +546,7 @@ struct ToolCallActivityGroup: View {
 
 // MARK: - Message View
 
-struct PlaygroundMessageView: View, Equatable {
+struct PlaygroundMessageView: View, @MainActor Equatable {
     /// Rows compare by content, not closure identity: the parent re-creates
     /// every row's action closures on each publish, which made every message
     /// re-render for every streamed token. Closures read live state when

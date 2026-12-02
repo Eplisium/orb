@@ -737,21 +737,30 @@ struct ImagesView: View {
             // (and bill for) the same images once per request.
             let seeds = ImageGallery.chunkSeeds(base: template.seed, chunks: chunks)
             var summary = ImageRunSummary(requested: total)
-            await withTaskGroup(of: (Int, Result<(images: [ChatImageAttachment], usage: ImageGenUsage?), Error>).self) { group in
+            // Child results carry only Sendable values (images + the cost).
+            // The child closure stays nonisolated: `generateWithUsage` is
+            // main-actor isolated, so the request still runs on the main
+            // actor (an explicit `@MainActor` child closure here trips a
+            // Swift 6.4 region-isolation checker bug).
+            await withTaskGroup(of: (Int, Result<(images: [ChatImageAttachment], cost: Double?), Error>).self) { group in
                 for (size, seed) in zip(chunks, seeds) {
-                    group.addTask { @MainActor in
+                    group.addTask {
                         var request = template
                         request.n = size > 1 ? size : nil
                         request.seed = seed
-                        do { return (size, .success(try await service.generateWithUsage(request))) }
-                        catch { return (size, .failure(error)) }
+                        do {
+                            let output = try await service.generateWithUsage(request)
+                            return (size, .success((output.images, output.usage?.cost)))
+                        } catch {
+                            return (size, .failure(error))
+                        }
                     }
                 }
                 for await (size, outcome) in group {
                     pendingImages -= size
                     switch outcome {
                     case .success(let output):
-                        totalCost += output.usage?.cost ?? 0
+                        totalCost += output.cost ?? 0
                         summary.delivered += output.images.count
                         for attachment in output.images {
                             let result = GeneratedImage(attachment: attachment, modelId: modelId)

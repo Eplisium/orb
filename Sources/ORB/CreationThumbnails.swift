@@ -8,6 +8,8 @@ import ImageIO
 // (downsampled at decode time, no full-size bitmap, no checksum pass) and
 // cached in memory by creation ID + pixel size.
 
+/// `@unchecked Sendable`: the only state is an `NSCache`, which is documented
+/// thread-safe but not annotated `Sendable`.
 final class CreationThumbnails: @unchecked Sendable {
     static let shared = CreationThumbnails()
 
