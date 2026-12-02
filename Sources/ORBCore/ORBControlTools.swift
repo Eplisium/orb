@@ -102,7 +102,7 @@ package enum ORBControlTools {
             def("orb_delete_session", "Permanently delete a session (not the one currently running). Cannot be undone.", [
                 "id": id,
             ], required: ["id"]),
-            def("orb_list_mcp_servers", "List configured MCP servers (name, command, enabled). Secrets are never shown."),
+            def("orb_list_mcp_servers", "List configured MCP servers (name, enabled, command or remote URL). Secrets are never shown."),
             def("orb_set_mcp_server_enabled", "Disable a configured MCP server and stop it now. Enabling a server is reserved for the user in Settings.", [
                 "name": .init(type: "string", description: "Server name from orb_list_mcp_servers."),
                 "enabled": .init(type: "string", description: "false to disable. true is refused: only the user can enable a server."),
@@ -252,7 +252,9 @@ package enum ORBControlTools {
             }
 
         case "orb_list_mcp_servers":
-            let rows = host.controlMCPConfigs().map { "\($0.name) — \($0.isEnabled ? "enabled" : "disabled") — \($0.command)" }
+            let rows = host.controlMCPConfigs().map {
+                "\($0.name) — \($0.isEnabled ? "enabled" : "disabled") — \($0.url.map(displayEndpoint) ?? $0.command)"
+            }
             return ok(rows.isEmpty ? "No MCP servers configured." : rows.joined(separator: "\n"))
 
         case "orb_set_mcp_server_enabled":
@@ -279,6 +281,18 @@ package enum ORBControlTools {
     }
 
     // MARK: Helpers
+
+    /// A remote server's endpoint for the listing: scheme, host, port and
+    /// path. User info, query and fragment can carry tokens, so they are
+    /// never shown.
+    static func displayEndpoint(_ url: String) -> String {
+        guard var parts = URLComponents(string: url), parts.host != nil else { return "remote server" }
+        parts.user = nil
+        parts.password = nil
+        parts.query = nil
+        parts.fragment = nil
+        return parts.string ?? "remote server"
+    }
 
     private static func line(_ conversation: ChatConversation) -> String {
         "\(conversation.id.uuidString.prefix(8)) | \(conversation.mode.rawValue) | \(clip(conversation.title, 60)) | \(conversation.modelId) | \(conversation.messages.count) msgs | \(conversation.totalTokens.formatted()) tok | $\(String(format: "%.4f", conversation.totalCost))"
