@@ -61,6 +61,25 @@ jobs:
             exit 1
           fi
 
+      - name: swift-format lint (advisory)
+        # Reported, not enforced yet: the tree has not been reformatted.
+        # Make it blocking (drop continue-on-error, add --strict) after the
+        # one-time `scripts/format.sh` commit.
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          bash scripts/lint_format.sh --summary --log "$LOG_DIR/format-lint.log" | tee "$LOG_DIR/format-lint-summary.txt"
+          count="$(head -1 "$LOG_DIR/format-lint-summary.txt")"
+          {
+            echo "### swift-format lint (advisory)"
+            echo ""
+            echo "$count findings with \`.swift-format\`. Fix with \`scripts/format.sh <files>\`."
+            echo ""
+            echo '```'
+            tail -n +2 "$LOG_DIR/format-lint-summary.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build (app + tests)
         run: |
           set -o pipefail
@@ -99,19 +118,38 @@ jobs:
           set -o pipefail
           swift build -c release --product ORB 2>&1 | tee "$LOG_DIR/build-release.log"
 
-      - name: Package ad-hoc app (release)
+      - name: Package ad-hoc app (release, stripped + dSYM)
         run: |
           set -o pipefail
-          bash build_app.sh --release --adhoc --output "$RUNNER_TEMP/package" 2>&1 | tee "$LOG_DIR/package.log"
+          out="$RUNNER_TEMP/package"
+          bash build_app.sh --release --adhoc --output "$out" 2>&1 | tee "$LOG_DIR/package.log"
           grep -q 'configuration: release' "$LOG_DIR/package.log"
-          bash scripts/verify_bundle.sh "$RUNNER_TEMP/package/ORB.app"
-          ditto -c -k --keepParent "$RUNNER_TEMP/package/ORB.app" "$RUNNER_TEMP/package/ORB.zip"
+          bash scripts/verify_bundle.sh "$out/ORB.app" "$out/ORB.app.dSYM"
+          ditto -c -k --keepParent "$out/ORB.app" "$out/ORB.zip"
+          ditto -c -k --keepParent "$out/ORB.app.dSYM" "$out/ORB.dSYM.zip"
+          {
+            echo "### Package"
+            echo ""
+            echo "| File | Bytes |"
+            echo "|---|---:|"
+            echo "| ORB.app/Contents/MacOS/ORB | $(stat -f %z "$out/ORB.app/Contents/MacOS/ORB") |"
+            echo "| ORB.zip | $(stat -f %z "$out/ORB.zip") |"
+            echo "| ORB.dSYM.zip | $(stat -f %z "$out/ORB.dSYM.zip") |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload app (ad-hoc signed)
         uses: actions/upload-artifact@v4
         with:
           name: ORB-adhoc-${{ github.sha }}
           path: ${{ runner.temp }}/package/ORB.zip
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload dSYM
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORB-dSYM-${{ github.sha }}
+          path: ${{ runner.temp }}/package/ORB.dSYM.zip
           if-no-files-found: error
           retention-days: 14
 
