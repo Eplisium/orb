@@ -2,6 +2,29 @@
 
 All notable changes to ORB are listed here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). The marketing version lives in [`VERSION`](VERSION); the bundle build number is the git commit count. Each released version has one **Added**, **Changed**, and **Fixed** list. Pushing a `vX.Y.Z` tag publishes that version's section as the GitHub Release notes (`.github/workflows/release.yml`).
 
+## [1.3.0] — 2026-12-02
+
+### Added
+- **MCP:** remote MCP servers over Streamable HTTP. Settings → MCP → **Add Remote Server** takes a URL (https, or plain http for servers on this Mac) and an optional bearer token kept in the Keychain. Remote tools get the same name compaction, approvals and output caps as local ones. Built in-house: +0.13 MB, where the official SDK would have added 2.1 MB ([decision 0003](docs/decisions/0003-mcp-streamable-http.md)).
+- **Releases:** each release also publishes `ORB-<version>.dSYM.zip` (listed in `SHA256SUMS`) so crash reports can be symbolicated.
+- **Docs:** [`docs/build-and-release.md`](docs/build-and-release.md), and decision records in [`docs/decisions/`](docs/decisions/) for GRDB (not adopted), swift-subprocess (not adopted) and the MCP HTTP transport.
+
+### Changed
+- **Requires macOS 15** (was 14), for `Synchronization.Mutex` and the scroll-geometry APIs.
+- **Smaller download:** the bundled executable is stripped and its symbols ship separately: about 10 MB instead of 28.6 MB; the app zip is about 5.4 MB instead of 7.7 MB.
+- **Architecture:** the code is split into three SwiftPM modules: `ORBCore` (UI-free logic and storage), `ORBDesign` (design system) and the `ORB` app. All three build in the Swift 6 language mode with full data-race checking. Small edits rebuild up to 3× faster.
+- **State:** every app model uses Observation (`@Observable`) instead of `ObservableObject`, so a view redraws only when a value it reads changes. Combine remains only where a real publisher is needed.
+- **Chat and Agent** share one conversation screen (`ConversationScreen`) instead of two near-copies, and follow streaming output with scroll-geometry tracking.
+- **Logging:** runtime logs go through `os.Logger` (`ORBLog`) with privacy annotations; a test fails if a log call could expose keys, prompts or message text.
+- **Agent:** `run_command` waits for exit, output and cancellation events instead of polling every 5 ms.
+- **Code health:** the whole tree is formatted with swift-format (blocking in CI), Periphery-reported dead code is removed, and the build has zero compiler warnings outside the known baseline.
+
+### Fixed
+- **Agent:** commands started by `run_command` no longer inherit a blocked signal mask, so a script's `kill $!` stops a background process it started and the 0.5 s SIGTERM grace period on cancel works.
+- **Chat and Agent:** at the 960-pt minimum window, opening Session settings no longer pushes the app sidebar off the left edge. The session list steps aside while the inspector is open, and a long model name truncates instead of widening the window.
+- **Images and Library:** Open, Copy, Reveal and Share failures in the creation menu now show an error instead of failing silently.
+- **Stability:** a crash when `NSApp` was not yet created (seen in tests) and a notification-permission callback that could have tripped Swift 6's main-actor check are fixed.
+
 ## [1.2.0] — 2026-11-14
 
 ### Added
@@ -109,4 +132,5 @@ First public release under the MIT license.
 - API key management, credits and activity, chat playground.
 - First native function-calling agent, MCP support, conversation store, streaming and Markdown rendering, and the `StreamPublishCoalescer`.
 
+[1.3.0]: https://github.com/Eplisium/orb/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Eplisium/orb/releases/tag/v1.2.0
