@@ -899,15 +899,6 @@ package final class DatabaseManager: @unchecked Sendable {
         return hits
     }
 
-    func deleteMemory(id: String) throws {
-        dbLock.lock(); defer { dbLock.unlock() } // see `locked`
-        let sql = "DELETE FROM agent_memories WHERE id = ?;"
-        guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
-        defer { sqlite3_finalize(stmt) }
-        Self.bindText(stmt, 1, id)
-        try requireDone(stmt)
-    }
-
     // MARK: - Conversations
 
     func saveConversation(_ conv: ChatConversation, agentHistoryJSON: String = "[]") {
@@ -1214,10 +1205,6 @@ package final class DatabaseManager: @unchecked Sendable {
         )
     }
 
-    func deleteMessages(for conversationId: UUID) {
-        try? deleteMessagesChecked(for: conversationId)
-    }
-
     func deleteMessagesChecked(for conversationId: UUID) throws {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
         let sql = "DELETE FROM messages WHERE conversation_id = ?;"
@@ -1238,10 +1225,6 @@ package final class DatabaseManager: @unchecked Sendable {
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, messageId.uuidString)
         try requireDone(stmt)
-    }
-
-    func markStreamingMessagesInterrupted() {
-        try? markStreamingMessagesInterruptedChecked()
     }
 
     func markStreamingMessagesInterruptedChecked() throws {
@@ -1290,14 +1273,6 @@ package final class DatabaseManager: @unchecked Sendable {
             throw DatabaseManagerError.operationFailed(currentError())
         }
         try requireDone(stmt)
-    }
-
-    func loadJobRecords() -> [JobRecord] {
-        (try? loadJobRecordsChecked()) ?? []
-    }
-
-    func findJobRecord(id: UUID) -> JobRecord? {
-        try? findJobRecordChecked(id: id)
     }
 
     func findJobRecord(remoteID: String) -> JobRecord? {

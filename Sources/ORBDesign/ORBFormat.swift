@@ -48,15 +48,10 @@ package enum OpenRouterLinks {
     package static let keys = URL(string: "https://openrouter.ai/settings/keys")!
     /// Create management keys (credits, activity, administration).
     package static let managementKeys = URL(string: "https://openrouter.ai/settings/management-keys")!
-    /// Buy credits / see the balance.
-    static let credits = URL(string: "https://openrouter.ai/settings/credits")!
-    /// Account activity on the website.
-    static let activity = URL(string: "https://openrouter.ai/activity")!
 }
 
 /// The ORB project on GitHub (public, no credentials involved).
 package enum ORBProjectLinks {
-    static let repository = URL(string: "https://github.com/Eplisium/orb")!
     package static let readme = URL(string: "https://github.com/Eplisium/orb#readme")!
     package static let issues = URL(string: "https://github.com/Eplisium/orb/issues")!
     package static let releases = URL(string: "https://github.com/Eplisium/orb/releases")!

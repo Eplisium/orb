@@ -46,9 +46,6 @@ package struct OpenRouterRequest: Sendable {
         self.toolChoice = toolChoice
         self.settings = settings
     }
-
-    var temperature: Double { settings.temperature ?? 0.7 }
-    var maxTokens: Int? { settings.maxTokens }
 }
 
 package protocol OpenRouterClientProtocol: Sendable {

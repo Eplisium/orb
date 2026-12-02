@@ -394,9 +394,6 @@ actor MCPConnection {
         self.initializeTimeout = min(initializeTimeout, requestTimeout)
     }
 
-    /// The server's recent stderr, for diagnostics.
-    var recentStderr: String { stderrTail.lastLines(10) }
-
     var name: String { config.name }
     var isRunning: Bool { process?.isRunning ?? false }
 

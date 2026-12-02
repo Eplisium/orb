@@ -483,16 +483,11 @@ struct ManagementService: Sendable {
     }
 }
 
-// MARK: - Single-item envelope protocol
+// MARK: - Single-item envelope
 
-/// Types shaped `{ "data": … }` for single-resource GET responses
-/// (/keys/{hash}, /byok/{id}, /guardrails/{id}, /workspaces/{id}).
-protocol SingleDataEnvelope {
-    associatedtype Item: Decodable
-    var data: Item { get }
-}
-
-/// The documented single-resource envelope.
-struct ManagementSingle<Item: Decodable & Sendable>: Decodable, Sendable, SingleDataEnvelope {
+/// The documented single-resource envelope, shaped `{ "data": … }` for
+/// single-resource GET responses (/keys/{hash}, /byok/{id}, /guardrails/{id},
+/// /workspaces/{id}).
+struct ManagementSingle<Item: Decodable & Sendable>: Decodable, Sendable {
     let data: Item
 }

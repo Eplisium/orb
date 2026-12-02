@@ -3,17 +3,6 @@ import Synchronization
 
 // MARK: - Agent support types (Phase D)
 
-private extension Optional where Wrapped == String {
-    var nilIfEmpty: String? {
-        guard let value = self, !value.isEmpty else { return nil }
-        return value
-    }
-}
-
-extension String {
-    var nilIfEmpty: String? { isEmpty ? nil : self }
-}
-
 extension Optional where Wrapped == String {
     var orbNilIfEmpty: String? {
         guard let value = self, !value.isEmpty else { return nil }

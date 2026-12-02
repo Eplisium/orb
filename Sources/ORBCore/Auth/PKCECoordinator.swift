@@ -382,10 +382,6 @@ final class PKCELoopbackListener: Sendable {
         failWait(PKCEError.listenerStopped)
     }
 
-    var isStopped: Bool {
-        state.withLock { $0.listenFD == -1 }
-    }
-
     // MARK: Accept loop and connection handling (listener thread pool)
 
     private func acceptLoop(fd: Int32) {

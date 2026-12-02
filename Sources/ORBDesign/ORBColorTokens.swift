@@ -123,13 +123,6 @@ package enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
 
     package var id: String { rawValue }
 
-    var displayName: String {
-        switch self {
-        case .graphite: return "Graphite"
-        default: return rawValue.capitalized
-        }
-    }
-
     var palette: ORBColorPair {
         switch self {
         // Light purple is the original ORB accent.

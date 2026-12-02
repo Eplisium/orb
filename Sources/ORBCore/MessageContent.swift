@@ -16,7 +16,6 @@ package enum ImageDetail: String, Codable, Sendable, Equatable, Hashable {
 /// Anthropic-style cache breakpoint for a text part.
 package struct PromptCacheControl: Codable, Sendable, Equatable, Hashable {
     let type: String
-    init(type: String = "ephemeral") { self.type = type }
 }
 
 /// One typed content part inside a multimodal `content` array.
@@ -157,8 +156,6 @@ package struct AssistantImagePart: Codable, Sendable, Equatable, Hashable {
 
     private struct Payload: Codable { let url: String }
     private enum Keys: String, CodingKey { case imageURL = "image_url" }
-
-    init(url: String) { self.url = url }
 
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: Keys.self)

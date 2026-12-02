@@ -28,7 +28,6 @@ private final class CredentialFixBackend: KeychainBackend, @unchecked Sendable {
         current = attributes[kSecValueData as String] as? Data
         return errSecSuccess
     }
-    func delete(_ query: [String: Any]) -> OSStatus { errSecNotAvailable }
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
         let service = query[kSecAttrService as String] as? String
         if service == KeychainSecrets.currentService {

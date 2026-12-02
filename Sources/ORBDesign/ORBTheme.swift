@@ -56,7 +56,6 @@ package enum ORBTheme {
 
     // MARK: Semantic colour tokens (light/dark pairs in `ORBPalette`)
 
-    static let surface = ORBPalette.surface.color
     static let surfaceRaised = ORBPalette.surfaceRaised.color
     static let surfaceSunken = ORBPalette.surfaceSunken.color
     package static let textPrimary = ORBPalette.textPrimary.color
@@ -94,23 +93,5 @@ package enum ORBTheme {
         case .complete:
             return .init(label: status.rawValue, symbolName: "checkmark.circle.fill", color: .green)
         }
-    }
-}
-
-/// Small status chip: SF Symbol + label, combined into one accessibility
-/// element so VoiceOver reads the state as a single phrase. Additive
-/// component for the shell session; not yet used by existing views.
-struct ORBStatusBadge: View {
-    let status: ORBStatus
-
-    var body: some View {
-        let presentation = ORBTheme.presentation(for: status)
-        HStack(spacing: ORBMetrics.spacingXXS) {
-            Image(systemName: presentation.symbolName)
-            Text(presentation.label)
-        }
-        .font(ORBFont.footnote)
-        .foregroundStyle(presentation.color)
-        .accessibilityElement(children: .combine)
     }
 }

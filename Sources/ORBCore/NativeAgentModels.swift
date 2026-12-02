@@ -168,19 +168,6 @@ package enum AgentModelCatalog {
 
 // MARK: - OpenRouter function-calling wire models
 
-struct AgentCompletionRequest: Encodable {
-    let model: String
-    let messages: [AgentAPIMessage]
-    let tools: [AgentToolDefinition]?
-    let toolChoice: String?
-    let temperature: Double
-
-    enum CodingKeys: String, CodingKey {
-        case model, messages, tools, temperature
-        case toolChoice = "tool_choice"
-    }
-}
-
 struct AgentCompletionResponse: Decodable {
     let choices: [AgentChoice]
     let usage: ChatUsage?

@@ -488,23 +488,6 @@ package final class AssetStore: @unchecked Sendable {
         try database.quarantineLegacyAssetDeletions()
     }
 
-    /// JSON manifests are independent catalogs, not SQLite transactions. Pin
-    /// newly saved content durably before publishing a manifest reference. Pins
-    /// deliberately outlive removal/failed manifest writes until a future global
-    /// ownership-aware GC exists; no legacy Library migration is performed.
-    func preserveForLibrary(_ record: AssetRecord) throws {
-        try withCatalogReservation {
-            guard try database.loadAssetDeletionInventory().isEmpty,
-                  try database.loadAssetRecordsChecked(checksum: record.checksum).contains(where: {
-                      $0.relativePath == record.relativePath
-                  }) else {
-                throw AssetStoreError.storageFailure("Asset changed before the Library save; retry")
-            }
-            try validateAttachment(record)
-            try database.pinLibraryAsset(checksum: record.checksum)
-        }
-    }
-
     /// Synchronous manifest CAS uses the same cross-connection reservation.
     /// This is not an atomic SQLite+JSON transaction; callers must preserve bytes.
     func withCatalogReservation<T>(_ work: () throws -> T) throws -> T {

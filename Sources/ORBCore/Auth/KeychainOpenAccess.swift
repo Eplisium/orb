@@ -42,13 +42,13 @@ enum KeychainOpenAccess {
 
 // MARK: - Security framework seam
 
-/// The four SecItem calls the secret store needs. Production uses the real
+/// The three SecItem calls the secret store needs. Production uses the real
 /// Security framework; tests inject a fake so failures are deterministic and
-/// the real Keychain is never touched.
+/// the real Keychain is never touched. There is deliberately no delete:
+/// removal writes an empty tombstone, so a dormant copy cannot resurrect it.
 package protocol KeychainBackend: Sendable {
     func add(_ attributes: [String: Any]) -> OSStatus
     func update(_ query: [String: Any], _ attributes: [String: Any]) -> OSStatus
-    func delete(_ query: [String: Any]) -> OSStatus
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?)
 }
 
@@ -58,9 +58,6 @@ struct SystemKeychainBackend: KeychainBackend {
     }
     func update(_ query: [String: Any], _ attributes: [String: Any]) -> OSStatus {
         SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-    }
-    func delete(_ query: [String: Any]) -> OSStatus {
-        SecItemDelete(query as CFDictionary)
     }
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
         var result: AnyObject?
@@ -75,7 +72,6 @@ struct SystemKeychainBackend: KeychainBackend {
 struct ReviewModeKeychainBackend: KeychainBackend {
     func add(_ attributes: [String: Any]) -> OSStatus { errSecNotAvailable }
     func update(_ query: [String: Any], _ attributes: [String: Any]) -> OSStatus { errSecNotAvailable }
-    func delete(_ query: [String: Any]) -> OSStatus { errSecNotAvailable }
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) { (errSecItemNotFound, nil) }
 }
 

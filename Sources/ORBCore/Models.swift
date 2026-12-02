@@ -793,32 +793,6 @@ package struct ActivityItem: Codable, Identifiable {
 
 // MARK: - Chat Completions
 
-struct ChatCompletionRequest: Codable {
-    let model: String
-    let messages: [ChatMessage]
-    let stream: Bool?
-    let maxTokens: Int?
-    let temperature: Double?
-    let topP: Double?
-    let frequencyPenalty: Double?
-    let presencePenalty: Double?
-    let seed: Int?
-    let responseFormat: ResponseFormat?
-
-    enum CodingKeys: String, CodingKey {
-        case model, messages, stream, seed, temperature
-        case maxTokens = "max_tokens"
-        case topP = "top_p"
-        case frequencyPenalty = "frequency_penalty"
-        case presencePenalty = "presence_penalty"
-        case responseFormat = "response_format"
-    }
-}
-
-struct ResponseFormat: Codable {
-    let type: String
-}
-
 package enum ChatMessageStatus: String, Codable, Sendable {
     case complete, streaming, failed, interrupted, truncated
 }

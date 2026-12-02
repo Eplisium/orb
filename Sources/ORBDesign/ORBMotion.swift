@@ -1,5 +1,4 @@
 import SwiftUI
-import AppKit
 
 // MARK: - Motion tokens (Phase 1)
 //
@@ -21,11 +20,6 @@ package enum ORBMotion {
         func animation(reduceMotion: Bool) -> Animation? {
             reduceMotion ? nil : .easeInOut(duration: duration)
         }
-    }
-
-    /// Reduce Motion from the system, for code outside the view tree.
-    static var systemReduceMotion: Bool {
-        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     static func animation(_ token: Token, reduceMotion: Bool) -> Animation? {

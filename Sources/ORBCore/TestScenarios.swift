@@ -110,15 +110,6 @@ package enum TestDifficulty: String, CaseIterable, Identifiable {
 
     package var id: String { rawValue }
 
-    var color: String {
-        switch self {
-        case .foundational: return "green"
-        case .intermediate: return "blue"
-        case .advanced: return "orange"
-        case .expert: return "red"
-        }
-    }
-
     package var sortOrder: Int {
         switch self {
         case .foundational: return 0

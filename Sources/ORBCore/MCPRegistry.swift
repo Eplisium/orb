@@ -366,23 +366,6 @@ package actor MCPRegistry {
         )
     }
 
-    /// UserDefaults-backed variant for callers that do not hold the config
-    /// list. The settings view migrates its own in-memory list instead, so a
-    /// user's concurrent edits are never overwritten. Loads the persisted
-    /// configs, migrates one server, and saves only on success.
-    package nonisolated static func migrateSecretsToKeychain(
-        serverNamed name: String,
-        variables: [String],
-        store: CredentialSecretStore = KeychainCredentialStore()
-    ) -> MCPSecretMigrationOutcome {
-        let configs = loadConfigs()
-        let (updated, outcome) = migrateSecretsToKeychain(
-            configs: configs, serverNamed: name, variables: variables, store: store
-        )
-        if outcome.didSucceed { saveConfigs(updated) }
-        return outcome
-    }
-
     // MARK: - Lifecycle
 
     /// True while a startup pass or a targeted lifecycle change owns the

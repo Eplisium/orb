@@ -24,7 +24,6 @@ package struct GenerateCatalogModel: Decodable, Sendable, Identifiable {
     package struct Pricing: Decodable, Sendable, Equatable {
         package let prompt: String?
         package let completion: String?
-        init(prompt: String?, completion: String? = nil) { self.prompt = prompt; self.completion = completion }
         package init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             func value(_ key: CodingKeys) -> String? {
@@ -41,10 +40,6 @@ package struct GenerateCatalogModel: Decodable, Sendable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, name, architecture, pricing
         case supportedVoices = "supported_voices"
-    }
-    init(id: String, name: String, supportedVoices: [String]?, architecture: Architecture?, pricing: Pricing? = nil) {
-        self.id = id; self.name = name; self.supportedVoices = supportedVoices
-        self.architecture = architecture; self.pricing = pricing
     }
     package init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -326,21 +321,6 @@ package final class FileService {
         return try await transport.send(transport.request(path: "files/\(id)"))
     }
 
-    func fetchFiles() async {
-        guard !isLoading else { return }
-        isLoading = true
-        lastError = nil
-        defer { isLoading = false }
-        do {
-            let list = try await listPage()
-            files = list.data
-        } catch is CancellationError {
-            // Leave prior files in place; a cancelled refresh is not an error.
-        } catch {
-            lastError = error.localizedDescription
-        }
-    }
-
     /// Uploads raw bytes as multipart/form-data. Returns the stored file.
     /// Uploads are validated client-side before any request: the Files API
     /// rejects empty files with 400 and files over 100 MiB with 413, so ORB
@@ -398,12 +378,6 @@ package final class FileService {
         }
         files.removeAll { $0.id == id }
         return confirmation
-    }
-
-    /// Downloads raw bytes for server-side files (uploads return 400).
-    func downloadContent(id: String) async throws -> (Data, String?) {
-        let request = try transport.request(path: "files/\(id)/content")
-        return try await transport.sendRaw(request)
     }
 }
 

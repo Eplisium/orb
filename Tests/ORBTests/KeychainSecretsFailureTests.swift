@@ -12,7 +12,6 @@ private final class FakeKeychainBackend: KeychainBackend, @unchecked Sendable {
     private(set) var log: [String] = []
     var addStatus: OSStatus = errSecSuccess
     var updateStatus: OSStatus = errSecSuccess
-    var deleteStatus: OSStatus = errSecSuccess
 
     private func key(_ q: [String: Any]) -> String {
         "\(q[kSecAttrService as String] as? String ?? "")|\(q[kSecAttrAccount as String] as? String ?? "")"
@@ -36,13 +35,6 @@ private final class FakeKeychainBackend: KeychainBackend, @unchecked Sendable {
         guard items[k] != nil else { return errSecItemNotFound }
         if let d = attributes[kSecValueData as String] as? Data { items[k] = d }
         return errSecSuccess
-    }
-
-    func delete(_ query: [String: Any]) -> OSStatus {
-        lock.lock(); defer { lock.unlock() }
-        log.append("delete")
-        if deleteStatus != errSecSuccess { return deleteStatus }
-        return items.removeValue(forKey: key(query)) == nil ? errSecItemNotFound : errSecSuccess
     }
 
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
@@ -69,7 +61,9 @@ struct KeychainSecretsFailureTests {
 
         #expect(error != nil)
         #expect(KeychainSecrets.read(account, backend: fake) == "old-key")
-        #expect(!fake.log.contains("delete"))
+        // KeychainBackend has no delete, so the old item is never removed
+        // first: the failed replacement attempted a value update only.
+        #expect(fake.log == ["update", "add", "update"])
     }
 
     @Test("replacing an existing key updates the value only: no delete, no add")
@@ -95,7 +89,6 @@ struct KeychainSecretsFailureTests {
         let fake = FakeKeychainBackend()
         _ = KeychainSecrets.save(account, "secret", backend: fake)
         fake.updateStatus = errSecAuthFailed
-        fake.deleteStatus = errSecAuthFailed
 
         #expect(KeychainSecrets.delete(account, backend: fake) == false)
         #expect(KeychainSecrets.exists(account, backend: fake))
