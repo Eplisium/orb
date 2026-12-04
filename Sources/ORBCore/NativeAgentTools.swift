@@ -350,10 +350,11 @@ package enum NativeAgentTools {
         return .init(content: "path: \(url.path)\n\(output)", isError: false)
     }
 
-    private static func searchFiles(
+    static func searchFiles(
         _ arguments: [String: Any],
         workspace: String,
-        constrained: Bool = false
+        constrained: Bool = false,
+        sensitiveHome: URL? = nil
     ) throws -> NativeAgentToolResult {
         guard let rawPath = arguments["path"] as? String else { throw ToolError.missing("path") }
         guard let query = arguments["query"] as? String, !query.isEmpty else { throw ToolError.missing("query") }
@@ -370,16 +371,42 @@ package enum NativeAgentTools {
         else {
             throw ToolError.message("Could not enumerate \(root.path)")
         }
+        let workspaceURL = resolvedPath(workspace, workspace: workspace)
+        let resolvedWorkspace = SensitivePaths.resolve(workspace, workspace: workspace)
         var matches: [String] = []
         var visited = 0
         var unreadable = 0
         var skippedTooLarge = 0
+        var skippedSensitive = 0
+        var skippedUncontained = 0
         var hitVisitLimit = false
         var hitMatchLimit = false
         for case let file as URL in enumerator {
             visited += 1
             if visited > 5_000 { hitVisitLimit = true; break }
             if matches.count >= 100 { hitMatchLimit = true; break }
+            // Enumeration may yield symlinked files or descendants. Recheck
+            // every entry before stat/read; this is best effort, not a sandbox
+            // against concurrent replacement of filesystem components.
+            if constrained {
+                do {
+                    _ = try WorkspacePathGuard.containedURL(forRawPath: file.path, workspace: workspace)
+                } catch {
+                    skippedUncontained += 1
+                    enumerator.skipDescendants()
+                    continue
+                }
+            }
+            let resolved = SensitivePaths.resolve(file.path, workspace: workspace)
+            // Recursive search cannot request approval per descendant, so skip
+            // sensitive names and symlink targets in every access mode.
+            if SensitivePaths.isSensitiveSearchEntry(file, workspace: workspaceURL, home: sensitiveHome)
+                || SensitivePaths.isSensitiveSearchEntry(resolved, workspace: resolvedWorkspace, home: sensitiveHome)
+            {
+                skippedSensitive += 1
+                enumerator.skipDescendants()
+                continue
+            }
             let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             guard values?.isRegularFile == true else { continue }
             if (values?.fileSize ?? 0) > 2_000_000 { skippedTooLarge += 1; continue }
@@ -395,6 +422,8 @@ package enum NativeAgentTools {
         var notes: [String] = []
         if unreadable > 0 { notes.append("\(unreadable) file(s) could not be read as UTF-8 text") }
         if skippedTooLarge > 0 { notes.append("\(skippedTooLarge) file(s) skipped for exceeding the 2 MB size limit") }
+        if skippedSensitive > 0 { notes.append("\(skippedSensitive) sensitive entry/entries skipped, including any descendants") }
+        if skippedUncontained > 0 { notes.append("\(skippedUncontained) entry/entries skipped because workspace containment could not be established") }
         if hitVisitLimit { notes.append("stopped after scanning 5,000 files") }
         if hitMatchLimit { notes.append("stopped at 100 matches — refine the query or path to see more") }
         var content = matches.isEmpty ? "No matches found." : matches.joined(separator: "\n")

@@ -69,7 +69,11 @@ enum NativeAgentRunner {
         let advertisedNames = Set(
             (NativeAgentTools.definitions(fullComputerAccess: true) + ORBControlTools.definitions())
                 .map(\.function.name).filter { effectivePolicy.allowsDefinition(name: $0) })
-        var promptText = systemPrompt(workspace: workspace, fullComputerAccess: fullComputerAccess, availableTools: advertisedNames)
+        var promptText = systemPrompt(
+            workspace: workspace,
+            fullComputerAccess: effectivePolicy.capabilities.contains(.computerControl),
+            availableTools: advertisedNames,
+            constrainsFilesystem: effectivePolicy.constrainsFilesystem)
         if effectivePolicy.capabilities.contains(.orbControl) {
             promptText += """
 
@@ -95,8 +99,13 @@ enum NativeAgentRunner {
         // Fold in tools published by connected MCP servers. Native tools win on
         // a name collision because the MCP names are namespaced. Every MCP
         // definition additionally requires its server to be approved.
-        let mcpDefinitions = await MCPRegistry.shared.toolDefinitions()
-            .filter { effectivePolicy.allowsDefinition(name: $0.function.name) }
+        let mcpDefinitions: [AgentToolDefinition]
+        if effectivePolicy.capabilities.contains(.mcp) {
+            mcpDefinitions = await MCPRegistry.shared.toolDefinitions()
+                .filter { effectivePolicy.allowsDefinition(name: $0.function.name) }
+        } else {
+            mcpDefinitions = []
+        }
         let nativeNames = Set(definitions.map(\.function.name))
         definitions += mcpDefinitions.filter { !nativeNames.contains($0.function.name) }
         // swift-format-ignore
@@ -653,7 +662,7 @@ enum NativeAgentRunner {
     /// The system prompt. `availableTools` (the names actually advertised
     /// this run) limits the toolbox section, so a Web Only model is never told
     /// it can write files; nil lists the full toolbox.
-    static func systemPrompt(workspace: String, fullComputerAccess: Bool, availableTools: Set<String>? = nil) -> String {
+    static func systemPrompt(workspace: String, fullComputerAccess: Bool, availableTools: Set<String>? = nil, constrainsFilesystem: Bool = true) -> String {
         let has: (String) -> Bool = { availableTools?.contains($0) ?? true }
         func line(_ label: String, _ names: [String], suffix: String = "") -> String? {
             let present = names.filter(has)
@@ -685,21 +694,23 @@ enum NativeAgentRunner {
                 "- Media (spend credits, ask only for large work): generate_image saves AI pictures to disk; speak_text saves narration audio to disk.")
         }
         let toolbox = lines.joined(separator: "\n")
-        let unavailable =
-            availableTools.map { names in
-                ["write_file", "run_command", "computer_action"].contains { !names.contains($0) }
-                    ? "\nTools not listed here are unavailable in this session; never claim to run them. If the task needs local files or the terminal, say that Computer Access must be turned on."
-                    : ""
-            } ?? ""
-        return systemPromptBody(workspace: workspace, fullComputerAccess: fullComputerAccess) + toolbox + unavailable
+        var unavailable = ""
+        if let names = availableTools, ["write_file", "run_command", "computer_action"].contains(where: { !names.contains($0) }) {
+            unavailable = "\nTools not listed here are unavailable in this session; never claim to run them."
+            if !names.contains("read_file") { unavailable += " Workspace Files permits scoped native file tools." }
+            if !names.contains("run_command") { unavailable += " Full Computer Access must be turned on for terminal access in interactive sessions." }
+        }
+        let workspaceFiles = availableTools?.contains("read_file") == true && constrainsFilesystem
+        return systemPromptBody(workspace: workspace, fullComputerAccess: fullComputerAccess, workspaceFiles: workspaceFiles) + toolbox + unavailable
     }
 
-    private static func systemPromptBody(workspace: String, fullComputerAccess: Bool) -> String {
+    private static func systemPromptBody(workspace: String, fullComputerAccess: Bool, workspaceFiles: Bool) -> String {
         """
         You are the native ORB Agent running inside a macOS application. You are not Hermes and must never claim to be Hermes. You can call functions implemented by this application.
 
         Workspace: \(workspace)
-        Computer Access is \(fullComputerAccess ? "enabled" : "disabled").
+        Computer Access is \(fullComputerAccess ? "enabled (host-wide, not sandboxed)" : "disabled").
+        \(workspaceFiles ? "Native file tools use best-effort workspace path checks, not a sandbox." : "")
 
         Operating rules:
         - Use functions whenever they improve correctness; do not pretend an action succeeded.

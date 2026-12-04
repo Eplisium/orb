@@ -10,6 +10,8 @@ final class ChatService {
     var conversations: [ChatConversation] = []
     var activeConversation: ChatConversation?
     private(set) var runState = PlaygroundRunState()
+    /// Authority captured for the active agent run, independent of live settings.
+    private(set) var activeAgentAccess: AgentAccessSelection.Snapshot?
     var streamingContent = ""
     var lastError: String? {
         didSet { lastErrorConversationID = nil }
@@ -1162,7 +1164,26 @@ final class ChatService {
         settings: GenerationSettings = .agentDefault,
         replacing edit: ConversationEdit? = nil
     ) async {
+        await sendAgentMessage(
+            text, modelId: modelId, workspace: workspace,
+            mode: fullComputerAccess ? .fullComputerAccess : .webOnly,
+            opMode: OPMode.isEnabled(), settings: settings, replacing: edit)
+    }
+
+    func sendAgentMessage(
+        _ text: String,
+        modelId: String,
+        workspace: String,
+        mode: AgentAccessMode,
+        opMode: Bool,
+        settings: GenerationSettings = .agentDefault,
+        replacing edit: ConversationEdit? = nil
+    ) async {
         guard !isStreaming else { lastError = "A generation is already running."; return }
+        guard mode != .workspaceFiles || AgentAccessSelection.isValidWorkspace(workspace) else {
+            lastError = "Choose an existing workspace folder before using Workspace Files."
+            return
+        }
         guard let apiKey = apiKeyProvider(), !apiKey.isEmpty else {
             lastError = "Add your OpenRouter API key in Settings → Accounts & Keys before using Agent mode."
             return
@@ -1223,25 +1244,27 @@ final class ChatService {
         }
         let history = agentHistories[conversationID] ?? []
         let customPrompt = conversations[index].systemPrompt
-        let opMode = OPMode.isEnabled()
-        let policy = ToolPolicy.agentSession(fullComputerAccess: fullComputerAccess, mcpServers: mcpServerProvider(), opMode: opMode)
+        let effectiveOPMode = opMode && mode == .fullComputerAccess
+        activeAgentAccess = AgentAccessSelection.snapshot(mode: mode, workspace: workspace, opMode: opMode)
+        let mcpServers = mode == .fullComputerAccess ? mcpServerProvider() : []
+        let policy = ToolPolicy.agentSession(mode: mode, mcpServers: mcpServers, opMode: effectiveOPMode)
         lastAgentPolicy = policy
         let orbControl: (@Sendable (String, String) async -> NativeAgentToolResult)? =
-            opMode
+            effectiveOPMode
             ? makeORBControlExecutor() : nil
         streamTask = Task { [weak self] in
             guard let self else { return }
             do {
                 let result = try await NativeAgentRunner.run(
                     prompt: text, modelId: modelId, apiKey: apiKey, workspace: workspace,
-                    fullComputerAccess: fullComputerAccess, history: history,
+                    fullComputerAccess: mode == .fullComputerAccess, history: history,
                     systemPromptOverride: customPrompt.isEmpty ? nil : customPrompt,
                     client: self.client,
                     maximumTurns: self.agentMaximumTurns,
                     toolExecutor: self.agentToolExecutor,
                     policy: policy,
-                    approvals: OPMode.approvals(self.approvals),
-                    missingApproval: OPMode.isEnabled() ? .autoApprove : .deny,
+                    approvals: effectiveOPMode ? nil : self.approvals,
+                    missingApproval: effectiveOPMode ? .autoApprove : .deny,
                     settings: settings,
                     orbControl: orbControl,
                     onEvent: { event in

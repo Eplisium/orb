@@ -194,7 +194,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             SettingsSubheading("OP Mode")
             Text(
-                "Skips the approval prompt for risky agent tools: terminal commands, computer control and MCP tools. The agent can then run them without asking. It does not change what the agent is allowed to use: Web Only and Computer Access still apply."
+                "In Full Computer Access, OP Mode bypasses approvals for risky tools, including terminal commands, computer control, MCP and sensitive file access. It also enables ORB self-control. It is inactive in Web Only and Workspace Files."
             )
             .orbFont(.footnote)
             .foregroundStyle(.secondary)
@@ -215,7 +215,9 @@ struct SettingsView: View {
             Button("Turn On OP Mode", role: .destructive) { opMode = true }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The agent will run terminal commands and control this Mac without asking. Only use it with models and prompts you trust.")
+            Text(
+                "In Full Computer Access, the agent can run commands, access sensitive files, control this Mac and use MCP without asking. It can also inspect and manage ORB itself. Only use it with models and prompts you trust."
+            )
         }
     }
 

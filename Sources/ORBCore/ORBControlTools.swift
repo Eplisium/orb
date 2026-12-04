@@ -44,13 +44,12 @@ package enum ORBControlTools {
     ]
 
     /// Settings the agent may read and change. Privileges (OP Mode, Computer
-    /// Access) and anything secret are intentionally absent.
+    /// Access), the user-selected workspace grant, and secrets are absent.
     static let settableKeys: [String: SettingKind] = [
         "playground.requireCommandToSend": .bool,
         "playground.agentTemperatureSet": .bool,
         "playground.agentTemperature": .number(0...2),
         "playground.agentReasoningEffort": .oneOf(["", "minimal", "low", "medium", "high"]),
-        "playground.agentWorkspace": .string,
     ]
 
     enum SettingKind: Equatable {

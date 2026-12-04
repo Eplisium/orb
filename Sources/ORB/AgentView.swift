@@ -56,7 +56,8 @@ struct AgentConversationMode: ConversationScreenMode {
     )
 
     @AppStorage(OPMode.key) private var opMode = false
-    @AppStorage("playground.agentFullComputerAccess") private var fullComputerAccess = false
+    @AppStorage("playground.agentAccessMode") private var accessModeRaw = AgentAccessMode.webOnly.rawValue
+    @AppStorage("playground.agentSelectedWorkspace") private var selectedWorkspace = ""
     /// Sampling for Agent runs. Unset = provider default (nothing sent).
     @AppStorage("playground.agentTemperatureSet") private var agentTemperatureSet = false
     @AppStorage("playground.agentTemperature") private var agentTemperature = 0.7
@@ -66,6 +67,7 @@ struct AgentConversationMode: ConversationScreenMode {
     @StudioState("AgentView.attachmentWarnings") private var attachmentWarnings: [String] = []
     @StudioState("AgentView.attachmentContextSummary") private var attachmentContextSummary: String? = nil
     @State private var showMCPSettings = false
+    @State private var showFullAccessConfirmation = false
     // periphery:ignore - storage for a $binding; Periphery misses projected-value reads
     @State private var toolCapableOnly = true
 
@@ -73,35 +75,61 @@ struct AgentConversationMode: ConversationScreenMode {
 
     var spec: ConversationModeSpec { Self.spec }
     private var accent: Color { Self.spec.accent }
+    private var accessMode: AgentAccessMode { AgentAccessSelection.persistedMode(accessModeRaw) }
 
     // MARK: - Header and settings
 
+    private func displayedAccess(_ screen: ConversationScreenContext) -> AgentAccessSelection.Snapshot? {
+        AgentAccessSelection.displayed(
+            configured: AgentAccessSelection.snapshot(
+                mode: accessMode, workspace: effectiveWorkspace(mode: accessMode), opMode: opMode),
+            runningAgent: screen.chatService.isStreaming && screen.chatService.runState.context?.mode == .agent,
+            running: screen.chatService.activeAgentAccess
+        )
+    }
+
+    private func effectiveWorkspace(mode: AgentAccessMode) -> String {
+        AgentAccessSelection.effectiveWorkspace(mode: mode, selected: selectedWorkspace, fallback: workspace)
+    }
+
     @ViewBuilder
     func headerAccessories(_ screen: ConversationScreenContext) -> some View {
-        Button {
-            fullComputerAccess.toggle()
+        let displayed = displayedAccess(screen)
+        Menu {
+            Button("Web Only — web, memory and planning") { accessModeRaw = AgentAccessMode.webOnly.rawValue }
+            Button("Workspace Files — scoped native file tools") {
+                if AgentAccessSelection.isValidWorkspace(selectedWorkspace) || chooseWorkspace() {
+                    accessModeRaw = AgentAccessMode.workspaceFiles.rawValue
+                }
+            }
+            Button("Full Computer Access — host-wide tools") { showFullAccessConfirmation = true }
         } label: {
             HeaderPill(
-                title: fullComputerAccess ? "Computer Access" : "Web Only",
-                systemImage: fullComputerAccess ? "desktopcomputer.and.macbook" : "network",
-                tint: fullComputerAccess ? Color.orange : Color.gray,
-                foreground: fullComputerAccess ? Color.orange : Color.secondary)
+                title: AgentAccessCopy.compactTitle(displayed), systemImage: "shield",
+                tint: displayed?.mode == .fullComputerAccess ? .orange : .gray)
         }
-        .buttonStyle(.plain)
-        .help(AgentAccessCopy.help(fullComputerAccess: fullComputerAccess))
-        .disabled(screen.chatService.isStreaming)
+        .menuStyle(.borderlessButton)
+        .frame(maxWidth: 90)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityLabel(AgentAccessCopy.displayTitle(displayed))
+        .help(AgentAccessCopy.displayHelp(displayed))
+        .disabled(screen.chatService.isStreaming || screen.isPreparingAttachments.wrappedValue)
+        .confirmationDialog("Enable Full Computer Access?", isPresented: $showFullAccessConfirmation) {
+            Button("Enable Full Computer Access", role: .destructive) { accessModeRaw = AgentAccessMode.fullComputerAccess.rawValue }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "The agent can access files across this Mac, run commands, use MCP servers and control applications with your user permissions. This is not a sandbox. "
+                    + (opMode
+                        ? "OP Mode is ON: approval prompts are bypassed and ORB self-control is available."
+                        : "Risky actions normally request approval. OP Mode can bypass approvals."))
+        }
 
-        if opMode {
-            HeaderPill(title: "OP Mode", systemImage: "bolt.shield.fill", tint: ORBTheme.warning)
-                .help(
-                    "OP Mode is on: risky tools run without asking, and the agent can inspect and manage ORB itself (sessions, usage, settings, MCP). Change it in Settings → General → Security."
-                )
-        }
     }
 
     @ViewBuilder
     func settingsSections(_ screen: ConversationScreenContext) -> some View {
-        workspaceSection
+        workspaceSection(screen)
         RequireCommandToSendToggle(isOn: screen.requireCommandToSend)
         Divider()
         samplingSection
@@ -114,18 +142,22 @@ struct AgentConversationMode: ConversationScreenMode {
         extensionsSection(screen)
     }
 
-    private var workspaceSection: some View {
+    private func workspaceSection(_ screen: ConversationScreenContext) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("WORKSPACE")
                 .orbFont(size: 11, weight: .bold)
                 .foregroundStyle(.secondary)
-            Button(action: chooseWorkspace) {
+            Button {
+                _ = chooseWorkspace()
+            } label: {
                 HStack {
                     Image(systemName: "folder.fill")
                         .foregroundStyle(accent)
-                    Text(abbreviatedWorkspace)
+                    Text(abbreviatedWorkspace(displayedAccess(screen)?.workspace))
                         .lineLimit(1)
-                    Spacer()
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 180, alignment: .leading)
+                    Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
                         .font(.caption2)
                 }
@@ -134,6 +166,8 @@ struct AgentConversationMode: ConversationScreenMode {
                 .clipShape(RoundedRectangle(cornerRadius: 7))
             }
             .buttonStyle(.plain)
+            .help(displayedAccess(screen)?.workspace ?? "Running workspace unavailable")
+            .disabled(screen.chatService.isStreaming || screen.isPreparingAttachments.wrappedValue)
             Text(AgentAccessCopy.workspaceNote)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -263,18 +297,13 @@ struct AgentConversationMode: ConversationScreenMode {
     }
 
     func welcome(_ screen: ConversationScreenContext) -> PlaygroundWelcome {
-        PlaygroundWelcome(
+        let mode = displayedAccess(screen)?.mode
+        return PlaygroundWelcome(
             icon: "wand.and.stars.inverse",
             title: "What should we accomplish?",
-            message:
-                "ORB runs its own agent loop and native functions. It can browse the web, work with files, run commands, automate Mac apps, and control your computer.",
-            pills: [
-                .init(title: "Files", icon: "doc.text"),
-                .init(title: "Terminal", icon: "terminal"),
-                .init(title: "Web", icon: "globe"),
-                .init(title: "Computer", icon: "desktopcomputer"),
-            ],
-            suggestions: suggestions,
+            message: AgentAccessCopy.welcomeMessage(mode),
+            pills: AgentAccessCopy.welcomePills(mode),
+            suggestions: suggestions(mode),
             accent: accent
         ) { suggestion in
             screen.messageText.wrappedValue = suggestion.prompt
@@ -282,21 +311,29 @@ struct AgentConversationMode: ConversationScreenMode {
         }
     }
 
-    private var suggestions: [PlaygroundSuggestion] {
-        [
+    private func suggestions(_ mode: AgentAccessMode?) -> [PlaygroundSuggestion] {
+        let research = PlaygroundSuggestion(
+            title: "Research deeply", subtitle: "Browse, compare, and cite sources", icon: "globe.americas.fill",
+            prompt: "Research a topic for me thoroughly, compare credible sources, and give me a cited brief.")
+        guard let mode else { return [] }
+        guard mode != .webOnly else { return [research] }
+        var items: [PlaygroundSuggestion] = [
             .init(
-                title: "Build something", subtitle: "Create and verify a working project", icon: "hammer",
-                prompt: "Build a polished project in my current workspace and verify that it works."),
-            .init(
-                title: "Organize my Mac", subtitle: "Inspect files and clean up a folder", icon: "folder.badge.gearshape",
+                title: "Organize my files", subtitle: "Inspect a folder and propose changes", icon: "folder.badge.gearshape",
                 prompt: "Help me organize the files in my current workspace. Inspect first, then propose and carry out a safe cleanup."),
-            .init(
-                title: "Research deeply", subtitle: "Browse, compare, and cite sources", icon: "globe.americas.fill",
-                prompt: "Research a topic for me thoroughly, compare credible sources, and give me a cited brief."),
-            .init(
-                title: "Use an application", subtitle: "Operate a Mac app in the background", icon: "macwindow",
-                prompt: "Use the appropriate Mac application to help me complete a task. Ask only if a genuinely necessary detail is missing."),
+            research,
         ]
+        if mode == .fullComputerAccess {
+            items.append(
+                .init(
+                    title: "Build something", subtitle: "Create and verify a working project", icon: "hammer",
+                    prompt: "Build a polished project in my current workspace and verify that it works."))
+            items.append(
+                .init(
+                    title: "Use an application", subtitle: "Operate a Mac app in the background", icon: "macwindow",
+                    prompt: "Use the appropriate Mac application to help me complete a task. Ask only if a genuinely necessary detail is missing."))
+        }
+        return items
     }
 
     // MARK: - Composer
@@ -354,26 +391,26 @@ struct AgentConversationMode: ConversationScreenMode {
     }
 
     func composerTools(_ screen: ConversationScreenContext) -> some View {
-        Button(action: chooseWorkspace) {
+        Button {
+            _ = chooseWorkspace()
+        } label: {
             HStack(spacing: 5) {
                 Image(systemName: "folder")
-                Text(abbreviatedWorkspace)
+                Text(abbreviatedWorkspace(displayedAccess(screen)?.workspace))
                     .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 120, alignment: .leading)
             }
             .orbFont(size: 11, weight: .medium)
             .foregroundStyle(.secondary)
         }
         .buttonStyle(.plain)
-        .help(workspace)
+        .disabled(screen.chatService.isStreaming || screen.isPreparingAttachments.wrappedValue)
+        .help(displayedAccess(screen)?.workspace ?? "Running workspace unavailable")
     }
 
     func composerFootnote() -> (text: String, color: Color) {
-        (
-            fullComputerAccess
-                ? "Full access is on — this app can run commands, edit files, and control this Mac."
-                : "AI can make mistakes. Review important output and actions.",
-            fullComputerAccess ? Color.orange.opacity(0.85) : Color.secondary
-        )
+        ("AI can make mistakes. Review important output and actions.", Color.secondary)
     }
 
     // MARK: - Behaviour
@@ -422,8 +459,14 @@ struct AgentConversationMode: ConversationScreenMode {
         let basePrompt = sentText.trimmingCharacters(in: .whitespacesAndNewlines)
         let sentAttachments = attachments
         let modelId = screen.currentModelId
-        let workspace = workspace
-        let fullComputerAccess = fullComputerAccess
+        let conversationID = chatService.activeConversation?.id
+        let mode = accessMode
+        let workspace = effectiveWorkspace(mode: mode)
+        guard mode != .workspaceFiles || AgentAccessSelection.isValidWorkspace(workspace) else {
+            chatService.lastError = "Choose an existing workspace folder before using Workspace Files. Your message was kept."
+            return
+        }
+        let access = AgentAccessSelection.snapshot(mode: mode, workspace: workspace, opMode: opMode)
         let settings = agentSettings
         let limits = attachmentLimits(screen)
 
@@ -444,6 +487,14 @@ struct AgentConversationMode: ConversationScreenMode {
                 }
                 prompt += result.promptSuffix
             }
+            guard chatService.activeConversation?.id == conversationID, !chatService.isStreaming else {
+                chatService.lastError = "The session changed or another run started while preparing the message. Your draft was kept."
+                return
+            }
+            guard access.mode != .workspaceFiles || AgentAccessSelection.isValidWorkspace(access.workspace) else {
+                chatService.lastError = "The workspace folder is no longer available. Your draft was kept."
+                return
+            }
             if screen.messageText.wrappedValue == sentText { screen.messageText.wrappedValue = "" }
             attachments.removeAll { sentAttachments.contains($0) }
             if attachments.isEmpty { attachmentContextSummary = nil }
@@ -451,8 +502,9 @@ struct AgentConversationMode: ConversationScreenMode {
             await chatService.sendAgentMessage(
                 prompt,
                 modelId: modelId,
-                workspace: workspace,
-                fullComputerAccess: fullComputerAccess,
+                workspace: access.workspace,
+                mode: access.mode,
+                opMode: access.opMode,
                 settings: settings,
                 replacing: edit
             )
@@ -517,7 +569,7 @@ struct AgentConversationMode: ConversationScreenMode {
         }
     }
 
-    private func chooseWorkspace() {
+    @discardableResult private func chooseWorkspace() -> Bool {
         let panel = NSOpenPanel()
         panel.title = "Choose Agent Workspace"
         panel.prompt = "Choose"
@@ -525,14 +577,18 @@ struct AgentConversationMode: ConversationScreenMode {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.directoryURL = URL(fileURLWithPath: workspace)
-        if panel.runModal() == .OK, let url = panel.url { workspace = url.path }
+        guard panel.runModal() == .OK, let url = panel.url,
+            AgentAccessSelection.isValidWorkspace(url.path)
+        else { return false }
+        workspace = url.path
+        selectedWorkspace = url.path
+        return true
     }
 
-    private var abbreviatedWorkspace: String {
-        workspace.replacingOccurrences(
-            of: FileManager.default.homeDirectoryForCurrentUser.path,
-            with: "~"
-        )
+    private func abbreviatedWorkspace(_ path: String?) -> String {
+        guard let path else { return "Running workspace unavailable" }
+        guard !path.isEmpty else { return "Choose a workspace" }
+        return (path as NSString).abbreviatingWithTildeInPath
     }
 
     private var agentSettings: GenerationSettings {
@@ -566,16 +622,122 @@ struct AgentConversationMode: ConversationScreenMode {
     }
 }
 
+enum AgentAccessSelection {
+    struct Snapshot {
+        let mode: AgentAccessMode
+        let workspace: String
+        let opMode: Bool
+    }
+
+    static func persistedMode(_ raw: String?) -> AgentAccessMode {
+        raw.flatMap(AgentAccessMode.init(rawValue:)) ?? .webOnly
+    }
+
+    static func isValidWorkspace(
+        _ path: String,
+        directoryExists: (String) -> Bool = { path in
+            var isDirectory: ObjCBool = false
+            return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+        }
+    ) -> Bool {
+        path.hasPrefix("/") && directoryExists(path)
+    }
+
+    static func effectiveWorkspace(mode: AgentAccessMode, selected: String, fallback: String) -> String {
+        mode == .workspaceFiles ? selected : fallback
+    }
+
+    static func displayed(configured: Snapshot, runningAgent: Bool, running: Snapshot?) -> Snapshot? {
+        // Never substitute mutable preferences if the run's snapshot is unavailable.
+        runningAgent ? running : configured
+    }
+
+    static func snapshot(mode: AgentAccessMode, workspace: String, opMode: Bool) -> Snapshot {
+        Snapshot(mode: mode, workspace: workspace, opMode: opMode)
+    }
+}
+
 /// What each access level really allows, so the copy matches `ToolPolicy`.
 enum AgentAccessCopy {
+    static func compactTitle(_ snapshot: AgentAccessSelection.Snapshot?) -> String {
+        guard let snapshot else { return "Unknown" }
+        let label: String
+        switch snapshot.mode {
+        case .webOnly: label = "Web"
+        case .workspaceFiles: label = "Files"
+        case .fullComputerAccess: label = "Full"
+        }
+        return label + (snapshot.opMode ? " · OP" : "")
+    }
+
+    static func displayTitle(_ snapshot: AgentAccessSelection.Snapshot?) -> String {
+        guard let snapshot else { return "Running agent access unavailable" }
+        guard snapshot.opMode else { return title(snapshot.mode) + ", OP Mode off" }
+        return title(snapshot.mode) + (snapshot.mode == .fullComputerAccess ? ", OP Mode on" : ", OP Mode on, inactive in this access mode")
+    }
+
+    static func displayHelp(_ snapshot: AgentAccessSelection.Snapshot?) -> String {
+        guard let snapshot else { return "Running agent access is unavailable." }
+        let op: String
+        if snapshot.opMode && snapshot.mode == .fullComputerAccess {
+            op = " OP Mode is on: approvals are bypassed and ORB self-control is available."
+        } else if snapshot.opMode {
+            op = " OP Mode is on for this selection but does not bypass approvals or grant ORB control in this access mode."
+        } else {
+            op = " OP Mode is off."
+        }
+        return help(mode: snapshot.mode) + op
+    }
+
+    static func welcomeMessage(_ mode: AgentAccessMode?) -> String {
+        switch mode {
+        case .webOnly: "Browse the web, keep memories, and plan tasks."
+        case .workspaceFiles: "Browse the web and work with native file tools within the chosen workspace (best-effort checks; not a sandbox)."
+        case .fullComputerAccess: "Browse the web, work with files, run commands, and control Mac applications with your user permissions."
+        case nil: "The running agent's access is unavailable."
+        }
+    }
+
+    static func welcomePills(_ mode: AgentAccessMode?) -> [PlaygroundPill] {
+        guard let mode else { return [] }
+        var pills: [PlaygroundPill] = [
+            .init(title: "Web", icon: "globe"),
+            .init(title: "Memory", icon: "brain"),
+            .init(title: "Planning", icon: "checklist"),
+        ]
+        if mode != .webOnly { pills.append(.init(title: "Files", icon: "doc.text")) }
+        if mode == .fullComputerAccess {
+            pills.append(.init(title: "Terminal", icon: "terminal"))
+            pills.append(.init(title: "Computer", icon: "desktopcomputer"))
+        }
+        return pills
+    }
+
+    static func title(_ mode: AgentAccessMode) -> String {
+        switch mode {
+        case .webOnly: "Web Only"
+        case .workspaceFiles: "Workspace Files"
+        case .fullComputerAccess: "Full Computer Access"
+        }
+    }
+
+    static func help(mode: AgentAccessMode) -> String {
+        switch mode {
+        case .webOnly: help(fullComputerAccess: false)
+        case .workspaceFiles:
+            "Workspace Files: native file tools use best-effort path checks within the chosen folder. No terminal, MCP or computer control. This is not a sandbox. Attachments are shared separately with the model."
+        case .fullComputerAccess: help(fullComputerAccess: true)
+        }
+    }
+
     static func help(fullComputerAccess: Bool) -> String {
         fullComputerAccess
-            ? "Computer Access: the agent can read and write files, run commands, and control this Mac. Commands, Mac control, MCP tools, writes outside the workspace and reads of private folders ask for your approval first."
-            : "Web Only: the agent can search the web (uses credits), read web pages, and keep memories and a task plan. It cannot touch your files, run commands, or use MCP servers."
+            ? "Full Computer Access: host-wide files, commands, Mac control and MCP run with your user permissions. Risky actions normally ask for approval; OP Mode bypasses approval. Not a sandbox. Attachments are shared separately with the model."
+            : "Web Only: search the web (uses credits), read pages, keep memories and plan tasks. No native file, terminal or MCP tools. Attachments are shared separately with the model."
     }
 
     /// Shown under the workspace picker. The workspace is one setting shared
     /// by every Agent session, so changing it affects all of them.
     static let workspaceNote =
-        "Relative paths and commands start in this folder. It applies to every Agent session; with Computer Access the agent can still reach other folders, asking first before writing there."
+        "The selected folder applies to every Agent session. Workspace Files uses best-effort native file path checks, not a sandbox. Full Computer Access can reach other folders; commands and MCP run with your user permissions."
 }

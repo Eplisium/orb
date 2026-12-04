@@ -35,6 +35,10 @@ package enum ToolCapability: String, Codable, Sendable, CaseIterable {
     case orbControl
 }
 
+package enum AgentAccessMode: String, Codable, Sendable {
+    case webOnly, workspaceFiles, fullComputerAccess
+}
+
 /// The single authorization point for the native agent's toolbox.
 package struct ToolPolicy: Sendable, Equatable {
     package let capabilities: Set<ToolCapability>
@@ -83,15 +87,24 @@ package struct ToolPolicy: Sendable, Equatable {
         fullComputerAccess ? .computerControl : .webOnly
     }
 
-    /// The policy for an interactive Agent run. Enabling an MCP server in
-    /// Settings is the per-server approval; every MCP call still prompts
-    /// unless the user approves it for the run. Web Only never gains MCP
-    /// (it lacks the `.mcp` capability), so the list is ignored there.
+    /// Compatibility for the former two-level API: historically OP Mode also
+    /// granted ORB control in Web Only. New interactive callers must use mode.
     package static func agentSession(fullComputerAccess: Bool, mcpServers: [MCPServerConfig], opMode: Bool = false) -> ToolPolicy {
-        var policy = legacy(fullComputerAccess: fullComputerAccess)
-        // OP Mode adds ORB self-control. It works even in Web Only: it never
-        // touches the Mac, only ORB's own data and settings.
-        if opMode { policy = policy.adding(.orbControl) }
+        let policy = agentSession(mode: fullComputerAccess ? .fullComputerAccess : .webOnly, mcpServers: mcpServers, opMode: opMode)
+        return opMode && !fullComputerAccess ? policy.adding(.orbControl) : policy
+    }
+
+    /// Interactive sessions grant ORB self-control only in Full access with OP.
+    /// Enabled MCP servers are approved only when the mode grants MCP; each
+    /// call still prompts unless approved for the run.
+    package static func agentSession(mode: AgentAccessMode, mcpServers: [MCPServerConfig], opMode: Bool = false) -> ToolPolicy {
+        var policy: ToolPolicy
+        switch mode {
+        case .webOnly: policy = .webOnly
+        case .workspaceFiles: policy = .workspaceWrite
+        case .fullComputerAccess: policy = .computerControl
+        }
+        if opMode && mode == .fullComputerAccess { policy = policy.adding(.orbControl) }
         guard policy.capabilities.contains(.mcp) else { return policy }
         policy.approvedMCPServers = Set(
             mcpServers.filter(\.isEnabled).map { MCPToolNaming.serverKey($0.name) }
@@ -343,11 +356,10 @@ enum SensitivePaths {
 
     private static func matches(_ path: String, prefix: String) -> Bool {
         let path = path.lowercased(), prefix = prefix.lowercased()
-        return path == prefix || path.hasPrefix(prefix + "/")
+        return path == prefix || path.hasPrefix(prefix.hasSuffix("/") ? prefix : prefix + "/")
     }
 
-    /// Credential stores and private app data.
-    static func isSensitiveRead(_ url: URL) -> Bool {
+    private static func hasSensitiveReadName(_ url: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()
         if name == ".env"
             || (name.hasPrefix(".env.")
@@ -356,10 +368,36 @@ enum SensitivePaths {
             return true
         }
         if ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"].contains(where: { name.hasPrefix($0) }) { return true }
-        if [".p12", ".pfx", ".keychain", ".keychain-db"].contains(where: { name.hasSuffix($0) }) { return true }
+        if [".p12", ".pfx", ".key", ".pem", ".keychain", ".keychain-db"].contains(where: { name.hasSuffix($0) }) { return true }
+        return false
+    }
+
+    /// Credential stores and private app data.
+    static func isSensitiveRead(_ url: URL) -> Bool {
+        if hasSensitiveReadName(url) { return true }
         if systemReadPrefixes.contains(where: { matches(url.path, prefix: $0) }) { return true }
         guard let relative = relativeToHome(url) else { return false }
         return homeReadPrefixes.contains { matches(relative, prefix: $0) }
+    }
+
+    /// Recursive search exempts only sensitivity inherited from the selected
+    /// workspace, never a newly encountered protected prefix or credential name.
+    /// `home` is injectable so fixtures need not touch the user's Library.
+    static func isSensitiveSearchEntry(_ url: URL, workspace: URL, home: URL? = nil) -> Bool {
+        let path = url.standardizedFileURL.path
+        let root = workspace.standardizedFileURL.path
+        let homeRoot = (home ?? URL(fileURLWithPath: homePath)).standardizedFileURL.resolvingSymlinksInPath()
+        let prefixes = systemReadPrefixes + homeReadPrefixes.map { homeRoot.appendingPathComponent($0).path }
+        guard matches(path, prefix: root) else {
+            return hasSensitiveReadName(url) || prefixes.contains { matches(path, prefix: $0) }
+        }
+        // Check every component below the root, including protected directories.
+        var component = url.standardizedFileURL
+        while component.path != root && matches(component.path, prefix: root) {
+            if hasSensitiveReadName(component) { return true }
+            component.deleteLastPathComponent()
+        }
+        return prefixes.contains { matches(path, prefix: $0) && !matches(root, prefix: $0) }
     }
 
     /// Places where a written file can run code later (shell startup files,
@@ -392,8 +430,8 @@ enum ToolPolicyError: Error, LocalizedError, Equatable {
 
 /// Resolves model-supplied paths for workspace-constrained modes. Tilde
 /// expansion, `..` traversal, and symlink resolution are all checked against
-/// the real filesystem before any file tool touches the path. This confines
-/// ORB's file tools; it is not, and must never be presented as, shell sandboxing.
+/// the real filesystem before a file tool touches the path. These are best-effort
+/// checks, not a race-resistant filesystem boundary or a shell sandbox.
 enum WorkspacePathGuard {
     static func containedURL(forRawPath rawPath: String, workspace: String) throws -> URL {
         let expanded = NSString(string: rawPath).expandingTildeInPath
@@ -414,7 +452,7 @@ enum WorkspacePathGuard {
         // exists, so walk up to the deepest existing ancestor (typically the
         // symlinked directory itself), resolve it, and re-append the rest.
         let candidate = resolvingExistingAncestors(of: url).path
-        guard candidate == base || candidate.hasPrefix(base + "/") else {
+        guard candidate == base || candidate.hasPrefix(base.hasSuffix("/") ? base : base + "/") else {
             throw ToolPolicyError.pathOutsideWorkspace(path: rawPath, workspace: base)
         }
         return url
