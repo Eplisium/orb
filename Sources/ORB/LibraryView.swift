@@ -37,6 +37,8 @@ struct SavedCreationsLibraryView: View {
     @State private var maintenanceObserver = UUID()
     @FocusState private var focused: Bool
 
+    /// A filter plus a sort over the whole library. `body` evaluates it once
+    /// and hands the result down; event handlers read it when they fire.
     private var visible: [SavedCreation] { query.apply(to: store.creations) }
     private var isGrid: Bool { layout == LibraryLayout.grid.rawValue }
     private var kindChips: [(kind: SavedCreation.Kind, count: Int)] {
@@ -45,8 +47,9 @@ struct SavedCreationsLibraryView: View {
     }
 
     var body: some View {
+        let shown = visible
         VStack(alignment: .leading, spacing: 10) {
-            toolbar
+            toolbar(shown)
             if let errorMessage { PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil } }
             if let error = undoPresentation.errorMessage {
                 PlaygroundErrorBanner(message: error) { undoPresentation.clearError() }
@@ -69,7 +72,7 @@ struct SavedCreationsLibraryView: View {
                     Button("Retry cleanup / export") { Task { await store.retryMaintenance() } }
                 }
             }
-            content
+            content(shown)
         }
         .padding(16)
         .focusable()
@@ -100,7 +103,7 @@ struct SavedCreationsLibraryView: View {
             selection.move(by: offset, in: visible.map(\.id), extending: press.modifiers.contains(.shift))
             return .handled
         }
-        .onChange(of: visible.map(\.id)) { _, ids in selection.prune(toVisible: ids) }
+        .onChange(of: shown.map(\.id)) { _, ids in selection.prune(toVisible: ids) }
         .confirmationDialog(
             LibraryDelete.confirmTitle(count: pendingDelete?.count ?? 0),
             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
@@ -138,7 +141,7 @@ struct SavedCreationsLibraryView: View {
 
     // MARK: Toolbar
 
-    private var toolbar: some View {
+    private func toolbar(_ shown: [SavedCreation]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 HStack {
@@ -182,7 +185,7 @@ struct SavedCreationsLibraryView: View {
                     }
                 }
                 Spacer()
-                Text(query.summary(shown: visible.count, total: store.creations.count))
+                Text(query.summary(shown: shown.count, total: store.creations.count))
                     .font(ORBFont.caption).foregroundStyle(.secondary)
                 if query.isFiltering { Button("Clear") { query.clear() }.font(ORBFont.caption) }
             }
@@ -215,14 +218,14 @@ struct SavedCreationsLibraryView: View {
 
     // MARK: Content
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ shown: [SavedCreation]) -> some View {
         if store.creations.isEmpty {
             ContentUnavailableView(
                 "No saved creations yet", systemImage: "square.stack",
                 description: Text("Generate media, synthesize speech, transcribe audio, or embed text to save it here.")
             )
             .frame(maxWidth: .infinity, minHeight: 240)
-        } else if visible.isEmpty {
+        } else if shown.isEmpty {
             ContentUnavailableView(
                 "Nothing matches", systemImage: "magnifyingglass",
                 description: Text("Try a different search or clear the type filters.")
@@ -236,11 +239,11 @@ struct SavedCreationsLibraryView: View {
                             LazyVGrid(
                                 columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10
                             ) {
-                                ForEach(visible) { cell($0).id($0.id) }
+                                ForEach(shown) { cell($0).id($0.id) }
                             }
                             .padding(.trailing, 2)
                         } else {
-                            LazyVStack(spacing: 6) { ForEach(visible) { row($0).id($0.id) } }
+                            LazyVStack(spacing: 6) { ForEach(shown) { row($0).id($0.id) } }
                         }
                     }
                     .background(
