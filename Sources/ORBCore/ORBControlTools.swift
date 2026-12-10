@@ -72,11 +72,13 @@ package enum ORBControlTools {
         }
         let id = AgentToolProperty(type: "string", description: "Session id from orb_list_sessions (a prefix of 8+ characters is fine).")
         return [
-            def("orb_overview", "Summarize ORB: session counts by mode, total tokens and cost, MCP servers, and the session you are running in."),
             def(
-                "orb_list_sessions", "List ORB chat/agent sessions, newest first.",
+                "orb_overview",
+                "Summarize ORB's Agent sessions (count, tokens and cost), MCP servers, and the session you are running in. "
+                    + "Chat conversations are not visible to these tools."),
+            def(
+                "orb_list_sessions", "List ORB Agent sessions, newest first. Chat conversations are not visible to these tools.",
                 [
-                    "mode": .init(type: "string", description: "Optional: \"chat\" or \"agent\"."),
                     "query": .init(type: "string", description: "Optional: only titles containing this text."),
                     "limit": .init(type: "integer", description: "Max rows, default 30, up to 200."),
                 ]),
@@ -88,12 +90,12 @@ package enum ORBControlTools {
                     "max_chars": .init(type: "integer", description: "Per-message character cap, default 1500."),
                 ], required: ["id"]),
             def(
-                "orb_search_sessions", "Search message text across every session (case-insensitive).",
+                "orb_search_sessions", "Search message text across Agent sessions (case-insensitive). Chat conversations are not searched.",
                 [
                     "query": .init(type: "string", description: "Text to find."),
                     "limit": .init(type: "integer", description: "Max hits, default 20, up to 100."),
                 ], required: ["query"]),
-            def("orb_usage", "Token and cost totals, overall and per model."),
+            def("orb_usage", "Per-model token and cost totals for Agent sessions only (not ORB-wide spend: Chat and media generation are excluded)."),
             def("orb_get_settings", "Show the ORB settings this agent may read or change."),
             def(
                 "orb_set_setting", "Change one ORB setting from orb_get_settings.",
@@ -157,6 +159,10 @@ package enum ORBControlTools {
         }
 
         let all = host.controlConversations
+        // The production host is the Agent service, which loads Agent sessions
+        // only. Say so, rather than report "0 chat" and call the sums totals.
+        // A host that does supply other sessions is described as it is.
+        let agentOnly = all.allSatisfy { $0.mode == .agent }
         switch name {
         case "orb_overview":
             let chats = all.filter { $0.mode == .chat }.count
@@ -165,13 +171,19 @@ package enum ORBControlTools {
             let cost = all.reduce(0) { $0 + $1.totalCost }
             let servers = host.controlMCPConfigs()
             let running = host.controlRunningConversationID.map { String($0.uuidString.prefix(8)) } ?? "none"
-            return ok(
-                """
-                Sessions: \(all.count) (\(chats) chat, \(agents) agent)
-                Total tokens: \(tokens.formatted()), total cost: $\(String(format: "%.4f", cost))
-                MCP servers: \(servers.count) (\(servers.filter(\.isEnabled).count) enabled)
-                You are running in session: \(running)
-                """)
+            let costText = String(format: "%.4f", cost)
+            var lines: [String] = []
+            if agentOnly {
+                lines.append("Agent sessions: \(all.count)")
+                lines.append("Agent-session tokens: \(tokens.formatted()), cost: $\(costText)")
+            } else {
+                lines.append("Sessions: \(all.count) (\(chats) chat, \(agents) agent)")
+                lines.append("Total tokens: \(tokens.formatted()), total cost: $\(costText)")
+            }
+            lines.append("MCP servers: \(servers.count) (\(servers.filter(\.isEnabled).count) enabled)")
+            lines.append("You are running in session: \(running)")
+            if agentOnly { lines.append("Scope: Agent sessions only. \(chatNotVisible), so these are not ORB-wide figures.") }
+            return ok(lines.joined(separator: "\n"))
 
         case "orb_list_sessions":
             let mode = string("mode")?.lowercased()
@@ -182,7 +194,9 @@ package enum ORBControlTools {
                 .filter { query == nil || $0.title.lowercased().contains(query!) }
                 .sorted { ($0.messages.last?.createdAt ?? $0.createdAt) > ($1.messages.last?.createdAt ?? $1.createdAt) }
                 .prefix(int("limit", default: 30, max: 200))
-            guard !rows.isEmpty else { return ok("No sessions.") }
+            guard !rows.isEmpty else {
+                return ok(agentOnly && mode == "chat" ? "No sessions. \(chatNotVisible); only Agent sessions are listed." : "No sessions.")
+            }
             return ok(rows.map(line).joined(separator: "\n"))
 
         case "orb_read_session":
@@ -214,7 +228,8 @@ package enum ORBControlTools {
                     if hits.count >= limit { break outer }
                 }
             }
-            return ok(hits.isEmpty ? "No matches." : hits.joined(separator: "\n"))
+            guard hits.isEmpty else { return ok(hits.joined(separator: "\n")) }
+            return ok(agentOnly ? "No matches in Agent sessions. \(chatNotVisible)." : "No matches.")
 
         case "orb_usage":
             var perModel: [String: (tokens: Int, cost: Double, sessions: Int)] = [:]
@@ -225,7 +240,9 @@ package enum ORBControlTools {
             }
             let rows = perModel.sorted { $0.value.cost > $1.value.cost }
                 .map { "\($0.key): \($0.value.tokens.formatted()) tokens, $\(String(format: "%.4f", $0.value.cost)), \($0.value.sessions) sessions" }
-            return ok(rows.isEmpty ? "No usage yet." : rows.joined(separator: "\n"))
+            guard agentOnly else { return ok(rows.isEmpty ? "No usage yet." : rows.joined(separator: "\n")) }
+            guard !rows.isEmpty else { return ok("No Agent-session usage yet.") }
+            return ok("Agent sessions only (not ORB-wide: Chat and media generation are not included):\n" + rows.joined(separator: "\n"))
 
         case "orb_get_settings":
             let defaults = host.controlDefaults
@@ -303,6 +320,8 @@ package enum ORBControlTools {
     }
 
     // MARK: Helpers
+
+    static let chatNotVisible = "Chat conversations are not visible to these tools"
 
     /// A remote server's endpoint for the listing: scheme, host, port and
     /// path. User info, query and fragment can carry tokens, so they are
