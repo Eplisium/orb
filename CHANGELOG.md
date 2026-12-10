@@ -2,6 +2,30 @@
 
 All notable changes to ORB are listed here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). The marketing version lives in [`VERSION`](VERSION); the bundle build number is the git commit count. Each released version has one **Added**, **Changed**, and **Fixed** list. Pushing a `vX.Y.Z` tag publishes that version's section as the GitHub Release notes (`.github/workflows/release.yml`).
 
+## [Unreleased]
+
+Fixes from the December 2026 backend audit.
+
+### Changed
+- **Chat and Agent:** a streaming checkpoint writes only what changed. It no longer re-encodes the conversation's agent history or rewrites every tool row of the run every 750 ms; a checkpoint the throttle skipped is retried, and quitting flushes the visible reply and any pending prompt edit.
+- **Chat:** chat sessions no longer store an agent wire history, which duplicated every attachment as base64.
+- **MCP:** enabled servers start side by side (up to 6 at once) instead of one after another, so one slow or silent server no longer delays the rest or the first Agent run.
+- **Test Suite:** the artifact check runs off the main thread, skips dependency and build folders (`node_modules`, `.git`, `.build`, `Pods`, `target`, virtual environments), stops after 5,000 entries and lists at most 20 file names.
+- **Generate:** large image, video and audio request bodies are built off the main thread; the model catalog is decoded off the main thread and an identical refresh is skipped; a video poll that reports nothing new no longer rewrites the job record.
+- **Library:** the list is filtered and sorted once per redraw, and the Library revision is read from one row instead of every saved creation.
+- **Interface:** session search, the reasoning panel, the results table and the scroll-follow key no longer redo their work on every keystroke or streamed frame; the API-key presence check is cached instead of querying the Keychain from view bodies; Settings loads credits, activity and key info at the same time.
+
+### Fixed
+- **Usage:** one absurdly large provider-reported token count could empty the whole Usage view and trap on save. Counts are now stored as 64-bit, totals saturate, and the summary still lists every model.
+- **MCP:** an Agent run is bound to the server connection, configuration and launch secret that existed when it was approved. A server that was replaced, edited and edited back, or given a new secret is refused until the next run.
+- **MCP:** a server response larger than 32 MiB closes the connection instead of growing memory without limit, and a server that closes its output is no longer read in a loop.
+- **Agent:** `read_file` and `view_image` check the file's kind and size before reading; `read_file` and `search_files` number CRLF files the way editors do; `search_files` stops when the run is cancelled; an attachment cut in the middle of a character is repaired, and non-UTF-8 files are labelled.
+- **Agent:** ORB's own control tools say that they cover Agent sessions only.
+- **Network:** a `Retry-After` longer than ORB will wait now reports the real status and message (a 503 was shown as a 429); Agent turns wait at least as long as the server asked.
+- **Network:** `web_search`, `view_image` and Enhance Prompt no longer leak a network session per call.
+- **Command palette:** it searches the whole catalog, shows last activity and acts on the focused model.
+- **Chat:** streamed Markdown no longer reuses a cached render for text that differs only in Unicode normalization.
+
 ## [1.3.0] — 2026-12-02
 
 ### Added
