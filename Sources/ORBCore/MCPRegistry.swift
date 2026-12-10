@@ -470,16 +470,14 @@ package actor MCPRegistry {
             for config in snapshot where desired[config.name] == nil {
                 desired[config.name] = config
             }
-            for (key, connection) in connections {
+            for key in Array(connections.keys) {
                 guard let config = desired[key], config.isEnabled,
                     connectedConfigs[key] == config
                 else {
-                    connections[key] = nil
-                    connectedConfigs[key] = nil
-                    publishedGenerations.withLock { $0[key] = nil }
+                    let removed = removeConnection(named: key)
                     lastErrors[key] = nil
                     failedConfigs[key] = nil
-                    await connection.shutdown()
+                    await removed?.shutdown()
                     continue
                 }
             }
@@ -504,6 +502,17 @@ package actor MCPRegistry {
         }
     }
 
+    /// The ONLY place a connection leaves the table. A stop path that cleared
+    /// some of these by hand left a stale published generation behind, and a
+    /// run whose policy captured it silently lost the restarted server.
+    /// The caller shuts the returned connection down.
+    private func removeConnection(named key: String) -> (any MCPServerConnection)? {
+        connectedConfigs[key] = nil
+        connectionGenerations[key] = nil
+        publishedGenerations.withLock { $0[key] = nil }
+        return connections.removeValue(forKey: key)
+    }
+
     private func isDesired(_ config: MCPServerConfig) -> Bool {
         config.isEnabled && configProvider().first(where: { $0.name == config.name }) == config
     }
@@ -522,9 +531,7 @@ package actor MCPRegistry {
         if let existing = connections[config.name] {
             let running = await existing.isRunning
             if running && connectedConfigs[config.name] == config && isDesired(config) { return }
-            connections[config.name] = nil
-            connectedConfigs[config.name] = nil
-            publishedGenerations.withLock { $0[config.name] = nil }
+            _ = removeConnection(named: config.name)
             await existing.shutdown()
         }
         guard !Task.isCancelled, isDesired(config) else { return }
@@ -575,11 +582,7 @@ package actor MCPRegistry {
     package func stopServer(named name: String) async {
         guard await beginWork() else { return }
         defer { endWork() }
-        connectedConfigs[name] = nil
-        publishedGenerations.withLock { $0[name] = nil }
-        if let existing = connections.removeValue(forKey: name) {
-            await existing.shutdown()
-        }
+        await removeConnection(named: name)?.shutdown()
         lastErrors[name] = nil
         failedConfigs[name] = nil
     }
@@ -587,11 +590,8 @@ package actor MCPRegistry {
     package func shutdownAll() async {
         guard await beginWork() else { return }
         defer { endWork() }
-        let dying = connections
-        connections.removeAll()
-        connectedConfigs.removeAll()
-        publishedGenerations.withLock { $0.removeAll() }
-        for (_, connection) in dying { await connection.shutdown() }
+        let dying = Array(connections.keys).compactMap { removeConnection(named: $0) }
+        for connection in dying { await connection.shutdown() }
     }
 
     /// Verifies a single configuration by connecting and listing its tools.
@@ -817,8 +817,7 @@ package actor MCPRegistry {
         guard await beginWork() else { return }
         defer { endWork() }
         for (key, config) in connectedConfigs where config.id == id {
-            connectedConfigs[key] = nil
-            if let existing = connections.removeValue(forKey: key) { await existing.shutdown() }
+            await removeConnection(named: key)?.shutdown()
             lastErrors[key] = nil
             failedConfigs[key] = nil
         }
