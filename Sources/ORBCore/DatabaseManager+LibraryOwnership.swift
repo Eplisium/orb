@@ -248,7 +248,9 @@ extension DatabaseManager {
     func libraryConflict(_ detail: String) -> Error {
         SavedCreationsError.unavailable(detail)
     }
-    func librarySnapshot(_ id: UUID) throws -> LibrarySnapshot {
+    /// The manifest row and its catalog binding: every check `librarySnapshot`
+    /// makes before it loads a creation payload, with the same error.
+    private func libraryManifestRow(_ id: UUID) throws -> (catalogID: String, index: String, revision: Int64) {
         let rows = try libraryRows(
             "SELECT catalog_id, canonical_index, revision FROM library_manifests WHERE manifest_id=? AND state='registered';", [id.uuidString])
         guard let row = rows.first, let revision = Int64(row[2]), revision >= 0,
@@ -257,11 +259,15 @@ extension DatabaseManager {
         else {
             throw libraryConflict("Unknown or foreign Library identity")
         }
+        return (row[0], row[1], revision)
+    }
+    func librarySnapshot(_ id: UUID) throws -> LibrarySnapshot {
+        let manifest = try libraryManifestRow(id)
         let creations = try libraryRows("SELECT creation_id,payload,checksum,relative_path FROM library_creations WHERE manifest_id=?;", [id.uuidString]).map {
             try decodeLibraryCreation($0)
         }
         return LibrarySnapshot(
-            manifestID: id, catalogID: row[0], index: row[1], revision: revision,
+            manifestID: id, catalogID: manifest.catalogID, index: manifest.index, revision: manifest.revision,
             creations: creations.sorted { $0.createdAt == $1.createdAt ? $0.id.uuidString < $1.id.uuidString : $0.createdAt > $1.createdAt })
     }
     func decodeLibraryCreation(_ row: [String]) throws -> SavedCreation {
@@ -279,11 +285,21 @@ extension DatabaseManager {
             "INSERT INTO library_creations(manifest_id,creation_id,payload,checksum,relative_path) VALUES (?,?,?,?,?);",
             [manifestID.uuidString, item.id.uuidString, payload, item.checksum, item.assetPath])
     }
+    /// The full check a mutation makes before its first write: every creation
+    /// payload decodes and matches its ownership row, then the revision matches.
+    func requireValidatedLibrary(_ id: UUID, revision: Int64) throws -> LibrarySnapshot {
+        let current = try librarySnapshot(id)
+        guard current.revision == revision else { throw libraryConflict("Library changed in another window; Refresh before editing") }
+        return current
+    }
+    /// Compares the manifest row alone; no creation payload is loaded. Creation
+    /// rows change only together with a revision bump, so within one mutation
+    /// an equal revision means the rows `requireValidatedLibrary` checked.
     func requireLibraryRevision(_ id: UUID, _ revision: Int64) throws {
-        guard try librarySnapshot(id).revision == revision else { throw libraryConflict("Library changed in another window; Refresh before editing") }
+        guard try libraryManifestRow(id).revision == revision else { throw libraryConflict("Library changed in another window; Refresh before editing") }
     }
     func bumpLibraryRevision(_ id: UUID) throws {
-        let current = try librarySnapshot(id).revision
+        let current = try libraryManifestRow(id).revision
         guard current < Int64.max else { throw libraryConflict("Library revision is exhausted") }
         try libraryExecute("UPDATE library_manifests SET revision=revision+1 WHERE manifest_id=?;", [id.uuidString])
     }

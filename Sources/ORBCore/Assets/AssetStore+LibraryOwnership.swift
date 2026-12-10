@@ -22,7 +22,9 @@ extension AssetStore {
         }
         try recoverLibraryOwnership(now: now(), failpoint: failpoint)
         let token = try withCatalogReservation { () -> LibraryImportToken in
-            try database.requireLibraryRevision(snapshot.manifestID, snapshot.revision)
+            // This save's one full validation of the registry. The commit
+            // reservation below rechecks only the revision.
+            _ = try database.requireValidatedLibrary(snapshot.manifestID, revision: snapshot.revision)
             let path =
                 try database.loadAssetRecordsChecked(checksum: checksum)
                 .sorted { $0.createdAt < $1.createdAt }.first?.relativePath
@@ -100,8 +102,7 @@ extension AssetStore {
         failpoint: (LibraryOwnershipPhase) throws -> Void
     ) throws -> LibraryRemoval {
         try withCatalogReservation {
-            try database.requireLibraryRevision(snapshot.manifestID, snapshot.revision)
-            let current = try database.librarySnapshot(snapshot.manifestID)
+            let current = try database.requireValidatedLibrary(snapshot.manifestID, revision: snapshot.revision)
             guard now.timeIntervalSince1970.isFinite, undoDuration.isFinite,
                 undoDuration > 0, undoDuration <= 86400
             else { throw database.libraryConflict("Invalid Undo deadline") }
