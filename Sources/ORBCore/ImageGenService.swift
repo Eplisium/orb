@@ -129,7 +129,7 @@ struct ImageModelEndpointsResponse: Decodable, Sendable {
 }
 
 /// `/images` provider routing uses `provider.only`, not a top-level slug.
-package struct ImageGenerationProviderPreferences: Encodable {
+package struct ImageGenerationProviderPreferences: Encodable, Sendable {
     var only: [String]? = nil
     var order: [String]? = nil
     var ignore: [String]? = nil
@@ -148,7 +148,7 @@ package struct ImageGenerationProviderPreferences: Encodable {
     }
 }
 
-package struct ImageGenRequest: Encodable {
+package struct ImageGenRequest: Encodable, Sendable {
     var model: String
     var prompt: String
     package var n: Int? = nil
@@ -351,7 +351,8 @@ package final class ImageGenService {
         }
         inFlight += 1
         defer { inFlight -= 1 }
-        let body = try JSONEncoder().encode(request)
+        // Reference images make this body tens of MB: encode it off the main actor.
+        let body = try await transport.buildBody { try JSONEncoder().encode(request) }
         let urlRequest = try transport.request(path: "images", method: "POST", body: body)
         let response: ImageGenResponse = try await transport.send(urlRequest)
         lastUsage = response.usage

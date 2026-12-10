@@ -39,7 +39,7 @@ package struct SpeechRequest: Encodable {
     }
 }
 
-package struct TranscriptionRequest: Encodable {
+package struct TranscriptionRequest: Encodable, Sendable {
     package var model: String
     var filename: String
     var mimeType: String
@@ -220,7 +220,8 @@ package final class SpeechService {
         isWorking = true
         defer { isWorking = false }
         if TranscriptionRequest.usesJSONInputAudio(byteCount: request.audioData.count) {
-            let body = try request.jsonBody()
+            // Up to 100 MB of audio becomes base64 JSON: build it off the main actor.
+            let body = try await transport.buildBody { try request.jsonBody() }
             let large: TranscriptionResponse = try await transport.send(transport.request(path: "audio/transcriptions", method: "POST", body: body))
             recordTranscription(large, model: request.model)
             return large
@@ -228,7 +229,7 @@ package final class SpeechService {
         let boundary = "ORB-\(UUID().uuidString)"
         var urlRequest = try transport.request(path: "audio/transcriptions", method: "POST")
         urlRequest.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        urlRequest.httpBody = request.multipartBody(boundary: boundary)
+        urlRequest.httpBody = try await transport.buildBody { request.multipartBody(boundary: boundary) }
         let response: TranscriptionResponse = try await transport.send(urlRequest)
         recordTranscription(response, model: request.model)
         return response

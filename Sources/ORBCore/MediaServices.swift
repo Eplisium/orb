@@ -341,6 +341,19 @@ package final class FileService {
             )
         }
         let boundary = "ORB-\(UUID().uuidString)"
+        // Copying up to 100 MiB into the multipart body happens off the main actor.
+        let body = try await transport.buildBody {
+            Self.multipartBody(boundary: boundary, filename: filename, mimeType: mimeType, data: data)
+        }
+
+        var request = try transport.request(path: "files", method: "POST")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        return try await transport.send(request)
+    }
+
+    /// The single-part `multipart/form-data` body `upload` sends.
+    nonisolated static func multipartBody(boundary: String, filename: String, mimeType: String, data: Data) -> Data {
         var body = Data()
         func append(_ text: String) { body.append(Data(text.utf8)) }
         append("--\(boundary)\r\n")
@@ -348,11 +361,7 @@ package final class FileService {
         append("Content-Type: \(mimeType)\r\n\r\n")
         body.append(data)
         append("\r\n--\(boundary)--\r\n")
-
-        var request = try transport.request(path: "files", method: "POST")
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        request.httpBody = body
-        return try await transport.send(request)
+        return body
     }
 
     /// A filename safe to quote inside a multipart `Content-Disposition`

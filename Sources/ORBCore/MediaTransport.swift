@@ -174,6 +174,16 @@ open class MediaTransport: @unchecked Sendable {
         return request
     }
 
+    /// Runs a request-body builder (JSON encoding, base64, multipart
+    /// assembly) off the caller's actor. The services that build bodies are
+    /// `@MainActor` and a body with reference images or audio can exceed
+    /// 100 MB; this method is nonisolated and async, so awaiting it moves
+    /// that work off the main thread. The bytes are whatever `build` returns.
+    /// `open` only so a test double can observe where the builder runs.
+    open func buildBody(_ build: @Sendable () throws -> Data) async throws -> Data {
+        try build()
+    }
+
     /// Sends the request and decodes a `Decodable` body, mapping HTTP
     /// failures to typed `MediaServiceError` cases.
     open func send<T: Decodable>(_ request: URLRequest, as type: T.Type = T.self) async throws -> T {

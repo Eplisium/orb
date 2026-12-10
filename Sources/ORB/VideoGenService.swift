@@ -337,7 +337,8 @@ final class VideoGenService {
         reportingSubmission onSubmitted: (VideoJob) -> Void,
         onUpdate: @escaping @Sendable (VideoJob) -> Void
     ) async throws -> VideoJob {
-        let body = try JSONEncoder().encode(request)
+        // Frame images are base64 data URLs: encode the body off the main actor.
+        let body = try await transport.buildBody { try JSONEncoder().encode(request) }
         let submit = try transport.request(path: "videos", method: "POST", body: body)
         let job: VideoJob
         do {

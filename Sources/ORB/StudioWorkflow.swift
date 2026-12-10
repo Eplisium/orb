@@ -486,12 +486,14 @@ struct StudioAudioPlayerBar: View {
 enum LocalFileRead {
     /// Reads a local file on a background task so large uploads and
     /// transcriptions never block the main actor. Security-scoped access is
-    /// opened and closed inside the task.
+    /// opened and closed inside the task. The bytes are read here, in full:
+    /// a memory-mapped `Data` would return at once and do the disk reads
+    /// later, on whichever actor first touches it (the main one).
     static func data(at url: URL) async throws -> Data {
         try await Task.detached(priority: .userInitiated) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            return try Data(contentsOf: url, options: .mappedIfSafe)
+            return try Data(contentsOf: url)
         }.value
     }
 }
