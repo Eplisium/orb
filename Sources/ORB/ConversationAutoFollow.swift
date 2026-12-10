@@ -178,12 +178,14 @@ enum ConversationScrollFollowKey {
         // reduce closure exceeds the CI compiler's type-check time limit.
         let last = messages.last
         let calls = last?.toolCalls ?? []
+        // Lengths are UTF-8 byte counts: the key only detects change, and a
+        // Character count walks every grapheme of the text on each frame.
         var resultLength = 0
-        for call in calls { resultLength += call.result?.count ?? 0 }
+        for call in calls { resultLength += call.result?.utf8.count ?? 0 }
         var segments: [String] = []
         segments.append(String(messages.count))
-        segments.append(String(last?.content.count ?? 0))
-        segments.append(String(last?.reasoning?.count ?? 0))
+        segments.append(String(last?.content.utf8.count ?? 0))
+        segments.append(String(last?.reasoning?.utf8.count ?? 0))
         segments.append(String(calls.count))
         segments.append(String(resultLength))
         if countsImages { segments.append(String(last?.images?.count ?? 0)) }
