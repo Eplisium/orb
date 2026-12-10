@@ -45,7 +45,7 @@ package enum UsageGrouping {
 
     var order: String {
         switch self {
-        case .feature, .model: "SUM(COALESCE(cost, 0)) DESC, SUM(requests) DESC"
+        case .feature, .model: "SUM(COALESCE(cost, 0)) DESC, TOTAL(requests) DESC"
         case .day, .month: "k DESC"
         }
     }

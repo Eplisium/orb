@@ -778,12 +778,17 @@ package final class DatabaseManager: @unchecked Sendable {
     }
 
     /// Aggregates the ledger. `grouping` is a closed enum, never caller SQL.
+    ///
+    /// Counts are added with `TOTAL`, which works in floating point. `SUM`
+    /// raises an integer-overflow error once the stored counts pass Int64,
+    /// and a failed step here would empty the whole Usage view: one absurd
+    /// provider-reported token count must not hide every other row.
     func usageBuckets(_ grouping: UsageGrouping, since: Date? = nil) -> [UsageBucket] {
         let sql = """
             SELECT \(grouping.expression) AS k,
-                   COALESCE(SUM(cost), 0), SUM(requests),
-                   COALESCE(SUM(total_tokens), 0),
-                   COALESCE(SUM(CASE WHEN cost IS NULL THEN requests ELSE 0 END), 0)
+                   COALESCE(SUM(cost), 0), TOTAL(requests),
+                   TOTAL(total_tokens),
+                   TOTAL(CASE WHEN cost IS NULL THEN requests ELSE 0 END)
             FROM usage_events
             WHERE timestamp >= ?
             GROUP BY k ORDER BY \(grouping.order);
@@ -797,11 +802,19 @@ package final class DatabaseManager: @unchecked Sendable {
             rows.append(
                 UsageBucket(
                     key: key, cost: sqlite3_column_double(stmt, 1),
-                    requests: Int(sqlite3_column_int64(stmt, 2)),
-                    tokens: Int(sqlite3_column_int64(stmt, 3)),
-                    unpricedRequests: Int(sqlite3_column_int64(stmt, 4))))
+                    requests: Self.saturatingCount(sqlite3_column_double(stmt, 2)),
+                    tokens: Self.saturatingCount(sqlite3_column_double(stmt, 3)),
+                    unpricedRequests: Self.saturatingCount(sqlite3_column_double(stmt, 4))))
         }
         return rows
+    }
+
+    /// A `TOTAL` as a count: exact below 2^53, pinned to the Int range above it.
+    static func saturatingCount(_ total: Double) -> Int {
+        guard total.isFinite else { return 0 }
+        if total >= Double(Int.max) { return .max }
+        if total <= Double(Int.min) { return .min }
+        return Int(total)
     }
 
     func usageFirstEventDate() -> Date? {

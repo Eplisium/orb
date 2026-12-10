@@ -288,13 +288,25 @@ struct AuditFixCheckpointTests {
         let reply: [LeadFixTimedClient.Step] = [
             .init(event: .contentDelta(choiceIndex: 0, text: "ok")), .init(event: .usage(usage)), .init(event: .done),
         ]
-        let service = ChatService(client: LeadFixTimedClient([reply, reply]), store: store, apiKeyProvider: { "fixture" })
+        // An isolated ledger: the shared one belongs to every other suite.
+        let database = DatabaseManager(path: ":memory:")
+        let ledger = UsageLedger(database: { database })
+        let service = ChatService(
+            client: LeadFixTimedClient([reply, reply]), store: store, apiKeyProvider: { "fixture" }, usageLedger: ledger)
         _ = service.newConversation(modelId: "test/model", mode: .chat)
         service.sendMessage("one", modelId: "test/model")
         try await waitUntilIdle(service)
         service.sendMessage("two", modelId: "test/model")
         try await waitUntilIdle(service)
         #expect(service.activeConversation?.totalTokens == .max)
+        // Two such rows overflow an integer SUM; the Usage view must still
+        // list the model (and every other model) instead of going empty.
+        ledger.record(.chat, model: "other/model", cost: 0.5, totalTokens: 7)
+        let buckets = ledger.buckets(.model)
+        #expect(buckets.first { $0.key == "test/model" }?.tokens == .max)
+        #expect(buckets.first { $0.key == "test/model" }?.requests == 2)
+        #expect(buckets.first { $0.key == "other/model" }?.tokens == 7)
+        #expect(ledger.pendingEvents.isEmpty)
     }
 }
 
