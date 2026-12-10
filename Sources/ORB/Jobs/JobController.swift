@@ -189,8 +189,15 @@ final class JobController {
     /// already cancelled, and flipping the record back to `.polling` would
     /// leave it "Running" with nothing polling it. Only an owned loop
     /// starting (`recordPollingStarted`) makes a stopped record poll again.
+    ///
+    /// A poll that reports nothing new (same status, cost and error as the
+    /// saved record) writes nothing: a render is polled every few seconds
+    /// for minutes, and each write is a journal fsync, a SQLite upsert and a
+    /// `revision` bump that reloads the job table. `updatedAt` is therefore
+    /// the time of the last change, not of the last poll; nothing reads it
+    /// as a heartbeat (launch recovery demotes by `pollingState`).
     func recordPollUpdate(remoteID: String, remoteStatus: String, error: String?, cost: Double?) {
-        update(remoteID: remoteID) { record in
+        update(remoteID: remoteID, skippingUnchanged: true) { record in
             record.lastRemoteStatus = remoteStatus
             if let cost { record.usageCost = cost }
             let mapped = JobPollingState(remoteStatus: remoteStatus)
@@ -424,7 +431,18 @@ final class JobController {
         return saved
     }
 
-    private func update(remoteID: String, mutate: (inout JobRecord) -> Void) {
+    /// True when the record's latest snapshot is in SQLite and nothing about
+    /// it is waiting on a retry, an acknowledgement or a conflict review.
+    private func isCleanlySaved(_ id: UUID) -> Bool {
+        pending[id] == nil && acknowledgements[id] == nil && persistenceErrors[id] == nil
+            && persistenceConflicts[id] == nil && !memoryOnlyRecordIDs.contains(id)
+    }
+
+    /// - Parameter skippingUnchanged: when `mutate` leaves the record as it
+    ///   was and the record is cleanly saved, return without writing. An
+    ///   unsaved record is always written again, so a repeated poll still
+    ///   heals storage that failed earlier.
+    private func update(remoteID: String, skippingUnchanged: Bool = false, mutate: (inout JobRecord) -> Void) {
         guard var record = record(remoteID: remoteID) else { return }
         // Terminal states are monotonic: a completed/failed/cancelled/expired
         // job never regresses to an earlier state.
@@ -434,8 +452,10 @@ final class JobController {
             retryPendingPersistence(id: record.id)
             return
         }
+        let previous = record
         let previousState = record.pollingState
         mutate(&record)
+        if skippingUnchanged, record == previous, isCleanlySaved(record.id) { return }
         record.updatedAt = Date()
         if record.pollingState != previousState {
             // swift-format-ignore

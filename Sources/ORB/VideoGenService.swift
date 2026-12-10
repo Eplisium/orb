@@ -542,7 +542,9 @@ final class VideoGenService {
             // loop: do not report it as progress. A terminal answer is still
             // recorded below, because the job really did finish.
             if Task.isCancelled && !job.isTerminal { throw CancellationError() }
-            activeJob = job
+            // An identical snapshot is not a change: reassigning it would make
+            // every observing view reload the job table on each poll.
+            if activeJob != job { activeJob = job }
             jobController.recordPollUpdate(
                 remoteID: job.id, remoteStatus: job.status, error: job.error, cost: job.cost
             )
