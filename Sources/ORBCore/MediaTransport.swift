@@ -164,11 +164,16 @@ open class MediaTransport: @unchecked Sendable {
     /// provider is never consulted and no `Authorization` header is set, and
     /// the URL is still built and origin-checked by `MediaEndpointURL`, so a
     /// catalog call can neither leak the key nor reach another origin.
+    package static let catalogTimeout: TimeInterval = 15
+
     package func publicRequest(path: String, queryItems: [URLQueryItem] = []) throws -> URLRequest {
         guard Self.isPublicCatalogPath(path) else { throw MediaServiceError.invalidPath(path) }
         let url = try MediaEndpointURL.url(path: path, queryItems: queryItems, base: baseURL)
         let approved = try MediaEndpointURL.validate(url, original: url.absoluteString)
-        var request = URLRequest(url: approved, timeoutInterval: NetworkTimeouts.request)
+        // A model list is a small GET. It does not get the generation timeout
+        // (120 s, user-raisable to 900 s): on a stalled network the picker
+        // would spin that long before offering Retry.
+        var request = URLRequest(url: approved, timeoutInterval: Self.catalogTimeout)
         request.httpMethod = "GET"
         request.setValue("ORB", forHTTPHeaderField: "X-OpenRouter-Title")
         return request

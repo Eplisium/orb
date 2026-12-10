@@ -559,13 +559,37 @@ enum PasteboardAttachments {
         return hasFiles || (hasImage && !hasText)
     }
 
-    static func urls(from pasteboard: NSPasteboard, directory: URL = defaultDirectory) throws -> [URL] {
+    /// What a paste holds, read from the pasteboard in one step so the slow
+    /// part (`files(for:)`) can run off the main actor.
+    enum Content: Sendable, Equatable {
+        case files([URL])
+        case png(Data)
+        /// Image data with no PNG representation (Preview, many browsers).
+        case tiff(Data)
+    }
+
+    static func content(of pasteboard: NSPasteboard) -> Content? {
         if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
             !files.isEmpty
         {
-            return files
+            return .files(files)
         }
-        guard let png = pngData(from: pasteboard) else { return [] }
+        if let png = pasteboard.data(forType: .png) { return .png(png) }
+        return pasteboard.data(forType: .tiff).map(Content.tiff)
+    }
+
+    /// The attachment files for `content`. Image data is written as a PNG;
+    /// a TIFF is converted first, which takes a noticeable fraction of a
+    /// second for a large image. Empty when the image data cannot be decoded.
+    nonisolated static func files(for content: Content, directory: URL = defaultDirectory) throws -> [URL] {
+        let png: Data
+        switch content {
+        case .files(let urls): return urls
+        case .png(let data): png = data
+        case .tiff(let data):
+            guard let converted = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) else { return [] }
+            png = converted
+        }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let url = directory.appendingPathComponent("Pasted image \(stamp)-\(UUID().uuidString.prefix(4)).png")
@@ -573,14 +597,13 @@ enum PasteboardAttachments {
         return [url]
     }
 
-    static var defaultDirectory: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("ORB-pasted", isDirectory: true)
+    static func urls(from pasteboard: NSPasteboard, directory: URL = defaultDirectory) throws -> [URL] {
+        guard let content = content(of: pasteboard) else { return [] }
+        return try files(for: content, directory: directory)
     }
 
-    private static func pngData(from pasteboard: NSPasteboard) -> Data? {
-        if let png = pasteboard.data(forType: .png) { return png }
-        guard let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
-        return rep.representation(using: .png, properties: [:])
+    static var defaultDirectory: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("ORB-pasted", isDirectory: true)
     }
 }
 
@@ -596,18 +619,28 @@ final class ComposerPasteMonitor {
     @MainActor
     private static func handlePaste(
         _ event: NSEvent, isActive: @MainActor () -> Bool,
-        onAttach: @MainActor ([URL]) -> Void,
-        onError: @MainActor (String) -> Void
+        onAttach: @escaping @MainActor ([URL]) -> Void,
+        onError: @escaping @MainActor (String) -> Void
     ) -> NSEvent? {
         let pasteboard = NSPasteboard.general
-        guard isActive(), PasteboardAttachments.hasAttachments(pasteboard) else { return event }
-        do {
-            let urls = try PasteboardAttachments.urls(from: pasteboard)
-            guard !urls.isEmpty else { return event }
+        guard isActive(), PasteboardAttachments.hasAttachments(pasteboard),
+            let content = PasteboardAttachments.content(of: pasteboard)
+        else { return event }
+        if case .files(let urls) = content {
             onAttach(urls)
-        } catch {
-            let message = "Could not paste the image: " + error.localizedDescription
-            onError(message)
+            return nil
+        }
+        // The pasteboard is read here, in the key handler. Converting and
+        // writing the image is not: a large TIFF froze the composer.
+        Task { @MainActor in
+            do {
+                let urls = try await Task.detached(priority: .userInitiated) {
+                    try PasteboardAttachments.files(for: content)
+                }.value
+                if urls.isEmpty { onError("Could not paste the image: its data could not be read.") } else { onAttach(urls) }
+            } catch {
+                onError("Could not paste the image: " + error.localizedDescription)
+            }
         }
         return nil
     }

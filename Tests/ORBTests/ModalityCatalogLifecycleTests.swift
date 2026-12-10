@@ -16,10 +16,12 @@ struct ModalityCatalogLifecycleTests {
         ])
         let choices = ModalityModelChoices(catalog: GenerateModelCatalog(transport: transport))
         await choices.load("speech")
-        await choices.load("speech")
+        // A loaded list is reused for a while, so the refresh is explicit.
+        await choices.load("speech", force: true)
         #expect(choices.models.map(\.id) == ["speech/old"])
         #expect(choices.error != nil)
         #expect(!choices.isLoading)
+        // After a failure the next plain load asks again.
         await choices.load("speech")
         #expect(choices.models.map(\.id) == ["speech/new"])
         #expect(choices.error == nil)

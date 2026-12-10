@@ -26,9 +26,15 @@ enum CatalogCapability: Equatable {
     private var loadingModality: String?
     /// Modality of the last load, so a network failure can offer Retry.
     private(set) var lastModality: String?
+    @ObservationIgnored private var freshness = CatalogFreshness()
+    @ObservationIgnored private var loadedModality: String?
+    /// The clock `freshness` reads. Replaced in tests.
+    @ObservationIgnored var clock: () -> ContinuousClock.Instant = { .now }
     init(catalog: GenerateModelCatalog? = nil) { self.catalog = catalog ?? GenerateModelCatalog() }
 
-    func load(_ modality: String) async {
+    /// Loads the models of `modality`. A list loaded for the same modality
+    /// within `CatalogFreshness.lifetime` is kept unless `force` asks again.
+    func load(_ modality: String, force: Bool = false) async {
         // Each view uses a dedicated instance per modality. If another caller
         // requests a different modality, serialize it rather than sharing the
         // wrong catalog or allowing an older response to overwrite it.
@@ -37,6 +43,7 @@ enum CatalogCapability: Equatable {
             await task.value
             if sameModality { return }
         }
+        if !force, loadedModality == modality, !models.isEmpty, freshness.isFresh(at: clock()) { return }
         isLoading = true
         loadingModality = modality
         lastModality = modality
@@ -47,8 +54,13 @@ enum CatalogCapability: Equatable {
                 loadingModality = nil
                 loadTask = nil
             }
-            do { models = try await catalog.fetch(outputModalities: [modality]) } catch is CancellationError {} catch {
+            do {
+                models = try await catalog.fetch(outputModalities: [modality])
+                loadedModality = modality
+                freshness.markLoaded(at: clock())
+            } catch is CancellationError {} catch {
                 self.error = error.localizedDescription
+                freshness.invalidate()
             }
         }
         loadTask = task
@@ -59,7 +71,7 @@ enum CatalogCapability: Equatable {
     /// so this is a network retry, not a key prompt).
     func retry() async {
         guard let lastModality, !isLoading else { return }
-        await load(lastModality)
+        await load(lastModality, force: true)
     }
 
     var status: String? {

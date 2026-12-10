@@ -381,7 +381,7 @@ struct ImagesView: View {
             } else if service.models.isEmpty {
                 Text(service.modelsError ?? "No image models found.")
                     .font(.caption).foregroundStyle(.secondary)
-                Button("Retry") { Task { await service.fetchModels() } }
+                Button("Retry") { Task { await service.fetchModels(force: true) } }
                     .font(.caption)
             } else {
                 Picker("Model", selection: $selectedModelId) {

@@ -213,7 +213,7 @@ struct VideoView: View {
                     } else if service.models.isEmpty {
                         Text(service.modelsError ?? "No video models found.")
                             .font(.caption).foregroundStyle(.secondary)
-                        Button("Retry") { Task { await service.fetchModels() } }.font(.caption)
+                        Button("Retry") { Task { await service.fetchModels(force: true) } }.font(.caption)
                     } else {
                         Picker("Model", selection: $selectedModelId) {
                             ForEach(service.models) { model in

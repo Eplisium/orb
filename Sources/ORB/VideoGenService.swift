@@ -283,11 +283,18 @@ final class VideoGenService {
         self.retryPolicy = retryPolicy
     }
 
-    func fetchModels() async {
+    @ObservationIgnored private var modelsFreshness = CatalogFreshness()
+    /// The clock `modelsFreshness` reads. Replaced in tests.
+    @ObservationIgnored var modelListClock: () -> ContinuousClock.Instant = { .now }
+
+    /// Loads the model list. A list loaded within `CatalogFreshness.lifetime`
+    /// is kept as it is unless `force` (Retry) asks again.
+    func fetchModels(force: Bool = false) async {
         if let modelsTask {
             await modelsTask.value
             return
         }
+        if !force, !models.isEmpty, modelsFreshness.isFresh(at: modelListClock()) { return }
         isLoadingModels = true
         modelsError = nil
         let task = Task { @MainActor in
@@ -299,10 +306,12 @@ final class VideoGenService {
                 let request = try transport.publicRequest(path: "videos/models")
                 let list: VideoGenModelList = try await transport.send(request)
                 models = list.data.sorted { $0.name < $1.name }
+                modelsFreshness.markLoaded(at: modelListClock())
             } catch is CancellationError {
                 // Preserve prior models. View cancellation does not cancel this task.
             } catch {
                 modelsError = error.localizedDescription
+                modelsFreshness.invalidate()
             }
         }
         modelsTask = task
