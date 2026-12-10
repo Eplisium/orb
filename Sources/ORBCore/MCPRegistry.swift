@@ -56,14 +56,20 @@ package actor MCPRegistry {
 
     /// Defaults remain production-backed; tests supply an isolated in-memory source.
     private let configProvider: @Sendable () -> [MCPServerConfig]
+    /// Monotonic revision per server name, bumped by whoever saves the
+    /// configs. `configProvider` returns values only, and a value cannot
+    /// reveal a change that was reverted (A -> B -> A).
+    private let configRevisionProvider: @Sendable () -> [String: UInt64]
     /// Injectable construction also permits deterministic suspended-startup tests.
     private let connectionFactory: @Sendable (MCPServerConfig) async -> any MCPServerConnection
 
     init(
         configProvider: @escaping @Sendable () -> [MCPServerConfig] = { MCPRegistry.loadConfigs() },
+        configRevisionProvider: @escaping @Sendable () -> [String: UInt64] = { MCPRegistry.configRevisions() },
         connectionFactory: @escaping @Sendable (MCPServerConfig) async -> any MCPServerConnection = { MCPServerConnections.make($0) }
     ) {
         self.configProvider = configProvider
+        self.configRevisionProvider = configRevisionProvider
         self.connectionFactory = connectionFactory
     }
 
@@ -75,6 +81,11 @@ package actor MCPRegistry {
 
     nonisolated func captureGenerations() -> [String: UUID] {
         publishedGenerations.withLock { $0 }
+    }
+
+    /// Captured synchronously with the run policy, next to the generations.
+    nonisolated func captureConfigRevisions() -> [String: UInt64] {
+        configRevisionProvider()
     }
     /// Exact launch snapshots, not just names/UUIDs. Never log these (env may
     /// contain plaintext credentials). A replacement UUID is a new identity.
@@ -98,8 +109,35 @@ package actor MCPRegistry {
 
     package nonisolated static func saveConfigs(_ configs: [MCPServerConfig]) {
         guard let data = try? JSONEncoder().encode(configs) else { return }
-        UserDefaults.standard.set(data, forKey: defaultsKey)
+        // Read, write and bump under one lock so two saves cannot interleave.
+        savedConfigRevisions.withLock { revisions in
+            let previous = loadConfigs()
+            UserDefaults.standard.set(data, forKey: defaultsKey)
+            bumpConfigRevisions(&revisions, from: previous, to: configs)
+        }
         NotificationCenter.default.post(name: configsDidChange, object: nil)
+    }
+
+    /// In-process only, like connection generations. Never persisted.
+    private static let savedConfigRevisions = Mutex<[String: UInt64]>([:])
+
+    nonisolated static func configRevisions() -> [String: UInt64] {
+        savedConfigRevisions.withLock { $0 }
+    }
+
+    /// Bumps the revision of every server name whose routed config (the first
+    /// saved row with that name, as `isDesired` reads it) differs between two
+    /// saves, including a name that appears or disappears.
+    nonisolated static func bumpConfigRevisions(
+        _ revisions: inout [String: UInt64], from previous: [MCPServerConfig], to saved: [MCPServerConfig]
+    ) {
+        var before: [String: MCPServerConfig] = [:]
+        for config in previous where before[config.name] == nil { before[config.name] = config }
+        var after: [String: MCPServerConfig] = [:]
+        for config in saved where after[config.name] == nil { after[config.name] = config }
+        for name in Set(before.keys).union(after.keys) where before[name] != after[name] {
+            revisions[name, default: 0] += 1
+        }
     }
 
     /// Posted after `saveConfigs`, so an open settings view picks up a change
@@ -864,9 +902,13 @@ package actor MCPRegistry {
     /// name. Policy launch inputs were captured when the run was created.
     package func bindRun(policy: ToolPolicy) async -> RunBinding {
         guard await ensureStarted() else { return RunBinding(definitions: [], entries: [:]) }
+        let configRevisions = configRevisionProvider()
         var entries: [String: RunBinding.Entry] = [:]
         for (name, connection) in connections {
             guard let config = connectedConfigs[name], policy.approvedMCPConfigs.contains(config),
+                // Equal launch inputs are not enough: a config saved and then
+                // reverted since capture (A -> B -> A) voids the grant.
+                policy.approvedMCPConfigRevisions[name, default: 0] == configRevisions[name, default: 0],
                 let generation = connectionGenerations[name],
                 // A connection live at policy capture is authorized only as that exact
                 // generation. A server absent then (first run after launch) was never

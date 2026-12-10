@@ -7,9 +7,17 @@ import Testing
 private final class MCPHeldConfigSource: @unchecked Sendable {
     private let lock = NSLock()
     private var configs: [MCPServerConfig]
+    private var revisions: [String: UInt64] = [:]
     init(_ config: MCPServerConfig) { configs = [config] }
     func load() -> [MCPServerConfig] { lock.lock(); defer { lock.unlock() }; return configs }
-    func replace(_ config: MCPServerConfig) { lock.lock(); defer { lock.unlock() }; configs = [config] }
+    /// What a config store reports besides values: one bump per changed save.
+    func configRevisions() -> [String: UInt64] { lock.lock(); defer { lock.unlock() }; return revisions }
+    func replace(_ config: MCPServerConfig) {
+        lock.lock()
+        defer { lock.unlock() }
+        MCPRegistry.bumpConfigRevisions(&revisions, from: configs, to: [config])
+        configs = [config]
+    }
 }
 
 @Suite("MCP held initialize and RPC replacement", .serialized)
@@ -312,6 +320,27 @@ struct MCPHeldResponseTests {
         let name = MCPToolNaming.qualify(server: original.name, tool: "identity")
         #expect(binding.definitions.contains { $0.function.name == name })
         #expect(!(await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)).isError)
+        await registry.shutdownAll()
+    }
+
+    @Test("A config ABA before binding cannot preserve a captured run grant", .enabled(if: Self.node != nil, "requires Node"))
+    func configABABeforeRunBinding() async throws {
+        let original = try config(holding: "none")
+        let source = MCPHeldConfigSource(original)
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            configRevisionProvider: { source.configRevisions() },
+            connectionFactory: { MCPConnection(config: $0, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8)) })
+        await registry.startEnabledServers()
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [original], opMode: true, registry: registry)
+        var changed = original
+        changed.args[2] = "replacement"
+        source.replace(changed)
+        source.replace(original)
+        let binding = await registry.bindRun(policy: policy)
+        let name = MCPToolNaming.qualify(server: original.name, tool: "identity")
+        #expect(!binding.definitions.contains { $0.function.name == name })
+        #expect((await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)).isError)
         await registry.shutdownAll()
     }
 

@@ -48,6 +48,8 @@ package struct ToolPolicy: Sendable, Equatable {
     /// Launch inputs captured at session creation, never only a display name.
     var approvedMCPConfigs: [MCPServerConfig] = []
     var approvedMCPGenerations: [String: UUID] = [:]
+    /// Saved-config revision per server name at capture (see `MCPRegistry.bindRun`).
+    var approvedMCPConfigRevisions: [String: UInt64] = [:]
     /// Workspace-constrained modes resolve every file path through
     /// `WorkspacePathGuard` before any file tool touches it. This boundary
     /// applies to ORB's own file tools only.
@@ -110,6 +112,7 @@ package struct ToolPolicy: Sendable, Equatable {
         if opMode && mode == .fullComputerAccess { policy = policy.adding(.orbControl) }
         guard policy.capabilities.contains(.mcp) else { return policy }
         policy.approvedMCPGenerations = registry.captureGenerations()
+        policy.approvedMCPConfigRevisions = registry.captureConfigRevisions()
         policy.approvedMCPConfigs = mcpServers.filter(\.isEnabled)
         policy.approvedMCPServers = Set(
             policy.approvedMCPConfigs.map { MCPToolNaming.serverKey($0.name) }
@@ -134,6 +137,7 @@ package struct ToolPolicy: Sendable, Equatable {
         copy.approvedMCPServers = approvedMCPServers
         copy.approvedMCPConfigs = approvedMCPConfigs
         copy.approvedMCPGenerations = approvedMCPGenerations
+        copy.approvedMCPConfigRevisions = approvedMCPConfigRevisions
         return copy
     }
 

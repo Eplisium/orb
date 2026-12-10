@@ -75,4 +75,58 @@ struct MCPFixRegistryTests {
         #expect(!(await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)).isError)
         await registry.shutdownAll()
     }
+
+    @Test("saved-config revisions bump once per changed routed row, and only for that server")
+    func configRevisionBumps() {
+        let a = MCPServerConfig(name: "mcpfix-a", command: "one")
+        var b = a
+        b.args = ["changed"]
+        let other = MCPServerConfig(name: "mcpfix-other", command: "two")
+        var revisions: [String: UInt64] = [:]
+        MCPRegistry.bumpConfigRevisions(&revisions, from: [], to: [a, other])
+        #expect(revisions == ["mcpfix-a": 1, "mcpfix-other": 1])
+        MCPRegistry.bumpConfigRevisions(&revisions, from: [a, other], to: [a, other])
+        #expect(revisions == ["mcpfix-a": 1, "mcpfix-other": 1], "an identical save is not a change")
+        MCPRegistry.bumpConfigRevisions(&revisions, from: [a, other], to: [b, other])
+        MCPRegistry.bumpConfigRevisions(&revisions, from: [b, other], to: [a, other])
+        #expect(revisions == ["mcpfix-a": 3, "mcpfix-other": 1], "A -> B -> A is two changes, never zero")
+        // Only the first row of a name is routed; a shadowed duplicate is not.
+        MCPRegistry.bumpConfigRevisions(&revisions, from: [a, other], to: [a, other, b])
+        #expect(revisions["mcpfix-a"] == 3)
+        MCPRegistry.bumpConfigRevisions(&revisions, from: [a, other], to: [other])
+        #expect(revisions == ["mcpfix-a": 4, "mcpfix-other": 1], "removal is a change")
+    }
+
+    @Test("a config revision bump voids only that server's captured grant, and a fresh policy binds again")
+    func configRevisionScopesTheRefusal() async {
+        let first = MCPServerConfig(name: "mcpfix-first", command: "unused-fixture")
+        let second = MCPServerConfig(name: "mcpfix-second", command: "unused-fixture")
+        let revisions = MCPFixRevisionBox()
+        let registry = MCPRegistry(
+            configProvider: { [first, second] },
+            configRevisionProvider: { revisions.value },
+            connectionFactory: { MCPFixFakeConnection(config: $0) })
+        await registry.startEnabledServers()
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [first, second], opMode: true, registry: registry)
+        revisions.bump(first.name)
+        let binding = await registry.bindRun(policy: policy)
+        let firstTool = MCPToolNaming.qualify(server: first.name, tool: "echo")
+        let secondTool = MCPToolNaming.qualify(server: second.name, tool: "echo")
+        #expect(!binding.definitions.contains { $0.function.name == firstTool })
+        #expect(binding.definitions.contains { $0.function.name == secondTool })
+        #expect((await registry.call(qualifiedName: firstTool, argumentsJSON: "{}", binding: binding)).isError)
+        #expect(!(await registry.call(qualifiedName: secondTool, argumentsJSON: "{}", binding: binding)).isError)
+
+        let fresh = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [first, second], opMode: true, registry: registry)
+        let rebound = await registry.bindRun(policy: fresh)
+        #expect(rebound.definitions.contains { $0.function.name == firstTool })
+        await registry.shutdownAll()
+    }
+}
+
+final class MCPFixRevisionBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var revisions: [String: UInt64] = [:]
+    var value: [String: UInt64] { lock.lock(); defer { lock.unlock() }; return revisions }
+    func bump(_ name: String) { lock.lock(); defer { lock.unlock() }; revisions[name, default: 0] += 1 }
 }
