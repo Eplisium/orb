@@ -318,6 +318,68 @@ private final class MCPWriteCancellation: Sendable {
     }
 }
 
+/// Newline-delimited framing of a server's stdout.
+///
+/// Each byte is searched for a newline once, however many chunks a line
+/// arrives in, and the consumed prefix is removed once per chunk. A line may
+/// not exceed `maximumLineBytes`: a server that never sends a newline would
+/// otherwise grow the buffer until the app dies.
+struct MCPLineBuffer {
+    /// Same ceiling as one message on the HTTP transport.
+    static let defaultMaximumLineBytes = 32 * 1024 * 1024
+
+    let maximumLineBytes: Int
+    private var buffer = Data()
+    /// Leading bytes of `buffer` already known to hold no newline.
+    private var scanned = 0
+    /// Total bytes handed to the newline search (tests: must equal the bytes
+    /// received, never grow with the number of chunks).
+    private(set) var searchedByteCount = 0
+
+    init(maximumLineBytes: Int = MCPLineBuffer.defaultMaximumLineBytes) {
+        self.maximumLineBytes = maximumLineBytes
+    }
+
+    var bufferedByteCount: Int { buffer.count }
+
+    mutating func removeAll() {
+        buffer.removeAll()
+        scanned = 0
+    }
+
+    /// Appends one chunk. Returns every complete non-empty line, in order,
+    /// and whether a line (complete or still open) passed the cap. After an
+    /// overflow the caller must close the transport.
+    mutating func append(_ chunk: Data) -> (lines: [Data], overflowed: Bool) {
+        buffer.append(chunk)
+        var lines: [Data] = []
+        var consumed = 0
+        var overflowed = false
+        let resume = scanned
+        let limit = maximumLineBytes
+        searchedByteCount += buffer.count - resume
+        buffer.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            guard let base = raw.baseAddress else { return }
+            var cursor = resume
+            while cursor < raw.count, let hit = memchr(base + cursor, 0x0A, raw.count - cursor) {
+                let newline = base.distance(to: UnsafeRawPointer(hit))
+                let length = newline - consumed
+                guard length <= limit else {
+                    overflowed = true
+                    return
+                }
+                if length > 0 { lines.append(Data(bytes: base + consumed, count: length)) }
+                consumed = newline + 1
+                cursor = consumed
+            }
+        }
+        if consumed > 0 { buffer.removeSubrange(buffer.startIndex..<buffer.startIndex + consumed) }
+        scanned = buffer.count
+        if buffer.count > limit { overflowed = true }
+        return (lines, overflowed)
+    }
+}
+
 // MARK: - Connection
 
 /// A live connection to a single MCP server over stdio, speaking JSON-RPC 2.0
@@ -363,7 +425,7 @@ actor MCPConnection {
     private var stdoutPump: Task<Void, Never>?
     private var stdoutSink: AsyncStream<Data>.Continuation?
     private var nextID = 1
-    private var readBuffer = Data()
+    private var lineBuffer: MCPLineBuffer
     private var isShuttingDown = false
     private(set) var tools: [MCPToolDescriptor] = []
     private(set) var resources: [MCPResourceDescriptor] = []
@@ -384,18 +446,23 @@ actor MCPConnection {
     private let stderrTail = MCPStderrTail()
     /// Most pages followed for one `*/list` call (`nextCursor`).
     static let maximumListPages = 20
+    /// How long a server whose stdout reached EOF may take to exit before the
+    /// EOF itself is treated as the loss of the transport.
+    static let stdoutEOFGrace: Duration = .seconds(1)
 
     package init(
         config: MCPServerConfig,
         secretStore: CredentialSecretStore = KeychainCredentialStore(),
         requestTimeout: Duration = .seconds(120),
-        initializeTimeout: Duration = .seconds(30)
+        initializeTimeout: Duration = .seconds(30),
+        maxLineBytes: Int = MCPLineBuffer.defaultMaximumLineBytes
     ) {
         self.config = config
         self.secretStore = secretStore
         self.launchCredentials = MCPLaunchCredentials(store: secretStore)
         self.requestTimeout = requestTimeout
         self.initializeTimeout = min(initializeTimeout, requestTimeout)
+        self.lineBuffer = MCPLineBuffer(maximumLineBytes: maxLineBytes)
     }
 
     var name: String { config.name }
@@ -562,7 +629,13 @@ actor MCPConnection {
         let (chunks, chunkSink) = AsyncStream<Data>.makeStream()
         stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
-            guard !data.isEmpty else { return }
+            guard !data.isEmpty else {
+                // Empty means EOF. A handler left installed is called again
+                // at once, forever, while the server stays alive.
+                handle.readabilityHandler = nil
+                chunkSink.finish()
+                return
+            }
             chunkSink.yield(data)
         }
         stdoutPump = Task { [weak self] in
@@ -570,13 +643,22 @@ actor MCPConnection {
                 guard !Task.isCancelled else { return }
                 await self?.ingest(chunk, from: task)
             }
+            // The stream ended by itself (EOF), not through closeTransport.
+            guard !Task.isCancelled else { return }
+            await self?.handleStdoutEOF(of: task)
         }
         stdoutSink = chunkSink
         // Drain stderr so a chatty server cannot fill the pipe buffer and
         // block, keeping only a short tail to explain failures.
         let tail = stderrTail
         stderrPipe.fileHandleForReading.readabilityHandler = { handle in
-            tail.append(handle.availableData)
+            let data = handle.availableData
+            // EOF (the server closed or redirected stderr): stop watching.
+            guard !data.isEmpty else {
+                handle.readabilityHandler = nil
+                return
+            }
+            tail.append(data)
         }
         task.terminationHandler = { [weak self] terminated in
             Task { await self?.handleTermination(terminated) }
@@ -680,7 +762,7 @@ actor MCPConnection {
         if let process, process.isRunning { process.terminate() }
         process = nil
         stdinHandle = nil
-        readBuffer.removeAll()
+        lineBuffer.removeAll()
         tools = []
         resources = []
         prompts = []
@@ -698,6 +780,27 @@ actor MCPConnection {
         let error = MCPError.transport(stderrTail.annotate("server exited unexpectedly (exit code \(status))"))
         closeTransport(with: error)
         lastError = stderrTail.annotate("MCP server \"\(config.name)\" exited unexpectedly (exit code \(status)).")
+    }
+
+    /// stdout reached EOF. A server that exits closes stdout on the way, and
+    /// its termination handler reports the exit code, so wait briefly for
+    /// that. A server that stays alive with stdout closed can never answer
+    /// again: close the transport instead of letting each request time out.
+    private func handleStdoutEOF(of expected: Process) async {
+        let deadline = ContinuousClock.now + Self.stdoutEOFGrace
+        while process === expected, !isShuttingDown, expected.isRunning, ContinuousClock.now < deadline {
+            // Cancelled only by closeTransport, which has then done the work.
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+        }
+        guard process === expected, !isShuttingDown, expected.isRunning else { return }
+        ORBLog.mcp.error("server closed stdout while running name=\(self.config.name, privacy: .private)")
+        closeTransport(with: MCPError.transport(stderrTail.annotate("server closed its output stream")))
+        lastError = stderrTail.annotate("MCP server \"\(config.name)\" closed its output stream.")
+    }
+
+    /// True while the stderr drain is installed (tests).
+    var isWatchingStderr: Bool {
+        (process?.standardError as? Pipe)?.fileHandleForReading.readabilityHandler != nil
     }
 
     /// Appends the server's stderr tail to a startup failure.
@@ -975,18 +1078,32 @@ actor MCPConnection {
     /// Accumulates stdout and dispatches each complete newline-delimited message.
     private func ingest(_ data: Data, from expected: Process) {
         guard process === expected else { return }
-        readBuffer.append(data)
-        while let newline = readBuffer.firstIndex(of: 0x0A) {
-            let line = readBuffer[readBuffer.startIndex..<newline]
-            readBuffer.removeSubrange(readBuffer.startIndex...newline)
-            guard !line.isEmpty else { continue }
-            dispatch(String(decoding: line, as: UTF8.self))
+        let framed = lineBuffer.append(data)
+        for line in framed.lines {
+            // A dispatch can close the transport; later lines are then dropped.
+            guard process === expected else { return }
+            dispatch(line)
         }
+        guard framed.overflowed, process === expected else { return }
+        let limit = lineBuffer.maximumLineBytes
+        ORBLog.mcp.error("stdout line over cap name=\(self.config.name, privacy: .private) limit=\(limit, privacy: .public)")
+        let error = MCPError.transport("a server response exceeded \(limit) bytes")
+        closeTransport(with: error)
+        lastError = error.localizedDescription
     }
 
-    private func dispatch(_ line: String) {
+    /// Parses one stdout line from its bytes. Only a line that is not valid
+    /// UTF-8 JSON takes the lossy String route (which repairs bad bytes).
+    static func parseLine(_ line: Data) -> JSONValue? {
+        if let object = try? JSONSerialization.jsonObject(with: line, options: [.fragmentsAllowed]) {
+            return JSONValue(any: object)
+        }
+        return JSONValue.parse(String(decoding: line, as: UTF8.self))
+    }
+
+    private func dispatch(_ line: Data) {
         // Servers sometimes emit non-JSON banner text on stdout; ignore it.
-        guard let message = JSONValue.parse(line)?.objectValue else { return }
+        guard let message = Self.parseLine(line)?.objectValue else { return }
 
         // A message WITH a method is a server-initiated request or
         // notification, never a response. Matching pending requests on any
