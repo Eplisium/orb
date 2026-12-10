@@ -94,7 +94,9 @@ package struct ToolPolicy: Sendable, Equatable {
 
     /// Compatibility for the former two-level API: historically OP Mode also
     /// granted ORB control in Web Only. New interactive callers must use mode.
-    package static func agentSession(fullComputerAccess: Bool, mcpServers: [MCPServerConfig], opMode: Bool = false, registry: MCPRegistry = .shared) -> ToolPolicy {
+    package static func agentSession(fullComputerAccess: Bool, mcpServers: [MCPServerConfig], opMode: Bool = false, registry: MCPRegistry = .shared)
+        -> ToolPolicy
+    {
         let policy = agentSession(mode: fullComputerAccess ? .fullComputerAccess : .webOnly, mcpServers: mcpServers, opMode: opMode, registry: registry)
         return opMode && !fullComputerAccess ? policy.adding(.orbControl) : policy
     }
@@ -102,7 +104,8 @@ package struct ToolPolicy: Sendable, Equatable {
     /// Interactive sessions grant ORB self-control only in Full access with OP.
     /// Enabled MCP servers are approved only when the mode grants MCP; each
     /// call still prompts unless approved for the run.
-    package static func agentSession(mode: AgentAccessMode, mcpServers: [MCPServerConfig], opMode: Bool = false, registry: MCPRegistry = .shared) -> ToolPolicy {
+    package static func agentSession(mode: AgentAccessMode, mcpServers: [MCPServerConfig], opMode: Bool = false, registry: MCPRegistry = .shared) -> ToolPolicy
+    {
         var policy: ToolPolicy
         switch mode {
         case .webOnly: policy = .webOnly
