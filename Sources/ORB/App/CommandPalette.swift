@@ -21,7 +21,9 @@ struct CommandPaletteView: View {
         return index
     }
 
-    private var groups: [PaletteGroupResult] { effectiveIndex.results(query: query) }
+    @State private var memo = PaletteResultsMemo()
+
+    private var groups: [PaletteGroupResult] { memo.results(for: effectiveIndex, query: query) }
     private var flat: [PaletteItem] { PaletteIndex.flatten(groups) }
 
     var body: some View {

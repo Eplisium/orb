@@ -1010,15 +1010,11 @@ struct ContentView: View {
     }
 
     private var paletteIndex: PaletteIndex {
-        let favorites = vm.api.catalog
-            .filter { vm.favoriteIds.contains($0.id) }
-            .map { PaletteModel(id: $0.id, name: $0.name) }
         let chats = chatService.conversations.filter { $0.mode == .chat }
         let agents = agentService.conversations.filter { $0.mode == .agent }
-        let conversations = (chats + agents).map {
-            PaletteConversation(id: $0.id, title: $0.title, mode: $0.mode, createdAt: $0.createdAt)
-        }
-        return PaletteIndex(favoriteModels: favorites, conversations: conversations)
+        return PaletteIndex.make(
+            catalog: vm.api.catalog, favoriteIDs: vm.favoriteIds, conversations: chats + agents,
+            focusedModelID: shell.focusedModelID)
     }
 
     /// One-time post-unlock side effects: batch-migrate any remaining legacy

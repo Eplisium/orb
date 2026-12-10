@@ -7,14 +7,23 @@ enum FuzzyMatcher {
     /// Higher is better; nil means no match. Empty query matches with 0.
     /// Tiers: exact > prefix > word-start substring > substring > subsequence.
     static func score(query: String, in text: String) -> Double? {
-        let q = Array(query.lowercased())
-        let t = Array(text.lowercased())
+        score(folded: fold(query), in: text)
+    }
+
+    /// The query in the form `score(folded:in:)` compares against. A search
+    /// folds its query once, not once per candidate.
+    static func fold(_ query: String) -> [Character] {
+        Array(query.lowercased())
+    }
+
+    static func score(folded q: [Character], in text: String) -> Double? {
         if q.isEmpty { return 0 }
+        let t = Array(text.lowercased())
         guard q.count <= t.count else { return nil }
         let lengthPenalty = Double(t.count) * 0.1
 
         if q == t { return 1000 }
-        if Array(t.prefix(q.count)) == q { return 800 - lengthPenalty }
+        if t.starts(with: q) { return 800 - lengthPenalty }
 
         if let start = firstSubstring(q, in: t) {
             return (isWordStart(t, start) ? 600 : 400) - Double(start) * 0.5 - lengthPenalty
@@ -41,7 +50,8 @@ enum FuzzyMatcher {
 
     private static func firstSubstring(_ q: [Character], in t: [Character]) -> Int? {
         guard q.count <= t.count else { return nil }
-        for start in 0...(t.count - q.count) where Array(t[start..<(start + q.count)]) == q {
+        // Compared in place: no array per start offset.
+        for start in 0...(t.count - q.count) where t[start..<(start + q.count)].elementsEqual(q) {
             return start
         }
         return nil
@@ -102,7 +112,7 @@ struct PaletteGroupResult: Equatable {
     let items: [PaletteItem]
 }
 
-struct PaletteIndex {
+struct PaletteIndex: Equatable {
     static let emptyQueryLimit = 5
     static let queryLimit = 8
 
@@ -222,14 +232,15 @@ struct PaletteIndex {
             (.models, models, limit),
             (.conversations, recent, limit),
         ]
+        let folded = FuzzyMatcher.fold(query)
         return candidates.compactMap { group, items, cap in
             var ranked: [PaletteItem]
             if query.isEmpty {
                 ranked = items
             } else {
                 ranked = items.enumerated().compactMap { offset, item -> (Double, Int, PaletteItem)? in
-                    let titleScore = FuzzyMatcher.score(query: query, in: item.title)
-                    let subScore = item.subtitle.flatMap { FuzzyMatcher.score(query: query, in: $0) }.map { $0 * 0.9 }
+                    let titleScore = FuzzyMatcher.score(folded: folded, in: item.title)
+                    let subScore = item.subtitle.flatMap { FuzzyMatcher.score(folded: folded, in: $0) }.map { $0 * 0.9 }
                     guard var best = [titleScore, subScore].compactMap({ $0 }).max() else { return nil }
                     if group == .models, case .selectModel(let id) = item.action, favoriteIDs.contains(id) {
                         best += Self.favoriteBonus
@@ -246,5 +257,45 @@ struct PaletteIndex {
 
     static func flatten(_ groups: [PaletteGroupResult]) -> [PaletteItem] {
         groups.flatMap(\.items)
+    }
+}
+
+extension PaletteIndex {
+    /// The index the shell hands the palette, built from the live sources:
+    /// the whole catalog (favourites are its starred subset), each
+    /// conversation's last activity, and the browser's selected model.
+    static func make(
+        catalog: [ModelInfo], favoriteIDs: Set<String>, conversations: [ChatConversation], focusedModelID: String?
+    ) -> PaletteIndex {
+        // One row per id: a repeated catalog entry would repeat a row id.
+        var seen = Set<String>()
+        let models = catalog.filter { seen.insert($0.id).inserted }.map { PaletteModel(id: $0.id, name: $0.name) }
+        return PaletteIndex(
+            favoriteModels: models.filter { favoriteIDs.contains($0.id) },
+            conversations: conversations.map {
+                PaletteConversation(
+                    id: $0.id, title: $0.title, mode: $0.mode, createdAt: $0.createdAt, lastActivityAt: $0.lastActivity)
+            },
+            catalogModels: models,
+            focusedModelID: focusedModelID
+        )
+    }
+}
+
+/// Remembers the last search so the palette ranks the catalog once per
+/// query, not on every read of its results within a render or on a re-render
+/// that changed nothing it searches.
+@MainActor
+final class PaletteResultsMemo {
+    private var last: (index: PaletteIndex, query: String, groups: [PaletteGroupResult])?
+    /// How many searches actually ran (tests).
+    private(set) var searchCount = 0
+
+    func results(for index: PaletteIndex, query: String) -> [PaletteGroupResult] {
+        if let last, last.query == query, last.index == index { return last.groups }
+        searchCount += 1
+        let groups = index.results(query: query)
+        last = (index, query, groups)
+        return groups
     }
 }
