@@ -749,6 +749,7 @@ struct ReasoningDisclosure: View {
     @State private var isExpanded = false
     @State private var userToggled = false
     @State private var breathe = false
+    @State private var displayCache = ReasoningDisplayCache()
 
     private var effectiveExpansion: Bool {
         userToggled ? isExpanded : isStreaming
@@ -817,7 +818,7 @@ struct ReasoningDisclosure: View {
     }
 
     private var bodyPanel: some View {
-        MarkdownText(content: ReasoningTextFormatter.display(text), accent: accent, showsCursor: isStreaming)
+        MarkdownText(content: displayCache.display(text), accent: accent, showsCursor: isStreaming)
             .orbFont(size: 13)
             .foregroundStyle(.secondary)
             .lineSpacing(5)

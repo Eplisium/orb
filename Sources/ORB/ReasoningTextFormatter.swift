@@ -89,3 +89,22 @@ enum ReasoningTextFormatter {
         return !digits.isEmpty && (rest.hasPrefix(". ") || rest.hasPrefix(") "))
     }
 }
+
+/// Remembers the last text `ReasoningTextFormatter.display` re-flowed, so a
+/// re-render that did not change the reasoning does not format it again.
+/// Held in `@State` by the view that shows the text.
+@MainActor
+final class ReasoningDisplayCache {
+    private var source: String?
+    private var output = ""
+    /// How many times a text was actually formatted (tests).
+    private(set) var formatCount = 0
+
+    func display(_ text: String) -> String {
+        if source == text { return output }
+        formatCount += 1
+        output = ReasoningTextFormatter.display(text)
+        source = text
+        return output
+    }
+}
