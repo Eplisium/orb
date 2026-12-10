@@ -284,15 +284,29 @@ package enum NativeAgentTools {
             constrained
             ? try WorkspacePathGuard.containedURL(forRawPath: rawPath, workspace: workspace)
             : resolvedPath(rawPath, workspace: workspace)
-        // Never load a huge file wholesale: whatever is read becomes a tool
-        // result replayed in every later prompt of the conversation.
-        let fileSize = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        guard fileSize <= 2_000_000 else {
-            return .init(
-                content: "File is \(fileSize) bytes; read_file only loads files up to 2 MB. "
-                    + "Use run_command with sed -n 'START,ENDp' to read a window of it.",
-                isError: true
-            )
+        // Decide from what the path really is (symlinks followed) before
+        // opening it: a device or pipe reports size 0 and must never be read,
+        // and a missing path falls through to the read's own error.
+        let target = url.resolvingSymlinksInPath()
+        if let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey, .fileSizeKey]) {
+            guard values.isRegularFile == true else {
+                return .init(
+                    content: values.isDirectory == true
+                        ? "\(url.path) is a directory; read_file only reads files. Use list_directory to see what it contains."
+                        : "\(url.path) is not a regular file (for example a device, pipe or socket); read_file only reads regular files.",
+                    isError: true
+                )
+            }
+            // Never load a huge file wholesale: whatever is read becomes a tool
+            // result replayed in every later prompt of the conversation.
+            let fileSize = values.fileSize ?? 0
+            guard fileSize <= 2_000_000 else {
+                return .init(
+                    content: "File is \(fileSize) bytes; read_file only loads files up to 2 MB. "
+                        + "Use run_command with sed -n 'START,ENDp' to read a window of it.",
+                    isError: true
+                )
+            }
         }
         let text = try String(contentsOf: url, encoding: .utf8)
         let lines = text.components(separatedBy: .newlines)
@@ -1162,7 +1176,18 @@ package enum NativeAgentTools {
         let url = resolvedPath(rawPath, workspace: workspace)
         let data: Data
         do {
+            // Check kind and size from metadata first (symlinks followed), so
+            // a video or a device is rejected without loading it into memory.
+            let values = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            guard values.isRegularFile == true else {
+                throw ToolError.message("\(url.lastPathComponent) is not a regular file, so it cannot be read as an image.")
+            }
+            guard (values.fileSize ?? 0) <= 12_000_000 else {
+                throw ToolError.message("Image is larger than the 12 MB vision limit.")
+            }
             data = try Data(contentsOf: url)
+        } catch let error as ToolError {
+            throw error
         } catch {
             throw ToolError.message("Could not read image at \(url.path): \(error.localizedDescription)")
         }
