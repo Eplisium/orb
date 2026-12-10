@@ -191,7 +191,7 @@ struct JobTrayFreshnessTests {
             try await service.resume(snapshot, pollInterval: .seconds(3600)) { updates.append($0) }
         }
         defer { run.cancel() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while service.inFlightRemoteIDs.isEmpty, ContinuousClock.now < deadline { await Task.yield() }
         #expect(service.inFlightRemoteIDs == [remoteID])
         #expect(updates.all == [VideoJob(id: remoteID, status: "running", cost: 0.25)])
@@ -216,7 +216,7 @@ struct JobTrayFreshnessTests {
         // The owned loop sleeps; this test never needs a transport response.
         let run = Task { try await service.resume(snapshot, pollInterval: .seconds(3600)) }
         defer { run.cancel() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while !service.isRunInFlight(for: snapshot), ContinuousClock.now < deadline {
             await Task.yield()
         }

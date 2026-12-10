@@ -113,7 +113,7 @@ struct UIFixKeychainPresenceTests {
     }
 
     @Test("concurrent readers get one consistent answer")
-    func concurrentReaders() {
+    func concurrentReaders() async {
         let reads = Mutex(0)
         let cache = CredentialPresenceCache(
             lifetime: .seconds(60), isReviewMode: { false }, revision: { nil },
@@ -121,11 +121,20 @@ struct UIFixKeychainPresenceTests {
                 reads.withLock { $0 += 1 }
                 return true
             })
-        let answers = Mutex(0)
-        DispatchQueue.concurrentPerform(iterations: 64) { _ in
-            for _ in 0..<50 where cache.isPresent() { answers.withLock { $0 += 1 } }
+        // Child tasks, not `DispatchQueue.concurrentPerform`: that call takes
+        // over every core at once and stalled timing-sensitive tests elsewhere
+        // in the suite.
+        let answers = await withTaskGroup(of: Int.self) { group in
+            for _ in 0..<64 {
+                group.addTask {
+                    var hits = 0
+                    for _ in 0..<50 where cache.isPresent() { hits += 1 }
+                    return hits
+                }
+            }
+            return await group.reduce(0, +)
         }
-        #expect(answers.withLock { $0 } == 64 * 50)
+        #expect(answers == 64 * 50)
         // Racing first reads may each ask once; after that every call is a hit.
         #expect(reads.withLock { $0 } <= 64)
     }

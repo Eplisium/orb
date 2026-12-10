@@ -170,7 +170,7 @@ struct BrowserViewModelWave1Tests {
         let v = vm([qm("a/alpha"), qm("a/beta")])
         v.searchDraft = "alpha"
         #expect(v.searchText.isEmpty)
-        let deadline = ContinuousClock.now + .seconds(2)
+        let deadline = ContinuousClock.now + .seconds(20)
         while v.searchText != "alpha", ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         #expect(v.filteredModels.map(\.id) == ["a/alpha"])
         v.searchDraft = ""

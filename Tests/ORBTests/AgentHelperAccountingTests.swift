@@ -69,7 +69,7 @@ struct AgentHelperAccountingTests {
                 return false
             } catch { return error is CancellationError }
         }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while !(await client.started), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(2))
         }

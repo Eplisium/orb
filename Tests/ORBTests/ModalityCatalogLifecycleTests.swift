@@ -32,7 +32,7 @@ struct ModalityCatalogLifecycleTests {
         let transport = ModalityHeldTransport()
         let choices = ModalityModelChoices(catalog: GenerateModelCatalog(transport: transport))
         let first = Task { await choices.load("speech") }
-        let deadline = ContinuousClock.now + .seconds(2)
+        let deadline = ContinuousClock.now + .seconds(20)
         while !(await transport.gate.isWaiting("speech")), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(1))
         }
@@ -59,7 +59,7 @@ struct ModalityCatalogLifecycleTests {
         let transport = ModalityHeldTransport()
         let choices = ModalityModelChoices(catalog: GenerateModelCatalog(transport: transport))
         let first = Task { await choices.load(modality) }
-        let deadline = ContinuousClock.now + .seconds(2)
+        let deadline = ContinuousClock.now + .seconds(20)
         while !(await transport.gate.isWaiting(modality)), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(1))
         }

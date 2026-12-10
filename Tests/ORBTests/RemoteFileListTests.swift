@@ -84,7 +84,7 @@ struct RemoteFileListTests {
             await listing.refresh()
             joined.finished = true
         }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         while !joined.started, ContinuousClock.now < deadline { await Task.yield() }
         #expect(joined.started)
         #expect(!joined.finished)
@@ -166,7 +166,7 @@ struct RemoteFileListTests {
     }
 
     private func waitForRequests(_ count: Int, _ transport: RemoteFilesHeldTransport) async {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(20))
         var current = await transport.gate.count
         while current < count, ContinuousClock.now < deadline {
             try? await Task.sleep(for: .milliseconds(1))

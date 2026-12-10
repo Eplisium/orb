@@ -197,7 +197,7 @@ struct MediaBackendFixTests {
             if kind == "image" { await images.fetchModels() } else { await videos.fetchModels() }
         }
         let first = Task { await fetch() }
-        let deadline = ContinuousClock.now + .seconds(2)
+        let deadline = ContinuousClock.now + .seconds(20)
         while !(await transport.gate.isWaiting), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(1))
         }

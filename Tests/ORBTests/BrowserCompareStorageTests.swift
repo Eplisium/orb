@@ -72,7 +72,7 @@ struct ComparePanelDataTests {
             loader: { id in
                 await started.bump()
                 // All three must be in flight before any returns.
-                let deadline = ContinuousClock.now + .seconds(2)
+                let deadline = ContinuousClock.now + .seconds(20)
                 while await started.value < 3, ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(5)) }
                 if id == "a/bad" { return .failure(.http(500)) }
                 return .success([])
