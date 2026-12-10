@@ -56,15 +56,29 @@ package enum AgentAttachmentBuilder {
 
                 let exceededReadLimit = sampled.count > allowed
                 var prefix = Data(sampled.prefix(allowed))
-                while !prefix.isEmpty, String(data: prefix, encoding: .utf8) == nil {
-                    prefix.removeLast()
+                var text = String(data: prefix, encoding: .utf8)
+                if text == nil, exceededReadLimit {
+                    // The limit may have split one multi-byte character: at
+                    // most three trailing bytes are missing their partners.
+                    for dropped in 1...3 where prefix.count >= dropped {
+                        let trimmed = prefix.dropLast(dropped)
+                        if let repaired = String(data: trimmed, encoding: .utf8) {
+                            text = repaired
+                            prefix = Data(trimmed)
+                            break
+                        }
+                    }
                 }
-                guard let text = String(data: prefix, encoding: .utf8) else {
-                    warnings.append("Skipped unreadable attachment: \(canonical.lastPathComponent).")
-                    continue
+                if text == nil {
+                    // Not UTF-8 at all (Windows-1252, Latin-1, …). Keep the
+                    // readable text instead of cutting at the first such byte.
+                    warnings.append(
+                        "\(canonical.lastPathComponent) is not valid UTF-8 text (it may use another encoding such as Windows-1252); "
+                            + "bytes that could not be decoded are shown as \u{FFFD}.")
                 }
+                let decoded = text ?? String(decoding: prefix, as: UTF8.self)
 
-                if exceededReadLimit || prefix.count < sampled.count {
+                if exceededReadLimit {
                     let reason =
                         allowed == remaining && remaining < perFileLimit
                         ? "total attachment limit"
@@ -73,7 +87,7 @@ package enum AgentAttachmentBuilder {
                 }
 
                 let safePath = escapeAttribute(canonical.path)
-                let safeContent = text.replacingOccurrences(
+                let safeContent = decoded.replacingOccurrences(
                     of: "</orb_attachment>",
                     with: "<\\/orb_attachment>"
                 )
