@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import ORBCore
 import Observation
@@ -89,15 +90,25 @@ final class ChatService {
     private(set) var agentCumulativeUsage: ChatUsage?
     @ObservationIgnored private var agentContentCoalescer: StreamPublishCoalescer<String>?
     @ObservationIgnored private var agentReasoningCoalescer: StreamPublishCoalescer<String>?
-    @ObservationIgnored private var agentDetailCoalescer: StreamPublishCoalescer<[ReasoningDetail]>?
+    @ObservationIgnored private var agentDetailCoalescer: StreamPublishCoalescer<Int>?
     @ObservationIgnored private var agentToolPreviews: [AssembledAgentToolCall] = []
     @ObservationIgnored private var agentToolPreviewCoalescer: StreamPublishCoalescer<[AssembledAgentToolCall]>?
     @ObservationIgnored private var regenerationBackups: [UUID: ChatMessage] = [:]
     @ObservationIgnored private var lastCheckpoint: ContinuousClock.Instant?
+    /// One deferred checkpoint for a save the 750 ms throttle skipped, so the
+    /// newest tool result or text is not left in memory until some later
+    /// event happens to arrive.
+    @ObservationIgnored private var trailingCheckpoint: Task<Void, Never>?
     /// Messages created during the current run besides its assistant row
-    /// (Agent tool results). Checkpoints upsert exactly these plus the
+    /// (Agent tool results). The terminal save upserts exactly these plus the
     /// assistant, never the whole conversation.
     @ObservationIgnored private var runInsertedMessageIDs: Set<UUID> = []
+    /// The subset of `runInsertedMessageIDs` no checkpoint has stored yet. A
+    /// tool row never changes once inserted (content and position), so each
+    /// checkpoint writes only the new ones instead of all of them again.
+    @ObservationIgnored private var runUnsavedMessageIDs: Set<UUID> = []
+    /// Flushes pending saves when the app quits (released with the service).
+    @ObservationIgnored private var terminationObserver: NotificationObserverToken?
     /// Debounced system-prompt save (the editor writes on every keystroke).
     @ObservationIgnored private var pendingPromptSave: (conversationID: UUID, task: Task<Void, Never>)?
     static let systemPromptSaveDelay: Duration = .milliseconds(600)
@@ -132,6 +143,20 @@ final class ChatService {
         self.mcpServerProvider = mcpServerProvider
         installApprovalHandler()
         loadPersistedConversations()
+        terminationObserver = NotificationObserverToken(
+            NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.flushForTermination() }
+            })
+    }
+
+    /// Cmd-Q while a run streams or a prompt edit is still debounced: write
+    /// what is on screen now. Launch recovery marks the row interrupted, and
+    /// without this it would carry content up to a checkpoint interval old.
+    func flushForTermination() {
+        flushPendingEdits()
+        guard let context = runState.context, isRunning(conversationID: context.conversationID) else { return }
+        flushAgentStreams()
+        checkpoint(context, force: true)
     }
 
     private func loadPersistedConversations() {
@@ -141,7 +166,11 @@ final class ChatService {
             // (activation, the session after a delete) is the one last used.
             let records = try store.loadRecords(mode: loadMode).sorted { $0.conversation.lastActivity > $1.conversation.lastActivity }
             conversations = records.map(\.conversation)
-            agentHistories = Dictionary(uniqueKeysWithValues: records.map { ($0.conversation.id, $0.agentHistory) })
+            // Only Agent sessions replay a wire history. A Chat row may still
+            // carry one written by an older build; it is dropped here and
+            // cleared on that conversation's next save.
+            agentHistories = Dictionary(
+                uniqueKeysWithValues: records.lazy.filter { $0.conversation.mode == .agent }.map { ($0.conversation.id, $0.agentHistory) })
         } catch {
             lastError = "Could not load conversations: \(error.localizedDescription)"
         }
@@ -646,8 +675,7 @@ final class ChatService {
         lastUsage = nil
         tokensPerSecond = 0
         contentPublishCount = 0
-        lastCheckpoint = nil
-        runInsertedMessageIDs = []
+        resetCheckpointState()
         let request = OpenRouterRequest(
             apiKey: apiKey, model: modelId, messages: messages,
             settings: settings
@@ -681,11 +709,13 @@ final class ChatService {
         ) { [weak self] reasoning in
             self?.publishReasoning(reasoning, context: context)
         }
-        let detailCoalescer = StreamPublishCoalescer<[ReasoningDetail]>(
+        // Coalesces a block count, not the array: a coalescer holding the
+        // previous array made every `+=` below copy all blocks so far.
+        let detailCoalescer = StreamPublishCoalescer<Int>(
             interval: Self.streamFrameInterval,
             characterBackstop: Self.streamFlushCharacters
-        ) { [weak self] details in
-            self?.publishReasoningDetails(details, context: context)
+        ) { [weak self] _ in
+            self?.publishReasoningDetails(reasoningDetailBlocks, context: context)
         }
         do {
             let stream = try await StreamArrivalRelay.stream(client, request)
@@ -718,7 +748,7 @@ final class ChatService {
                     reasoningCoalescer.submit(reasoningContent, addedCharacters: text.count)
                 case .reasoningDetails(let choice, let details) where choice == 0:
                     reasoningDetailBlocks += details
-                    detailCoalescer.submit(reasoningDetailBlocks, addedCharacters: details.count)
+                    detailCoalescer.submit(reasoningDetailBlocks.count, addedCharacters: details.count)
                 case .imageDelta(let choice, let imageURL) where choice == 0:
                     // Dedupe: some providers re-emit the same image URL.
                     if !streamedImages.contains(where: { $0.dataURL == imageURL }) {
@@ -957,7 +987,9 @@ final class ChatService {
         guard let usage, let index else { return }
         lastUsage = usage
         conversations[index].totalCost += usage.knownCostSubtotal
-        conversations[index].totalTokens += usage.totalTokens ?? 0
+        // Provider-supplied: an absurd count must saturate, not trap.
+        let (tokens, overflowed) = conversations[index].totalTokens.addingReportingOverflow(usage.totalTokens ?? 0)
+        conversations[index].totalTokens = overflowed ? .max : tokens
         let elapsed = max(Date().timeIntervalSince(context.startedAt), 0.001)
         if let completion = usage.completionTokens {
             tokensPerSecond = Double(completion) / elapsed
@@ -977,18 +1009,23 @@ final class ChatService {
     private func checkpoint(_ context: PlaygroundRunContext, force: Bool = false) {
         guard owns(context.runID) else { return }
         let now = ContinuousClock.now
-        if !force, let lastCheckpoint,
-            lastCheckpoint.duration(to: now) < Self.streamCheckpointInterval
-        {
-            return
+        if !force, let lastCheckpoint {
+            let elapsed = lastCheckpoint.duration(to: now)
+            if elapsed < Self.streamCheckpointInterval {
+                scheduleTrailingCheckpoint(context, after: Self.streamCheckpointInterval - elapsed)
+                return
+            }
         }
+        trailingCheckpoint?.cancel()
+        trailingCheckpoint = nil
         guard let conversation = conversations.first(where: { $0.id == context.conversationID }) else { return }
-        let rows = runRows(context)
+        let rows = checkpointRows(context)
         guard !rows.isEmpty else { return }
         do {
-            try store.saveMessages(
+            try store.saveCheckpoint(
                 rows, of: .init(conversation: conversation, agentHistory: agentHistories[context.conversationID] ?? [])
             )
+            runUnsavedMessageIDs.subtract(rows)
         } catch {
             ORBLog.db.error("checkpoint save failed error=\(ORBLog.kind(of: error), privacy: .public)")
             lastError = "Could not save conversation: \(error.localizedDescription)"
@@ -996,11 +1033,29 @@ final class ChatService {
         lastCheckpoint = now
     }
 
-    /// Rows a run owns: its assistant reply and the tool rows it inserted.
-    /// An empty regeneration placeholder is left out so the stored original
-    /// survives until new output exists.
-    private func runRows(_ context: PlaygroundRunContext) -> Set<UUID> {
-        var rows = runInsertedMessageIDs
+    private func scheduleTrailingCheckpoint(_ context: PlaygroundRunContext, after delay: Duration) {
+        guard trailingCheckpoint == nil else { return }
+        trailingCheckpoint = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.trailingCheckpoint = nil
+            self.checkpoint(context, force: true)
+        }
+    }
+
+    private func resetCheckpointState() {
+        trailingCheckpoint?.cancel()
+        trailingCheckpoint = nil
+        lastCheckpoint = nil
+        runInsertedMessageIDs = []
+        runUnsavedMessageIDs = []
+    }
+
+    /// Rows a checkpoint writes: the assistant reply plus tool rows not yet
+    /// stored. An empty regeneration placeholder is left out so the stored
+    /// original survives until new output exists.
+    private func checkpointRows(_ context: PlaygroundRunContext) -> Set<UUID> {
+        var rows = runUnsavedMessageIDs
         if !regenerationAwaitingOutput(context) { rows.insert(context.assistantMessageID) }
         return rows
     }
@@ -1022,7 +1077,10 @@ final class ChatService {
         // After a restore the assistant row holds the original again, so it
         // is written back (it was never overwritten unless output arrived).
         regenerationBackups[context.runID] = nil
+        trailingCheckpoint?.cancel()
+        trailingCheckpoint = nil
         persistRows(context.conversationID, runInsertedMessageIDs.union([context.assistantMessageID]))
+        runUnsavedMessageIDs = []
         streamingContent = ""
         activityLabel = ""
         streamTask = nil
@@ -1216,8 +1274,7 @@ final class ChatService {
         agentReasoningDetails = []
         agentCumulativeUsage = nil
         agentToolPreviews = []
-        lastCheckpoint = nil
-        runInsertedMessageIDs = []
+        resetCheckpointState()
         agentContentCoalescer = StreamPublishCoalescer<String>(
             interval: Self.streamFrameInterval,
             characterBackstop: Self.streamFlushCharacters
@@ -1230,11 +1287,13 @@ final class ChatService {
         ) { [weak self] reasoning in
             self?.publishReasoning(reasoning, context: context)
         }
-        agentDetailCoalescer = StreamPublishCoalescer<[ReasoningDetail]>(
+        // A block count, not the array (see the chat path's detail coalescer).
+        agentDetailCoalescer = StreamPublishCoalescer<Int>(
             interval: Self.streamFrameInterval,
             characterBackstop: Self.streamFlushCharacters
-        ) { [weak self] details in
-            self?.publishReasoningDetails(details, context: context)
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.publishReasoningDetails(self.agentReasoningDetails, context: context)
         }
         agentToolPreviewCoalescer = StreamPublishCoalescer<[AssembledAgentToolCall]>(
             interval: Self.streamFrameInterval,
@@ -1356,7 +1415,7 @@ final class ChatService {
             if runState.phase != .streaming { runState.phase = .streaming }
         case .reasoningDetails(let details):
             agentReasoningDetails += details
-            agentDetailCoalescer?.submit(agentReasoningDetails, addedCharacters: details.count)
+            agentDetailCoalescer?.submit(agentReasoningDetails.count, addedCharacters: details.count)
         case .toolCallUpdated(let call):
             agentContentCoalescer?.flush()
             agentReasoningCoalescer?.flush()
@@ -1364,12 +1423,14 @@ final class ChatService {
             let addedCharacters: Int
             if let index = agentToolPreviews.firstIndex(where: { $0.id == call.id }) {
                 let previous = agentToolPreviews[index]
+                // A coalescer hint only: `utf8.count` is O(1), `count` walks
+                // every grapheme of the growing arguments on each fragment.
                 addedCharacters =
-                    max(0, call.arguments.count - previous.arguments.count)
-                    + max(0, call.name.count - previous.name.count)
+                    max(0, call.arguments.utf8.count - previous.arguments.utf8.count)
+                    + max(0, call.name.utf8.count - previous.name.utf8.count)
                 agentToolPreviews[index] = call
             } else {
-                addedCharacters = call.arguments.count + call.name.count
+                addedCharacters = call.arguments.utf8.count + call.name.utf8.count
                 agentToolPreviews.append(call)
             }
             agentToolPreviewCoalescer?.submit(agentToolPreviews, addedCharacters: addedCharacters)
@@ -1587,6 +1648,7 @@ final class ChatService {
         else { return }
         conversations[conversationIndex].messages.insert(message, at: messageIndex)
         runInsertedMessageIDs.insert(message.id)
+        runUnsavedMessageIDs.insert(message.id)
         synchronizeActive(conversationID)
     }
 
@@ -1603,6 +1665,10 @@ final class ChatService {
     }
 
     private func agentHistory(for conversation: ChatConversation) -> [AgentAPIMessage] {
+        // Only the Agent send path replays this. Building it for a Chat
+        // session stored every attachment a second time (base64) in the
+        // conversation row, and every later save re-encoded it.
+        guard conversation.mode == .agent else { return [] }
         let toolResults = conversation.messages.reduce(into: [String: ChatMessage]()) { results, message in
             guard message.role == "tool", let id = message.toolCallId, results[id] == nil else { return }
             results[id] = message
@@ -1711,4 +1777,11 @@ final class ChatService {
         // wire state the agent loop does (F07).
         return .init(role: message.role, content: message.content, reasoningDetails: message.reasoningDetails)
     }
+}
+
+/// Removes its `NotificationCenter` observer when released.
+private final class NotificationObserverToken: @unchecked Sendable {
+    private let token: any NSObjectProtocol
+    init(_ token: any NSObjectProtocol) { self.token = token }
+    deinit { NotificationCenter.default.removeObserver(token) }
 }

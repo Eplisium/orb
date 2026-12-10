@@ -654,6 +654,9 @@ package final class DatabaseManager: @unchecked Sendable {
             // a handful ever match, so a partial index avoids reading every
             // (often image-sized) message row on each launch.
             try execChecked("CREATE INDEX IF NOT EXISTS idx_messages_streaming ON messages(status) WHERE status = 'streaming';")
+            // The Test Suite shows the newest 200 results; without this every
+            // load scans (and sorts) all rows including their full responses.
+            try execChecked("CREATE INDEX IF NOT EXISTS idx_test_results_timestamp ON test_results(timestamp);")
             // Media columns (jobs.prompt / jobs.saved_creation_id); additive, no version bump.
             try migrateMediaColumns()
             // Never lower the stamp (openDatabase already refused newer files).
@@ -825,7 +828,7 @@ package final class DatabaseManager: @unchecked Sendable {
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, modelId)
         sqlite3_bind_double(stmt, 2, Date().timeIntervalSince1970)
-        sqlite3_step(stmt)
+        stepLoggingFailure(stmt, "addFavorite")
     }
 
     func removeFavorite(_ modelId: String) {
@@ -834,7 +837,7 @@ package final class DatabaseManager: @unchecked Sendable {
         guard let stmt = prepare(sql) else { return }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, modelId)
-        sqlite3_step(stmt)
+        stepLoggingFailure(stmt, "removeFavorite")
     }
 
     func toggleFavorite(_ modelId: String) {
@@ -879,7 +882,7 @@ package final class DatabaseManager: @unchecked Sendable {
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, modelId)
         Self.bindText(stmt, 2, notes)
-        sqlite3_step(stmt)
+        stepLoggingFailure(stmt, "setNotes")
     }
 
     // MARK: - Agent memories (remember/recall)
@@ -910,7 +913,7 @@ package final class DatabaseManager: @unchecked Sendable {
         guard let stmt = prepare(sql) else { return [] }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, "%\(escaped)%")
-        sqlite3_bind_int(stmt, 2, Int32(max(limit, 1)))
+        sqlite3_bind_int64(stmt, 2, Int64(max(limit, 1)))
         var hits: [AgentMemory] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
             let id = (columnTextOrNil(stmt, 0) ?? "")
@@ -927,8 +930,13 @@ package final class DatabaseManager: @unchecked Sendable {
         try? saveConversationChecked(conv, agentHistoryJSON: agentHistoryJSON)
     }
 
-    func saveConversationChecked(_ conv: ChatConversation, agentHistoryJSON: String = "[]") throws {
+    /// `agentHistoryJSON == nil` leaves a stored row's `agent_history_json`
+    /// untouched (a brand-new row starts at `[]`). Streaming checkpoints use
+    /// that: the wire history does not change while a run is in flight, so
+    /// re-encoding and rewriting it every 750 ms was pure waste.
+    func saveConversationChecked(_ conv: ChatConversation, agentHistoryJSON: String? = "[]") throws {
         dbLock.lock(); defer { dbLock.unlock() } // see `locked`
+        let historyClause = agentHistoryJSON == nil ? "" : ", agent_history_json=excluded.agent_history_json"
         let sql = """
             INSERT INTO conversations
             (id, mode, model_id, title, system_prompt, total_cost, total_tokens, agent_history_json, created_at)
@@ -936,7 +944,7 @@ package final class DatabaseManager: @unchecked Sendable {
             ON CONFLICT(id) DO UPDATE SET
                 mode=excluded.mode, model_id=excluded.model_id, title=excluded.title,
                 system_prompt=excluded.system_prompt, total_cost=excluded.total_cost,
-                total_tokens=excluded.total_tokens, agent_history_json=excluded.agent_history_json;
+                total_tokens=excluded.total_tokens\(historyClause);
             """
         guard let stmt = prepare(sql) else { throw DatabaseManagerError.operationFailed(currentError()) }
         defer { sqlite3_finalize(stmt) }
@@ -946,8 +954,8 @@ package final class DatabaseManager: @unchecked Sendable {
         Self.bindText(stmt, 4, conv.title)
         Self.bindText(stmt, 5, conv.systemPrompt)
         sqlite3_bind_double(stmt, 6, conv.totalCost)
-        sqlite3_bind_int(stmt, 7, Int32(conv.totalTokens))
-        Self.bindText(stmt, 8, agentHistoryJSON)
+        sqlite3_bind_int64(stmt, 7, Int64(conv.totalTokens))
+        Self.bindText(stmt, 8, agentHistoryJSON ?? "[]")
         sqlite3_bind_double(stmt, 9, conv.createdAt.timeIntervalSince1970)
         try requireDone(stmt)
     }
@@ -963,9 +971,10 @@ package final class DatabaseManager: @unchecked Sendable {
     }
 
     /// Incremental save: conversation row + the given message rows only, in
-    /// one transaction. Other message rows are left untouched.
+    /// one transaction. Other message rows are left untouched. A nil
+    /// `agentHistoryJSON` keeps the stored history (see `saveConversationChecked`).
     func saveConversationMessagesChecked(
-        _ conv: ChatConversation, agentHistoryJSON: String,
+        _ conv: ChatConversation, agentHistoryJSON: String?,
         messages: [(message: ChatMessage, sortOrder: Int)]
     ) throws {
         try withImmediateTransaction {
@@ -1004,7 +1013,7 @@ package final class DatabaseManager: @unchecked Sendable {
             let title = (columnTextOrNil(stmt, 3) ?? "")
             let systemPrompt = columnTextOrNil(stmt, 4) ?? ""
             let totalCost = sqlite3_column_double(stmt, 5)
-            let totalTokens = Int(sqlite3_column_int(stmt, 6))
+            let totalTokens = Int(sqlite3_column_int64(stmt, 6))
             let agentJSON = columnTextOrNil(stmt, 7) ?? "[]"
             let createdAt = Date(timeIntervalSince1970: sqlite3_column_double(stmt, 8))
 
@@ -1073,7 +1082,7 @@ package final class DatabaseManager: @unchecked Sendable {
             sqlite3_bind_null(stmt, 7)
         }
 
-        sqlite3_bind_int(stmt, 8, Int32(sortOrder))
+        sqlite3_bind_int64(stmt, 8, Int64(sortOrder))
         // The message's own creation time — rewrites must not restamp it.
         sqlite3_bind_double(stmt, 9, message.createdAt.timeIntervalSince1970)
         Self.bindText(stmt, 10, message.status.rawValue)
@@ -1148,8 +1157,10 @@ package final class DatabaseManager: @unchecked Sendable {
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, conversationId.uuidString)
         var messages: [ChatMessage] = []
+        let columns = MessageRowColumns(self, stmt)
+        let decoder = JSONDecoder()
         while try stepRowChecked(stmt) {
-            if let message = messageFromRow(stmt) { messages.append(message) }
+            if let message = messageFromRow(stmt, columns, decoder) { messages.append(message) }
         }
         return messages
     }
@@ -1169,18 +1180,42 @@ package final class DatabaseManager: @unchecked Sendable {
         defer { sqlite3_finalize(stmt) }
         if let mode { Self.bindText(stmt, 1, mode.rawValue) }
         var grouped: [UUID: [ChatMessage]] = [:]
+        let columns = MessageRowColumns(self, stmt)
+        let decoder = JSONDecoder()
         while try stepRowChecked(stmt) {
             guard let conversationID = columnTextOrNil(stmt, 1).flatMap(UUID.init(uuidString:)),
-                let message = messageFromRow(stmt)
+                let message = messageFromRow(stmt, columns, decoder)
             else { continue }
             grouped[conversationID, default: []].append(message)
         }
         return grouped
     }
 
+    /// Positions of the message columns that are resolved by name: legacy
+    /// databases gained them via ALTER TABLE, so their position depends on the
+    /// schema vintage. Resolved once per statement, not once per row (the
+    /// lookup builds a String per result column).
+    private struct MessageRowColumns {
+        let reasoningDetails: Int32
+        let reasoning: Int32
+        let reasoningStartedAt: Int32
+        let reasoningDuration: Int32
+        let transcript: Int32
+        let usage: Int32
+
+        init(_ database: DatabaseManager, _ stmt: OpaquePointer) {
+            reasoningDetails = database.columnIndex(stmt, "reasoning_details_json")
+            reasoning = database.columnIndex(stmt, "reasoning")
+            reasoningStartedAt = database.columnIndex(stmt, "reasoning_started_at")
+            reasoningDuration = database.columnIndex(stmt, "reasoning_duration_seconds")
+            transcript = database.columnIndex(stmt, "transcript_json")
+            usage = database.columnIndex(stmt, "usage_json")
+        }
+    }
+
     /// Decodes one `SELECT *` messages row; nil for a row without a valid id
     /// (skipped, as before).
-    private func messageFromRow(_ stmt: OpaquePointer) -> ChatMessage? {
+    private func messageFromRow(_ stmt: OpaquePointer, _ columns: MessageRowColumns, _ decoder: JSONDecoder) -> ChatMessage? {
         let idStr = (columnTextOrNil(stmt, 0) ?? "")
         let role = (columnTextOrNil(stmt, 2) ?? "")
         let content = columnTextOrNil(stmt, 3) ?? ""
@@ -1192,28 +1227,26 @@ package final class DatabaseManager: @unchecked Sendable {
         let errorMessage = columnTextOrNil(stmt, 11)
         let partsJSON = columnTextOrNil(stmt, 12)
         let imagesJSON = columnTextOrNil(stmt, 13)
-        // Resolved by name: legacy databases gain the column via ALTER
-        // TABLE, so its position depends on the schema vintage.
-        let reasoningDetailsJSON = columnTextOrNil(stmt, columnIndex(stmt, "reasoning_details_json"))
-        let reasoning = columnTextOrNil(stmt, columnIndex(stmt, "reasoning"))
-        let startedAtValue = columnDoubleOrNil(stmt, columnIndex(stmt, "reasoning_started_at"))
-        let reasoningDuration = columnDoubleOrNil(stmt, columnIndex(stmt, "reasoning_duration_seconds"))
+        let reasoningDetailsJSON = columnTextOrNil(stmt, columns.reasoningDetails)
+        let reasoning = columnTextOrNil(stmt, columns.reasoning)
+        let startedAtValue = columnDoubleOrNil(stmt, columns.reasoningStartedAt)
+        let reasoningDuration = columnDoubleOrNil(stmt, columns.reasoningDuration)
 
         var toolCalls: [ToolCallDisplay]? = nil
         if let json = toolCallsJSON, let data = json.data(using: .utf8) {
-            toolCalls = try? JSONDecoder().decode([ToolCallDisplay].self, from: data)
+            toolCalls = try? decoder.decode([ToolCallDisplay].self, from: data)
         }
         var parts: [MessageContentPart]? = nil
         if let json = partsJSON, let data = json.data(using: .utf8) {
-            parts = try? JSONDecoder().decode([MessageContentPart].self, from: data)
+            parts = try? decoder.decode([MessageContentPart].self, from: data)
         }
         var images: [ChatImageAttachment]? = nil
         if let json = imagesJSON, let data = json.data(using: .utf8) {
-            images = try? JSONDecoder().decode([ChatImageAttachment].self, from: data)
+            images = try? decoder.decode([ChatImageAttachment].self, from: data)
         }
         var reasoningDetails: [ReasoningDetail]? = nil
         if let json = reasoningDetailsJSON, let data = json.data(using: .utf8) {
-            reasoningDetails = try? JSONDecoder().decode([ReasoningDetail].self, from: data)
+            reasoningDetails = try? decoder.decode([ReasoningDetail].self, from: data)
         }
 
         guard let id = UUID(uuidString: idStr) else { return nil }
@@ -1226,11 +1259,11 @@ package final class DatabaseManager: @unchecked Sendable {
             reasoningStartedAt: startedAtValue.map(Date.init(timeIntervalSince1970:)),
             reasoningDuration: reasoningDuration,
             reasoningDetails: reasoningDetails,
-            transcript: columnTextOrNil(stmt, columnIndex(stmt, "transcript_json"))
-                .flatMap { try? JSONDecoder().decode([MessageTranscriptSegment].self, from: Data($0.utf8)) },
+            transcript: columnTextOrNil(stmt, columns.transcript)
+                .flatMap { try? decoder.decode([MessageTranscriptSegment].self, from: Data($0.utf8)) },
             createdAt: Date(timeIntervalSince1970: sqlite3_column_double(stmt, 8)),
-            usage: columnTextOrNil(stmt, columnIndex(stmt, "usage_json"))
-                .flatMap { try? JSONDecoder().decode(MessageUsage.self, from: Data($0.utf8)) }
+            usage: columnTextOrNil(stmt, columns.usage)
+                .flatMap { try? decoder.decode(MessageUsage.self, from: Data($0.utf8)) }
         )
     }
 
@@ -1577,11 +1610,13 @@ package final class DatabaseManager: @unchecked Sendable {
         Self.bindText(stmt, 4, result.category.rawValue)
         Self.bindText(stmt, 5, result.modelId)
         Self.bindText(stmt, 6, result.response)
-        sqlite3_bind_int(stmt, 7, Int32(result.promptTokens))
-        sqlite3_bind_int(stmt, 8, Int32(result.completionTokens))
-        sqlite3_bind_int(stmt, 9, Int32(result.totalTokens))
+        // Provider-reported counts are untrusted: bind 64-bit so an oversized
+        // value is stored instead of trapping in a narrowing conversion.
+        sqlite3_bind_int64(stmt, 7, Int64(result.promptTokens))
+        sqlite3_bind_int64(stmt, 8, Int64(result.completionTokens))
+        sqlite3_bind_int64(stmt, 9, Int64(result.totalTokens))
         sqlite3_bind_double(stmt, 10, result.cost)
-        sqlite3_bind_int(stmt, 11, Int32(result.latencyMs))
+        sqlite3_bind_int64(stmt, 11, Int64(result.latencyMs))
         sqlite3_bind_int(stmt, 12, result.success ? 1 : 0)
         if let err = result.errorMessage {
             Self.bindText(stmt, 13, err)
@@ -1596,7 +1631,7 @@ package final class DatabaseManager: @unchecked Sendable {
         sqlite3_bind_double(stmt, 15, result.timestamp.timeIntervalSince1970)
         if let ttft = result.ttftMs { sqlite3_bind_int64(stmt, 16, Int64(ttft)) } else { sqlite3_bind_null(stmt, 16) }
         if let tps = result.tokensPerSec, tps.isFinite { sqlite3_bind_double(stmt, 17, tps) } else { sqlite3_bind_null(stmt, 17) }
-        sqlite3_step(stmt)
+        stepLoggingFailure(stmt, "saveTestResult")
     }
 
     package func loadTestResults() -> [TestRunResult] {
@@ -1616,11 +1651,11 @@ package final class DatabaseManager: @unchecked Sendable {
             let categoryStr = (columnTextOrNil(stmt, 3) ?? "")
             let modelId = (columnTextOrNil(stmt, 4) ?? "")
             let response = (columnTextOrNil(stmt, 5) ?? "")
-            let promptTokens = Int(sqlite3_column_int(stmt, 6))
-            let completionTokens = Int(sqlite3_column_int(stmt, 7))
-            let totalTokens = Int(sqlite3_column_int(stmt, 8))
+            let promptTokens = Int(sqlite3_column_int64(stmt, 6))
+            let completionTokens = Int(sqlite3_column_int64(stmt, 7))
+            let totalTokens = Int(sqlite3_column_int64(stmt, 8))
             let cost = sqlite3_column_double(stmt, 9)
-            let latencyMs = Int(sqlite3_column_int(stmt, 10))
+            let latencyMs = Int(sqlite3_column_int64(stmt, 10))
             let success = sqlite3_column_int(stmt, 11) == 1
             let errorMessage = columnTextOrNil(stmt, 12)
             let outputPath = columnTextOrNil(stmt, 13)
@@ -1664,7 +1699,7 @@ package final class DatabaseManager: @unchecked Sendable {
         guard let stmt = prepare(sql) else { return }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, id.uuidString)
-        sqlite3_step(stmt)
+        stepLoggingFailure(stmt, "deleteTestResult")
     }
 
     // MARK: - Experiment Run Records (W12)
@@ -1699,14 +1734,14 @@ package final class DatabaseManager: @unchecked Sendable {
         Self.bindText(stmt, 1, record.id.uuidString)
         Self.bindText(stmt, 2, record.scenarioID)
         Self.bindText(stmt, 3, record.scenarioTitle)
-        sqlite3_bind_int(stmt, 4, Int32(record.scenarioVersion))
+        sqlite3_bind_int64(stmt, 4, Int64(record.scenarioVersion))
         Self.bindText(stmt, 5, record.categoryRawValue)
         Self.bindText(stmt, 6, record.modelID)
         Self.bindText(stmt, 7, record.completionStatus.rawValue)
         Self.bindText(stmt, 8, record.verdict.rawValue)
-        if let v = record.spend.promptTokens { sqlite3_bind_int(stmt, 9, Int32(v)) } else { sqlite3_bind_null(stmt, 9) }
-        if let v = record.spend.completionTokens { sqlite3_bind_int(stmt, 10, Int32(v)) } else { sqlite3_bind_null(stmt, 10) }
-        if let v = record.spend.totalTokens { sqlite3_bind_int(stmt, 11, Int32(v)) } else { sqlite3_bind_null(stmt, 11) }
+        if let v = record.spend.promptTokens { sqlite3_bind_int64(stmt, 9, Int64(v)) } else { sqlite3_bind_null(stmt, 9) }
+        if let v = record.spend.completionTokens { sqlite3_bind_int64(stmt, 10, Int64(v)) } else { sqlite3_bind_null(stmt, 10) }
+        if let v = record.spend.totalTokens { sqlite3_bind_int64(stmt, 11, Int64(v)) } else { sqlite3_bind_null(stmt, 11) }
         if let v = record.spend.knownCostUSD { sqlite3_bind_double(stmt, 12, v) } else { sqlite3_bind_null(stmt, 12) }
         sqlite3_bind_double(stmt, 13, record.startedAt.timeIntervalSince1970)
         sqlite3_bind_double(stmt, 14, record.finishedAt.timeIntervalSince1970)
@@ -1752,7 +1787,7 @@ package final class DatabaseManager: @unchecked Sendable {
         Self.bindText(stmt, 8, test.notes)
         sqlite3_bind_double(stmt, 9, test.createdAt.timeIntervalSince1970)
         Self.bindText(stmt, 10, test.optionsJSON)
-        sqlite3_step(stmt)
+        stepLoggingFailure(stmt, "saveCustomTest")
     }
 
     package func loadCustomTests() -> [CustomTest] {
@@ -1798,7 +1833,7 @@ package final class DatabaseManager: @unchecked Sendable {
         guard let stmt = prepare(sql) else { return }
         defer { sqlite3_finalize(stmt) }
         Self.bindText(stmt, 1, id)
-        sqlite3_step(stmt)
+        stepLoggingFailure(stmt, "deleteCustomTest")
     }
 
     // MARK: - Helpers
@@ -1822,6 +1857,16 @@ package final class DatabaseManager: @unchecked Sendable {
             sqlite3_bind_text64(
                 stmt, index, bytes.baseAddress, UInt64(bytes.count - 1),
                 unsafeBitCast(-1, to: sqlite3_destructor_type.self), UInt8(SQLITE_UTF8))
+        }
+    }
+
+    /// For the void writers: runs the statement and logs when it did not
+    /// complete, so a failed write (disk full, busy) leaves a trace instead
+    /// of vanishing.
+    private func stepLoggingFailure(_ stmt: OpaquePointer?, _ operation: String) {
+        let code = sqlite3_step(stmt)
+        if code != SQLITE_DONE {
+            ORBLog.db.error("\(operation, privacy: .public) failed sqlite=\(code, privacy: .public)")
         }
     }
 

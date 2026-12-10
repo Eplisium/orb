@@ -16,6 +16,8 @@ package enum AgentTurnRecovery {
     /// Attempts per turn before giving up (≈ 1.5 minutes of total waiting).
     static let maxTransientRetries = 6
     private static let delays: [Duration] = [.seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(25), .seconds(35)]
+    /// The longest server-requested wait (`Retry-After`) a turn will sit out.
+    static let maxHonoredRetryAfter: TimeInterval = 60
 
     package static func action(
         for error: Error, transientAttempts: Int, strippedAlready: Bool, canStrip: Bool,
@@ -26,7 +28,15 @@ package enum AgentTurnRecovery {
         guard !hasVisibleOutput else { return .fail }
         if isTransient(error) {
             guard transientAttempts < maxTransientRetries else { return .fail }
-            return .retry(after: delays[min(transientAttempts, delays.count - 1)])
+            let scheduled = delays[min(transientAttempts, delays.count - 1)]
+            // The server said when to come back: never sooner than that, and
+            // not at all when it is longer than a turn should wait (the error
+            // then tells the user how long).
+            if case OpenRouterClientError.http(_, _, let retryAfter?) = error, retryAfter.isFinite, retryAfter > 0 {
+                guard retryAfter <= maxHonoredRetryAfter else { return .fail }
+                return .retry(after: max(scheduled, .seconds(retryAfter)))
+            }
+            return .retry(after: scheduled)
         }
         // HTTP 400 "Provider returned error" after a resume is most often the
         // provider rejecting replayed reasoning blocks (unsigned, spliced from

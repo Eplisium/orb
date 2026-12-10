@@ -402,6 +402,7 @@ final class PKCELoopbackListener: Sendable {
 
     private func handle(client: Int32) {
         defer { close(client) }
+        Self.suppressSIGPIPE(on: client)
         guard let head = Self.readRequestHead(client: client) else {
             // No parseable HTTP head (preconnect, port probe): not a
             // callback. The flow keeps waiting for the real redirect.
@@ -476,6 +477,15 @@ final class PKCELoopbackListener: Sendable {
             return nil
         }
         return PKCECallbackRequest(hostHeader: host, path: comps.path, queryItems: comps.queryItems ?? [])
+    }
+
+    /// A browser that resets the connection before the response is written
+    /// would otherwise raise SIGPIPE in `send`, whose default action ends the
+    /// whole app in the middle of sign-in. With this the send fails (EPIPE).
+    @discardableResult
+    package static func suppressSIGPIPE(on socket: Int32) -> Bool {
+        var yes: Int32 = 1
+        return Darwin.setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size)) == 0
     }
 
     fileprivate static func respond(_ client: Int32, status: String, body: String) {

@@ -211,6 +211,28 @@ struct OpenRouterClientTests {
         #expect(await delays.values.isEmpty)
     }
 
+    @Test("a Retry-After longer than ORB will wait surfaces the real status, message and hint")
+    func retryAfterBeyondMaxDelayKeepsTheRealFailure() async throws {
+        let error = Data("{\"error\":{\"message\":\"provider overloaded\"}}".utf8)
+        let transport = FixtureHTTPTransport([
+            .init(response: response(status: 503, headers: ["Retry-After": "120"]), chunks: [.success(error)])
+        ])
+        let client = OpenRouterClient(
+            transport: transport,
+            retryPolicy: .init(maxRetries: 2, baseDelay: .milliseconds(10), maxDelay: .seconds(5), jitter: 0),
+            sleeper: { _ in }
+        )
+        do {
+            _ = try await client.stream(self.request())
+            Issue.record("expected the 503 to be thrown")
+        } catch OpenRouterClientError.http(let status, let message, let retryAfter) {
+            #expect(status == 503, "a 503 must not be reported as a 429 rate limit")
+            #expect(message == "provider overloaded")
+            #expect(retryAfter == 120)
+        }
+        #expect(await transport.requestCount == 1)
+    }
+
     @Test("a non-finite Retry-After is treated as absent and the run retries normally")
     func nonFiniteRetryAfterIsIgnored() async throws {
         let error = Data("{\"error\":{\"message\":\"busy\"}}".utf8)

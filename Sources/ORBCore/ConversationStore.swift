@@ -24,6 +24,10 @@ package protocol ConversationStore: AnyObject {
     /// current positions. Streaming checkpoints use this so a long chat with
     /// base64 attachments is not deleted and rewritten every 750ms.
     func saveMessages(_ messageIDs: Set<UUID>, of record: StoredConversation) throws
+    /// `saveMessages` for a checkpoint taken while a run streams. The agent
+    /// history cannot change during a run, so a store may leave the stored
+    /// one untouched instead of encoding and rewriting it every time.
+    func saveCheckpoint(_ messageIDs: Set<UUID>, of record: StoredConversation) throws
     /// Loads only one mode's conversations (nil = all).
     func loadRecords(mode: PlaygroundMode?) throws -> [StoredConversation]
 }
@@ -33,6 +37,7 @@ extension ConversationStore {
     // always correct, just slower.
     func saveConversationMeta(_ record: StoredConversation) throws { try saveRecord(record) }
     func saveMessages(_ messageIDs: Set<UUID>, of record: StoredConversation) throws { try saveRecord(record) }
+    func saveCheckpoint(_ messageIDs: Set<UUID>, of record: StoredConversation) throws { try saveMessages(messageIDs, of: record) }
     func loadRecords(mode: PlaygroundMode?) throws -> [StoredConversation] {
         let all = try loadRecords()
         guard let mode else { return all }
@@ -56,10 +61,19 @@ package final class DatabaseConversationStore: ConversationStore {
         try database.locked {
             let items = try database.loadConversationsChecked(mode: mode)
             let messages = try database.loadMessagesGroupedChecked(mode: mode)
+            let decoder = JSONDecoder()
             return items.map { item in
                 var conversation = item.conversation
                 conversation.messages = messages[conversation.id] ?? []
-                let history = (try? JSONDecoder().decode([AgentAPIMessage].self, from: Data(item.agentHistoryJSON.utf8))) ?? []
+                let history: [AgentAPIMessage]
+                do {
+                    history = try decoder.decode([AgentAPIMessage].self, from: Data(item.agentHistoryJSON.utf8))
+                } catch {
+                    // The session still opens, but its next Agent prompt goes
+                    // out without prior wire context: leave a trace.
+                    ORBLog.db.error("agent history undecodable error=\(ORBLog.kind(of: error), privacy: .public)")
+                    history = []
+                }
                 return StoredConversation(conversation: conversation, agentHistory: history)
             }
         }
@@ -76,12 +90,20 @@ package final class DatabaseConversationStore: ConversationStore {
     }
 
     package func saveMessages(_ messageIDs: Set<UUID>, of record: StoredConversation) throws {
-        let rows = record.conversation.messages.enumerated()
+        try database.saveConversationMessagesChecked(
+            record.conversation, agentHistoryJSON: try Self.historyJSON(record.agentHistory), messages: Self.rows(messageIDs, of: record)
+        )
+    }
+
+    package func saveCheckpoint(_ messageIDs: Set<UUID>, of record: StoredConversation) throws {
+        // nil history: the stored `agent_history_json` stays as it is.
+        try database.saveConversationMessagesChecked(record.conversation, agentHistoryJSON: nil, messages: Self.rows(messageIDs, of: record))
+    }
+
+    private static func rows(_ messageIDs: Set<UUID>, of record: StoredConversation) -> [(message: ChatMessage, sortOrder: Int)] {
+        record.conversation.messages.enumerated()
             .filter { messageIDs.contains($0.element.id) }
             .map { (message: $0.element, sortOrder: $0.offset) }
-        try database.saveConversationMessagesChecked(
-            record.conversation, agentHistoryJSON: try Self.historyJSON(record.agentHistory), messages: rows
-        )
     }
 
     private static func historyJSON(_ history: [AgentAPIMessage]) throws -> String {

@@ -131,6 +131,12 @@ final class URLSessionStreamingTransport: NSObject, HTTPStreamingTransport, URLS
 
     override init() { super.init() }
 
+    /// The transport every default-constructed `OpenRouterClient` uses. A
+    /// session with a delegate lives until it is invalidated, so a transport
+    /// per client leaked one session (and its connection pool) for every
+    /// `web_search`, `view_image` and Enhance Prompt call.
+    static let shared = URLSessionStreamingTransport()
+
     func bytes(for request: URLRequest) async throws -> HTTPStreamResponse {
         let task = session.dataTask(with: request)
         let identifier = task.taskIdentifier
@@ -245,7 +251,7 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
     private let finishGraceTimeout: Duration?
 
     package init(
-        transport: any HTTPStreamingTransport = URLSessionStreamingTransport(),
+        transport: any HTTPStreamingTransport = URLSessionStreamingTransport.shared,
         maxErrorBodyBytes: Int = 16_384,
         retryPolicy: OpenRouterRetryPolicy = .init(),
         sleeper: @escaping Sleeper = { try await Task.sleep(for: $0) },
@@ -435,7 +441,7 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
             } catch {
                 if retry < retryPolicy.maxRetries, isTransientTransport(error) {
                     ORBLog.network.notice("request retry \(retry + 1, privacy: .public) after transport error \(ORBLog.kind(of: error), privacy: .public)")
-                    try await sleeper(try backoff(for: retry, retryAfter: nil))
+                    if let delay = backoff(for: retry, retryAfter: nil) { try await sleeper(delay) }
                     retry += 1
                     continue
                 }
@@ -466,7 +472,10 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
             )
             if retry < retryPolicy.maxRetries, isTransientStatus(response.statusCode) {
                 ORBLog.network.notice("request retry \(retry + 1, privacy: .public) after status \(response.statusCode, privacy: .public)")
-                try await sleeper(try backoff(for: retry, retryAfter: retryAfter))
+                // A hint longer than ORB will wait ends the retries with the
+                // real failure: its status, the server's message and the hint.
+                guard let delay = backoff(for: retry, retryAfter: retryAfter) else { throw failure }
+                try await sleeper(delay)
                 retry += 1
                 continue
             }
@@ -486,17 +495,14 @@ package final class OpenRouterClient: OpenRouterClientProtocol, Sendable {
         ].contains(urlError.code)
     }
 
-    private func backoff(for retry: Int, retryAfter: TimeInterval?) throws -> Duration {
+    /// Nil when the server asked for a longer wait than `maxDelay`.
+    private func backoff(for retry: Int, retryAfter: TimeInterval?) -> Duration? {
         // A server-supplied Retry-After is a hint, not an instruction: honour
         // it up to maxDelay, and fail immediately rather than parking the run
-        // behind an unbounded server-side number.
+        // behind an unbounded server-side number (or trapping on a
+        // non-finite one while building a Duration).
         if let retryAfter {
-            guard retryAfter.isFinite, retryAfter <= retryPolicy.maxDelay.timeInterval else {
-                // A non-finite or absurdly large hint must not park the run
-                // (or trap building a Duration); surface the limit instead.
-                throw OpenRouterClientError.http(
-                    status: 429, message: "Rate limited; the requested retry delay is longer than ORB will wait for.", retryAfter: nil)
-            }
+            guard retryAfter.isFinite, retryAfter <= retryPolicy.maxDelay.timeInterval else { return nil }
             return .seconds(max(0, retryAfter))
         }
         let base = retryPolicy.baseDelay.timeInterval * pow(2, Double(retry))
