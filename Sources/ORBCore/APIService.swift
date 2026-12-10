@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -9,9 +10,50 @@ package final class APIService {
     /// this.
     package var catalog: [ModelInfo] = [] {
         didSet {
+            catalogDigest = nil
             chatCatalog = catalog.filter(\.isChatCapable)
             notifyCatalogListeners()
         }
+    }
+
+    /// SHA-256 of the response bytes `catalog` was decoded from; nil once the
+    /// catalog is assigned any other way. A refresh that answers with the
+    /// same bytes keeps the current catalog, because reassigning it re-runs
+    /// every catalog listener (search index, provider counts) for nothing.
+    /// Bytes are compared, not models: `ModelInfo` equality is id-only.
+    @ObservationIgnored private var catalogDigest: Data?
+
+    /// A decoded, ordered catalog and the digest of the bytes it came from.
+    struct DecodedCatalog {
+        let models: [ModelInfo]
+        let digest: Data
+    }
+
+    private func install(_ decoded: DecodedCatalog) {
+        catalog = decoded.models
+        catalogDigest = decoded.digest
+    }
+
+    /// Decodes and orders catalog bytes. Nonisolated and async, so the
+    /// ~1.5 MB decode and the sort run off the main actor. Returns nil,
+    /// without decoding, when the bytes hash to `current`.
+    nonisolated static func decodeCatalog(_ data: Data, unlessDigest current: Data? = nil) async throws -> DecodedCatalog? {
+        let digest = Data(SHA256.hash(data: data))
+        if let current, current == digest { return nil }
+        let decoded = try JSONDecoder().decode(OpenRouterResponse.self, from: data)
+        return DecodedCatalog(models: catalogOrder(decoded.data), digest: digest)
+    }
+
+    /// Reads and decodes the cache file off the main actor; nil when it is
+    /// missing or unreadable.
+    nonisolated static func readCachedCatalog(at url: URL) async -> DecodedCatalog? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? await decodeCatalog(data)
+    }
+
+    /// Writes the cache file off the main actor.
+    nonisolated static func writeCache(_ data: Data, to url: URL) async {
+        try? data.write(to: url, options: .atomic)
     }
 
     /// Synchronous catalog-change listeners. The browser view model rebuilds
@@ -108,23 +150,26 @@ package final class APIService {
         lastRefreshError = nil
 
         if catalog.isEmpty {
-            loadFromCache()
+            await loadFromCache()
             if !catalog.isEmpty { lastRefresh = cacheDate }
         }
 
         do {
             let (data, response) = try await dataLoader(Self.catalogURL)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                loadCacheFallback(errorDescription: "HTTP error fetching models")
+                await loadCacheFallback(errorDescription: "HTTP error fetching models")
                 return
             }
 
-            let decoded = try JSONDecoder().decode(OpenRouterResponse.self, from: data)
-            catalog = Self.catalogOrder(decoded.data)
+            // nil: these are the bytes the catalog on screen was decoded
+            // from (usually the cache read a moment ago), so it stays as is.
+            if let fresh = try await Self.decodeCatalog(data, unlessDigest: catalog.isEmpty ? nil : catalogDigest) {
+                install(fresh)
+            }
             lastRefresh = Date()
-            saveToCache(data: data)
+            await saveToCache(data: data)
         } catch {
-            loadCacheFallback(errorDescription: "Failed to load: \(error.localizedDescription)")
+            await loadCacheFallback(errorDescription: "Failed to load: \(error.localizedDescription)")
         }
     }
 
@@ -144,25 +189,24 @@ package final class APIService {
     /// `catalog`, so a fallback in the same refresh never decodes it twice.
     private var loadedCacheDate: Date?
 
-    private func loadFromCache() {
+    private func loadFromCache() async {
         let date = cacheDate
         if let date, date == loadedCacheDate, !catalog.isEmpty { return }
-        guard let data = try? Data(contentsOf: cacheURL),
-            let decoded = try? JSONDecoder().decode(OpenRouterResponse.self, from: data)
-        else {
-            return
-        }
-        catalog = Self.catalogOrder(decoded.data)
+        guard let cached = await Self.readCachedCatalog(at: cacheURL) else { return }
+        // The cache only fills an empty catalog; anything assigned while the
+        // file was being read is newer than the file.
+        guard catalog.isEmpty else { return }
+        install(cached)
         loadedCacheDate = date
     }
 
     /// Name order with the id as a tiebreak so equal names never shuffle.
-    static func catalogOrder(_ list: [ModelInfo]) -> [ModelInfo] {
+    nonisolated static func catalogOrder(_ list: [ModelInfo]) -> [ModelInfo] {
         list.sorted { $0.name != $1.name ? $0.name < $1.name : $0.id < $1.id }
     }
 
-    private func loadCacheFallback(errorDescription: String) {
-        if catalog.isEmpty { loadFromCache() }
+    private func loadCacheFallback(errorDescription: String) async {
+        if catalog.isEmpty { await loadFromCache() }
         if !catalog.isEmpty { lastRefreshError = errorDescription }
         if catalog.isEmpty {
             errorMessage = errorDescription
@@ -171,8 +215,8 @@ package final class APIService {
         }
     }
 
-    private func saveToCache(data: Data) {
-        try? data.write(to: cacheURL, options: .atomic)
+    private func saveToCache(data: Data) async {
+        await Self.writeCache(data, to: cacheURL)
         loadedCacheDate = cacheDate
     }
 
