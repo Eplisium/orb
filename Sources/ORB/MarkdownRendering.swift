@@ -379,12 +379,18 @@ final class MarkdownRenderCache {
     private var stableText = ""
     private var stableBlocks: [MarkdownBlock] = []
     private(set) var parseCount = 0
+    /// How many times the parsed prefix was thrown away because new content
+    /// did not extend it (tests).
+    private(set) var stableResetCount = 0
 
     func blocks(for newContent: String) -> [MarkdownBlock] {
         guard content != newContent else { return parsed }
-        if !newContent.hasPrefix(stableText) {
+        // Byte-exact: the slices below are UTF-8 offsets, and `hasPrefix`
+        // compares Character by Character once the text is not ASCII.
+        if !newContent.utf8.starts(with: stableText.utf8) {
             stableText = ""
             stableBlocks = []
+            stableResetCount += 1
         }
         let boundary = stableBoundary(in: newContent, from: stableText.utf8.count)
         if boundary > stableText.utf8.count {
