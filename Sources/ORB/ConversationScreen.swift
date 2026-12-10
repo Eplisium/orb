@@ -23,7 +23,10 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     /// no timer: it lasts until Send or Cancel Edit.
     @StudioState private var pendingEdit: ChatService.ConversationEdit?
     @State private var isSelectingSessions = false
+    /// The search field's text. `sessionSearch.applied` is what filters.
     @State private var sessionQuery = ""
+    @State private var sessionSearch = SessionSearchQuery()
+    @State private var sectionsCache = ConversationSectionsCache()
     @State private var unread = UnreadTracker()
     @AppStorage("playground.requireCommandToSend") private var requireCommandToSend = false
     /// Undo for the last message delete; shown only while no session undo is.
@@ -167,9 +170,11 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             if let modelId = chatService.activeConversation?.modelId { selectedModelId = modelId }
         }
         .onChange(of: findQuery) { _, _ in findIndex = 0 }
-        .onChange(of: sessionQuery) { _, _ in
+        .onChange(of: sessionQuery) { _, text in sessionSearch.update(text) }
+        .onChange(of: sessionSearch.applied) { _, _ in
             // Selection only ever covers what the filter shows: a hidden
             // session must not ride along into Select All or bulk delete.
+            guard !selectedSessionIDs.isEmpty else { return }
             selectedSessionIDs.formIntersection(visibleSessionIDs)
         }
     }
@@ -286,7 +291,9 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     private var sessionList: some View {
         ConversationSectionsList(
             conversations: modeConversations,
-            query: $sessionQuery,
+            sections: visibleSections,
+            query: sessionSearch.applied,
+            onClearQuery: { sessionQuery = "" },
             pins: pins,
             selectedID: chatService.activeConversation?.id,
             accent: accent,
@@ -809,7 +816,16 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     /// and the selection count must match the visible list, never every stored
     /// session of the mode.
     private var visibleSessionIDs: Set<UUID> {
-        Set(ConversationListModel.filter(modeConversations, query: sessionQuery).map(\.id))
+        Set(visibleSections.flatMap(\.items).map(\.id))
+    }
+
+    /// The sidebar's sections: memoized, filtered by the applied (debounced)
+    /// query. A session that is streaming is searched again when its run
+    /// ends, not on every frame.
+    private var visibleSections: [ConversationListModel.Section] {
+        sectionsCache.sections(
+            modeConversations, query: sessionSearch.applied, pinned: pins.ids, pinOrder: pins.order,
+            isStreaming: { chatService.isRunning(conversationID: $0) })
     }
 
     private var currentSessionRunning: Bool {

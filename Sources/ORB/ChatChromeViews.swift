@@ -40,7 +40,12 @@ struct ConversationSearchField: View {
 /// Date-grouped, pin-aware session list shared by Chat and Agent.
 struct ConversationSectionsList: View {
     let conversations: [ChatConversation]
-    @Binding var query: String
+    /// Memoized by the screen (`ConversationSectionsCache`), which also
+    /// derives the selection bar's visible set from them.
+    let sections: [ConversationListModel.Section]
+    /// The applied search text (debounced; the field keeps its own).
+    let query: String
+    let onClearQuery: () -> Void
     var pins: ConversationPinStore
     let selectedID: UUID?
     let accent: Color
@@ -52,10 +57,8 @@ struct ConversationSectionsList: View {
     var isSelecting = false
     var checked: Set<UUID> = []
     let onToggleCheck: (UUID) -> Void
-    @State private var sectionsCache = ConversationSectionsCache()
 
     var body: some View {
-        let sections = sectionsCache.sections(conversations, query: query, pinned: pins.ids, pinOrder: pins.order)
         ScrollView {
             LazyVStack(spacing: 8, pinnedViews: [.sectionHeaders]) {
                 if conversations.isEmpty {
@@ -63,7 +66,7 @@ struct ConversationSectionsList: View {
                 } else if sections.isEmpty {
                     VStack(spacing: 6) {
                         Text("No sessions match “\(query)”").font(ORBFont.footnote).foregroundStyle(.secondary)
-                        Button("Clear search") { query = "" }.buttonStyle(.link).font(ORBFont.footnote)
+                        Button("Clear search", action: onClearQuery).buttonStyle(.link).font(ORBFont.footnote)
                     }
                     .padding(.top, 24)
                 } else {

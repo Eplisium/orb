@@ -95,21 +95,35 @@ final class ConversationSectionsCache {
         let day: Date
     }
 
+    /// Stands in for the last message's length while its run is streaming.
+    private static let streamingLength = -1
+
     private(set) var computeCount = 0
     private var key: Key?
     private var value: [ConversationListModel.Section] = []
 
+    /// `isStreaming` names the conversations whose last message is still
+    /// growing. With a query, their text is searched when the run starts
+    /// (the message count changes) and again when it ends, not on every
+    /// streamed frame.
     func sections(
         _ conversations: [ChatConversation], query: String, pinned: Set<UUID>, pinOrder: [UUID],
-        now: Date = .now, calendar: Calendar = .current
+        now: Date = .now, calendar: Calendar = .current,
+        isStreaming: (UUID) -> Bool = { _ in false }
     ) -> [ConversationListModel.Section] {
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let key = Key(
             items: conversations.map {
-                .init(
+                // UTF-8 length: a change detector, and O(1) for native strings
+                // where a Character count walks the whole message.
+                var lastMessageLength = 0
+                if searching {
+                    lastMessageLength = isStreaming($0.id) ? Self.streamingLength : ($0.messages.last?.content.utf8.count ?? 0)
+                }
+                return .init(
                     id: $0.id, title: $0.title, modelId: $0.modelId, lastActivity: $0.lastActivity,
                     messageCount: searching ? $0.messages.count : 0,
-                    lastMessageLength: searching ? ($0.messages.last?.content.count ?? 0) : 0)
+                    lastMessageLength: lastMessageLength)
             },
             query: query, pinned: pinned, pinOrder: pinOrder, day: calendar.startOfDay(for: now)
         )
@@ -118,6 +132,43 @@ final class ConversationSectionsCache {
         self.key = key
         value = ConversationListModel.sections(conversations, query: query, pinned: pinned, pinOrder: pinOrder, now: now, calendar: calendar)
         return value
+    }
+}
+
+/// The session-search text that filters the list. The field keeps its own
+/// text; it is debounced into `applied` (as the model browser's search is),
+/// so a keystroke does not scan every message of every session. Clearing
+/// applies at once.
+@MainActor
+@Observable
+final class SessionSearchQuery {
+    nonisolated static let debounce: Duration = .milliseconds(150)
+
+    private(set) var applied = ""
+    @ObservationIgnored private let delay: Duration
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    init(delay: Duration = SessionSearchQuery.debounce) {
+        self.delay = delay
+    }
+
+    /// Whether typed text is still waiting to be applied.
+    var isPending: Bool { task != nil }
+
+    func update(_ text: String) {
+        task?.cancel()
+        task = nil
+        guard text != applied else { return }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            applied = text
+            return
+        }
+        task = Task { [weak self, delay] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.task = nil
+            self.applied = text
+        }
     }
 }
 
