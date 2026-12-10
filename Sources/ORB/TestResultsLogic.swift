@@ -1,6 +1,7 @@
 import ORBCore
 import ORBDesign
 import SwiftUI
+import Synchronization
 
 // MARK: - Test Suite results (Phase 6)
 
@@ -161,16 +162,46 @@ enum TestResultsTable {
         _ date: Date, now: Date = Date(), calendar: Calendar = .current,
         locale: Locale = .current
     ) -> String {
-        let f = DateFormatter()
-        f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = locale
+        let style: WhenStyle
         if calendar.isDate(date, inSameDayAs: now) {
-            f.dateFormat = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale)
+            style = .time
         } else if calendar.component(.year, from: date) == calendar.component(.year, from: now) {
-            f.dateFormat = DateFormatter.dateFormat(fromTemplate: "MMMd", options: 0, locale: locale)
+            style = .monthDay
         } else {
-            f.dateStyle = .short; f.timeStyle = .none
+            style = .numericDate
         }
-        return f.string(from: date)
+        return whenFormatter(style, calendar: calendar, locale: locale).string(from: date)
+    }
+
+    enum WhenStyle: Hashable { case time, monthDay, numericDate }
+
+    private struct WhenFormatterKey: Hashable {
+        let style: WhenStyle
+        let calendar: Calendar
+        let locale: Locale
+    }
+
+    private static let whenFormatters = Mutex<[WhenFormatterKey: DateFormatter]>([:])
+
+    /// One configured formatter per style, calendar and locale: building a
+    /// `DateFormatter` costs far more than using one, and the table asks for
+    /// every row. A formatter is never changed after it is stored.
+    static func whenFormatter(_ style: WhenStyle, calendar: Calendar, locale: Locale) -> DateFormatter {
+        let key = WhenFormatterKey(style: style, calendar: calendar, locale: locale)
+        return whenFormatters.withLock { cache in
+            if let formatter = cache[key] { return formatter }
+            let f = DateFormatter()
+            f.calendar = calendar; f.timeZone = calendar.timeZone; f.locale = locale
+            switch style {
+            case .time: f.dateFormat = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale)
+            case .monthDay: f.dateFormat = DateFormatter.dateFormat(fromTemplate: "MMMd", options: 0, locale: locale)
+            case .numericDate: f.dateStyle = .short; f.timeStyle = .none
+            }
+            // Calendars and locales are few in practice; never grow unbounded.
+            if cache.count >= 24 { cache.removeAll() }
+            cache[key] = f
+            return f
+        }
     }
 
     /// Stable: rows with equal keys keep their input order in both directions.
@@ -278,6 +309,8 @@ struct TestResultsTableView: View {
     }
 
     var body: some View {
+        // Filtered and sorted once per render.
+        let rows = self.rows
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("RESULTS").font(ORBFont.caption.weight(.bold)).foregroundStyle(.secondary)
@@ -293,8 +326,14 @@ struct TestResultsTableView: View {
                 .pickerStyle(.menu).fixedSize()
             }
             header
-            ForEach(rows) { r in
-                row(r)
+            // Lazy: the overview scrolls, and "Show all" can hold thousands
+            // of rows. Same spacing and width as the enclosing stack.
+            if !rows.isEmpty {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(rows) { r in
+                        row(r)
+                    }
+                }
             }
             DisclosureGroup("What do these results mean?") { TestVerdictLegend().padding(.top, 6) }
                 .font(ORBFont.footnote)
