@@ -160,17 +160,20 @@ package actor MCPRegistry {
         try parseStandardConfigReport(text).configs
     }
 
-    /// Import result: the local (stdio) servers ORB can run, plus one plain
-    /// note per entry it skipped.
+    /// Import result: the servers ORB can run, plus one plain note per entry
+    /// it skipped or imported incompletely.
     package struct ImportReport: Equatable {
         package var configs: [MCPServerConfig]
         package var warnings: [String]
     }
 
-    /// Like `parseStandardConfig`, but a remote (URL / HTTP / SSE) entry is
-    /// skipped with a note instead of failing the whole paste, `disabled`
-    /// imports as off, and `cwd` is kept. An entry with neither a command nor
-    /// a URL is still an error, as is a paste with nothing ORB can run.
+    /// Like `parseStandardConfig`, but an entry ORB cannot run is skipped with
+    /// a note instead of failing the whole paste, `disabled` imports as off,
+    /// and `cwd` is kept. A remote (URL) entry imports as a Streamable HTTP
+    /// server; its headers are never imported, because a token belongs in the
+    /// Keychain and not in the saved configuration. An entry with neither a
+    /// command nor a URL is still an error, as is a paste with nothing ORB
+    /// can run.
     package static func parseStandardConfigReport(_ text: String) throws -> ImportReport {
         guard let root = JSONValue.parse(text)?.objectValue else {
             throw MCPError.protocolError("Configuration is not valid JSON.")
@@ -191,11 +194,31 @@ package actor MCPRegistry {
                 entry["url"] != nil || entry["serverUrl"] != nil
                 || ["http", "sse", "streamable-http", "streamablehttp"].contains(transport ?? "")
             guard let command = entry["command"]?.stringValue, !command.isEmpty else {
-                if isRemote {
-                    warnings.append("Skipped \"\(name)\": it is a remote (URL) server, and ORB only runs local command-line servers.")
+                guard isRemote else { throw MCPError.protocolError("Server \"\(name)\" is missing a \"command\".") }
+                if transport == "sse" {
+                    warnings.append(
+                        "Skipped \"\(name)\": it uses the older SSE transport, and ORB connects to remote servers over Streamable HTTP only.")
                     continue
                 }
-                throw MCPError.protocolError("Server \"\(name)\" is missing a \"command\".")
+                let address = (entry["url"]?.stringValue ?? entry["serverUrl"]?.stringValue ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                do {
+                    _ = try MCPHTTPConnection.validatedEndpoint(address)
+                } catch MCPError.launchFailed(let reason) {
+                    warnings.append("Skipped \"\(name)\": \(reason)")
+                    continue
+                } catch {
+                    warnings.append("Skipped \"\(name)\": its URL cannot be used.")
+                    continue
+                }
+                var remote = MCPServerConfig(name: name, command: "", url: address)
+                if entry["disabled"]?.boolValue == true { remote.isEnabled = false }
+                if entry["headers"]?.objectValue?.isEmpty == false {
+                    warnings.append(
+                        "Imported \"\(name)\" without its headers. If it needs a token, add it as the bearer token in the server's settings.")
+                }
+                configs.append(remote)
+                continue
             }
             var env: [String: String] = [:]
             entry["env"]?.objectValue?.forEach { key, value in
@@ -212,9 +235,7 @@ package actor MCPRegistry {
             configs.append(config)
         }
         guard !configs.isEmpty else {
-            throw MCPError.protocolError(
-                "Nothing to import: every server in this configuration is a remote (URL) server, and ORB only runs local command-line servers."
-            )
+            throw MCPError.protocolError("Nothing to import. " + warnings.joined(separator: " "))
         }
         return ImportReport(configs: configs, warnings: warnings)
     }

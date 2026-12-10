@@ -1188,19 +1188,54 @@ actor MCPConnection {
     /// Count of completed list refreshes triggered by notifications (tests).
     private(set) var listRefreshCount = 0
 
+    /// The process each list kind is being re-listed for, and the kinds a
+    /// notification arrived for while that was in flight.
+    private var listRefreshOwner: [ListKind: ObjectIdentifier] = [:]
+    private var listRefreshDirty: Set<ListKind> = []
+
+    /// One re-list per kind at a time. A server that registers its tools one
+    /// by one sends a notification for each: answering every one with its own
+    /// paginated list let them finish in any order, so an older list could
+    /// replace a newer one. A notification during a re-list asks for exactly
+    /// one more pass after it.
     private func refreshList(_ kind: ListKind, expected: Process) async {
         guard process === expected, isReady else { return }
+        let owner = ObjectIdentifier(expected)
+        if listRefreshOwner[kind] == owner {
+            listRefreshDirty.insert(kind)
+            return
+        }
+        // No pass in flight for this process (one left over from a replaced
+        // process gives up at its next check).
+        listRefreshOwner[kind] = owner
+        defer {
+            if listRefreshOwner[kind] == owner {
+                listRefreshOwner[kind] = nil
+                listRefreshDirty.remove(kind)
+            }
+        }
+        repeat {
+            listRefreshDirty.remove(kind)
+            let applied = await applyFreshList(kind)
+            guard process === expected, listRefreshOwner[kind] == owner else { return }
+            if applied { listRefreshCount += 1 }
+        } while listRefreshDirty.contains(kind)
+    }
+
+    /// False when the list failed or the process changed meanwhile.
+    private func applyFreshList(_ kind: ListKind) async -> Bool {
+        let expected = process
         switch kind {
         case .tools:
-            guard let fresh = try? await listTools(), process === expected else { return }
+            guard let fresh = try? await listTools(), process === expected else { return false }
             tools = fresh
         case .resources:
-            guard let fresh = try? await listResources(), process === expected else { return }
+            guard let fresh = try? await listResources(), process === expected else { return false }
             resources = fresh
         case .prompts:
-            guard let fresh = try? await listPrompts(), process === expected else { return }
+            guard let fresh = try? await listPrompts(), process === expected else { return false }
             prompts = fresh
         }
-        listRefreshCount += 1
+        return true
     }
 }

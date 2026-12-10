@@ -722,7 +722,7 @@ private struct MCPRemoteServerEditor: View {
         config = result.config
         token = ""
         failed = false
-        message = replacing ? "✓ Token replaced. Reconnect the server to use it." : "✓ Token saved in the Keychain."
+        message = replacing ? "✓ Token replaced. The next Agent run restarts the server with it." : "✓ Token saved in the Keychain."
     }
 }
 

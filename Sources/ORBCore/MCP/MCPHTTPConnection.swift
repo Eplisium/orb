@@ -531,20 +531,49 @@ actor MCPHTTPConnection: MCPServerConnection {
 
     private enum ListKind { case tools, resources, prompts }
 
+    /// The session generation each list kind is being re-listed for, and the
+    /// kinds a notification arrived for while that was in flight.
+    private var listRefreshOwner: [ListKind: Int] = [:]
+    private var listRefreshDirty: Set<ListKind> = []
+
+    /// One re-list per kind at a time, like the stdio connection: a
+    /// notification during a re-list asks for exactly one more pass after it,
+    /// so a burst cannot finish out of order and leave an older list in place.
     private func refresh(_ kind: ListKind, generation gen: Int) async {
         guard generation == gen, isReady else { return }
+        if listRefreshOwner[kind] == gen {
+            listRefreshDirty.insert(kind)
+            return
+        }
+        listRefreshOwner[kind] = gen
+        defer {
+            if listRefreshOwner[kind] == gen {
+                listRefreshOwner[kind] = nil
+                listRefreshDirty.remove(kind)
+            }
+        }
+        repeat {
+            listRefreshDirty.remove(kind)
+            let applied = await applyFreshList(kind, generation: gen)
+            guard generation == gen, listRefreshOwner[kind] == gen else { return }
+            if applied { listRefreshCount += 1 }
+        } while listRefreshDirty.contains(kind)
+    }
+
+    /// False when the list failed or the session changed meanwhile.
+    private func applyFreshList(_ kind: ListKind, generation gen: Int) async -> Bool {
         switch kind {
         case .tools:
-            guard let fresh = try? await listTools(generation: gen), generation == gen else { return }
+            guard let fresh = try? await listTools(generation: gen), generation == gen else { return false }
             tools = fresh
         case .resources:
-            guard let fresh = try? await listResources(generation: gen), generation == gen else { return }
+            guard let fresh = try? await listResources(generation: gen), generation == gen else { return false }
             resources = fresh
         case .prompts:
-            guard let fresh = try? await listPrompts(generation: gen), generation == gen else { return }
+            guard let fresh = try? await listPrompts(generation: gen), generation == gen else { return false }
             prompts = fresh
         }
-        listRefreshCount += 1
+        return true
     }
 
     // MARK: Helpers

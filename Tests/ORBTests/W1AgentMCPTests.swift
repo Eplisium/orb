@@ -76,7 +76,7 @@ enum AgentW1Env {
 
 @Suite("W1 agent: MCP import and settings logic (AGENT-8, AGENT-10)")
 struct W1AgentMCPSettingsLogicTests {
-    @Test("remote URL servers are skipped with a note, local ones import")
+    @Test("local and remote servers import; an unusable entry is skipped with a note")
     func mixedImport() throws {
         let json = #"""
             {"mcpServers": {
@@ -86,19 +86,52 @@ struct W1AgentMCPSettingsLogicTests {
             }}
             """#
         let report = try MCPRegistry.parseStandardConfigReport(json)
-        #expect(report.configs.map(\.name) == ["files"])
+        #expect(report.configs.map(\.name) == ["files", "http", "remote"])
         #expect(report.configs.first?.isEnabled == false)
         #expect(report.configs.first?.workingDirectory == "~/proj")
-        #expect(report.warnings.count == 2)
-        #expect(report.warnings.allSatisfy { $0.contains("remote (URL) server") })
-        // The legacy entry point imports the same local servers instead of failing.
-        #expect(try MCPRegistry.parseStandardConfig(json).map(\.name) == ["files"])
+        #expect(report.configs.first?.isRemote == false)
+        // Remote entries become Streamable HTTP servers, from `url` or `serverUrl`.
+        #expect(report.configs.dropFirst().map(\.url) == ["https://x", "https://mcp.example.com/sse"])
+        #expect(report.configs.dropFirst().allSatisfy { $0.isRemote && $0.command.isEmpty && $0.isEnabled })
+        #expect(report.warnings.isEmpty)
+        // The legacy entry point imports the same servers.
+        #expect(try MCPRegistry.parseStandardConfig(json).map(\.name) == ["files", "http", "remote"])
     }
 
-    @Test("a paste with only remote servers explains why nothing imported")
-    func onlyRemote() {
-        #expect(throws: MCPError.self) {
-            try MCPRegistry.parseStandardConfigReport(#"{"a":{"url":"https://x"}}"#)
+    @Test("a remote entry ORB cannot use is skipped with its reason; headers are never imported")
+    func remoteImportLimits() throws {
+        let json = #"""
+            {"mcpServers": {
+              "legacy": {"type": "sse", "url": "https://mcp.example.com/sse"},
+              "plain": {"url": "http://mcp.example.com/mcp"},
+              "embedded": {"url": "https://user:pw@mcp.example.com/mcp"},
+              "local": {"url": " http://localhost:8931/mcp ", "disabled": true},
+              "token": {"type": "streamable-http", "url": "https://mcp.example.com/mcp", "headers": {"Authorization": "Bearer fixture"}}
+            }}
+            """#
+        let report = try MCPRegistry.parseStandardConfigReport(json)
+        #expect(report.configs.map(\.name) == ["local", "token"])
+        #expect(report.configs.first?.url == "http://localhost:8931/mcp")
+        #expect(report.configs.first?.isEnabled == false)
+        // The token is not copied anywhere: no reference, no environment.
+        let token = try #require(report.configs.last)
+        #expect(token.bearerTokenReference == nil && token.env.isEmpty && token.secretEnv == nil)
+        #expect(try !String(data: JSONEncoder().encode(report.configs), encoding: .utf8).unsafelyUnwrapped.contains("fixture"))
+        #expect(report.warnings.count == 4)
+        #expect(report.warnings.contains { $0.hasPrefix("Skipped \"legacy\"") && $0.contains("older SSE transport") })
+        #expect(report.warnings.contains { $0.hasPrefix("Skipped \"plain\"") && $0.contains("https://") })
+        #expect(report.warnings.contains { $0.hasPrefix("Skipped \"embedded\"") && $0.contains("user name and password") })
+        #expect(report.warnings.contains { $0.hasPrefix("Imported \"token\" without its headers") })
+    }
+
+    @Test("a paste with nothing ORB can run explains why nothing imported")
+    func nothingUsable() {
+        do {
+            _ = try MCPRegistry.parseStandardConfigReport(#"{"a":{"url":"ftp://x"}, "b":{"type":"sse","url":"https://x"}}"#)
+            Issue.record("expected an error")
+        } catch {
+            #expect(error.localizedDescription.contains("Nothing to import."))
+            #expect(error.localizedDescription.contains("Skipped \"a\"") && error.localizedDescription.contains("Skipped \"b\""))
         }
         // An entry with neither a command nor a URL is still an error.
         #expect(throws: MCPError.self) {
