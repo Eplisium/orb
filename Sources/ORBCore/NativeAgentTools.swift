@@ -407,6 +407,8 @@ package enum NativeAgentTools {
         var hitVisitLimit = false
         var hitMatchLimit = false
         for case let file as URL in enumerator {
+            // Stop must end a large search at once, not after the whole walk.
+            try Task.checkCancellation()
             visited += 1
             if visited > 5_000 { hitVisitLimit = true; break }
             if matches.count >= 100 { hitMatchLimit = true; break }
@@ -439,6 +441,9 @@ package enum NativeAgentTools {
                 unreadable += 1
                 continue
             }
+            // Most files do not match: test the whole text once (with the same
+            // comparison the lines use) and split into lines only on a hit.
+            guard text.localizedCaseInsensitiveContains(query) else { continue }
             for (index, line) in numberedLines(text).enumerated() where line.localizedCaseInsensitiveContains(query) {
                 matches.append("\(file.path):\(index + 1): \(line.prefix(300))")
                 if matches.count >= 100 { hitMatchLimit = true; break }
