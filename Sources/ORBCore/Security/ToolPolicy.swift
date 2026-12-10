@@ -45,6 +45,9 @@ package struct ToolPolicy: Sendable, Equatable {
     /// MCP servers (by collision-free key, as it appears in qualified tool names)
     /// explicitly approved for this session.
     var approvedMCPServers: Set<String>
+    /// Launch inputs captured at session creation, never only a display name.
+    var approvedMCPConfigs: [MCPServerConfig] = []
+    var approvedMCPGenerations: [String: UUID] = [:]
     /// Workspace-constrained modes resolve every file path through
     /// `WorkspacePathGuard` before any file tool touches it. This boundary
     /// applies to ORB's own file tools only.
@@ -89,15 +92,15 @@ package struct ToolPolicy: Sendable, Equatable {
 
     /// Compatibility for the former two-level API: historically OP Mode also
     /// granted ORB control in Web Only. New interactive callers must use mode.
-    package static func agentSession(fullComputerAccess: Bool, mcpServers: [MCPServerConfig], opMode: Bool = false) -> ToolPolicy {
-        let policy = agentSession(mode: fullComputerAccess ? .fullComputerAccess : .webOnly, mcpServers: mcpServers, opMode: opMode)
+    package static func agentSession(fullComputerAccess: Bool, mcpServers: [MCPServerConfig], opMode: Bool = false, registry: MCPRegistry = .shared) -> ToolPolicy {
+        let policy = agentSession(mode: fullComputerAccess ? .fullComputerAccess : .webOnly, mcpServers: mcpServers, opMode: opMode, registry: registry)
         return opMode && !fullComputerAccess ? policy.adding(.orbControl) : policy
     }
 
     /// Interactive sessions grant ORB self-control only in Full access with OP.
     /// Enabled MCP servers are approved only when the mode grants MCP; each
     /// call still prompts unless approved for the run.
-    package static func agentSession(mode: AgentAccessMode, mcpServers: [MCPServerConfig], opMode: Bool = false) -> ToolPolicy {
+    package static func agentSession(mode: AgentAccessMode, mcpServers: [MCPServerConfig], opMode: Bool = false, registry: MCPRegistry = .shared) -> ToolPolicy {
         var policy: ToolPolicy
         switch mode {
         case .webOnly: policy = .webOnly
@@ -106,8 +109,10 @@ package struct ToolPolicy: Sendable, Equatable {
         }
         if opMode && mode == .fullComputerAccess { policy = policy.adding(.orbControl) }
         guard policy.capabilities.contains(.mcp) else { return policy }
+        policy.approvedMCPGenerations = registry.captureGenerations()
+        policy.approvedMCPConfigs = mcpServers.filter(\.isEnabled)
         policy.approvedMCPServers = Set(
-            mcpServers.filter(\.isEnabled).map { MCPToolNaming.serverKey($0.name) }
+            policy.approvedMCPConfigs.map { MCPToolNaming.serverKey($0.name) }
         )
         return policy
     }
@@ -127,6 +132,8 @@ package struct ToolPolicy: Sendable, Equatable {
             constrainsFilesystem: constrainsFilesystem
         )
         copy.approvedMCPServers = approvedMCPServers
+        copy.approvedMCPConfigs = approvedMCPConfigs
+        copy.approvedMCPGenerations = approvedMCPGenerations
         return copy
     }
 

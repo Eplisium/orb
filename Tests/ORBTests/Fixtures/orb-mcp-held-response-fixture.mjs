@@ -3,6 +3,7 @@ import readline from "node:readline";
 const heldMethod = process.argv[2];
 const marker = process.argv[3];
 let held;
+let identityCalls = 0;
 const lifetime = setTimeout(() => process.exit(0), 20000);
 process.stdin.on("end", () => process.exit(0));
 process.stdout.on("error", () => process.exit(0));
@@ -24,6 +25,8 @@ readline.createInterface({ input: process.stdin }).on("line", line => {
   const { id, method, params } = JSON.parse(line);
   if (id === undefined) return;
   if (method === "tools/call" && params.name === "state") return reply(id, text(held?.method ?? ""));
+  if (method === "tools/call" && params.name === "count") return reply(id, text(String(identityCalls)));
+  if (method === "tools/call" && params.name === "identity") identityCalls++;
   if (method === "tools/call" && params.name === "release") {
     reply(id, text("released"));
     if (held) {

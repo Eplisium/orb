@@ -212,6 +212,171 @@ struct MCPHeldResponseTests {
         }
     }
 
+    @Test("Run authorization cannot follow a same-name replacement", .enabled(if: Self.node != nil, "requires Node"))
+    func runAuthorizationReplacement() async throws {
+        let original = try config(holding: "none")
+        let source = MCPHeldConfigSource(original)
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                MCPConnection(config: config, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
+            })
+        let name = MCPToolNaming.qualify(server: original.name, tool: "identity")
+        await registry.startEnabledServers()
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [original], opMode: true, registry: registry)
+        let binding = await registry.bindRun(policy: policy)
+        #expect(binding.definitions.contains { $0.function.name == name })
+        var replacement = original
+        replacement.args[2] = "replacement"
+        source.replace(replacement)
+        await registry.startServer(named: original.name)
+        let result = await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)
+        #expect(result.isError, "An active run must not call the replacement")
+        #expect(!result.content.contains("replacement"))
+        await registry.shutdownAll()
+    }
+
+    @Test(
+        "Binding denies a replacement for tools and bridges, including reconnect ABA", .enabled(if: Self.node != nil, "requires Node"),
+        arguments: [false, true])
+    func runBindingReconnect(reconnectSameConfig: Bool) async throws {
+        let original = try config(holding: "none")
+        let source = MCPHeldConfigSource(original)
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                MCPConnection(config: config, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
+            })
+        await registry.startEnabledServers()
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [original], opMode: true, registry: registry)
+        let binding = await registry.bindRun(policy: policy)
+        let routes = [
+            (MCPToolNaming.qualify(server: original.name, tool: "identity"), "{}"),
+            (MCPToolNaming.readResourceTool(server: original.name), #"{"uri":"fixture://identity"}"#),
+            (MCPToolNaming.getPromptTool(server: original.name), #"{"name":"identity"}"#),
+        ]
+        for (name, args) in routes {
+            #expect(binding.definitions.contains { $0.function.name == name })
+            #expect(!(await registry.call(qualifiedName: name, argumentsJSON: args, binding: binding)).isError)
+        }
+        if reconnectSameConfig {
+            await registry.stopServer(named: original.name)
+        } else {
+            var replacement = original
+            replacement.args[2] = "replacement"
+            source.replace(replacement)
+        }
+        await registry.startServer(named: original.name)
+        for (name, args) in routes {
+            #expect((await registry.call(qualifiedName: name, argumentsJSON: args, binding: binding)).isError)
+        }
+        if !reconnectSameConfig {
+            let stalePolicyBinding = await registry.bindRun(policy: policy)
+            #expect(stalePolicyBinding.definitions.isEmpty)
+        }
+        await registry.shutdownAll()
+    }
+
+    @Test("A reconnect between policy capture and binding cannot authorize the replacement", .enabled(if: Self.node != nil, "requires Node"))
+    func reconnectBeforeRunBinding() async throws {
+        let original = try config(holding: "none")
+        let connection = MCPConnection(config: original, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
+        let registry = MCPRegistry(configProvider: { [original] }, connectionFactory: { _ in connection })
+        await registry.startEnabledServers()
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [original], opMode: true, registry: registry)
+        await registry.stopServer(named: original.name)
+        await registry.startServer(named: original.name)
+        let binding = await registry.bindRun(policy: policy)
+        let name = MCPToolNaming.qualify(server: original.name, tool: "identity")
+        #expect(!binding.definitions.contains { $0.function.name == name })
+        let result = await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)
+        #expect(result.isError)
+        let count = try await connection.callTool(name: "count", arguments: .object([:]))
+        #expect(count.content == "0")
+        let newPolicy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [original], opMode: true, registry: registry)
+        let newBinding = await registry.bindRun(policy: newPolicy)
+        #expect(newBinding.definitions.contains { $0.function.name == name })
+        #expect(!(await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: newBinding)).isError)
+        await registry.shutdownAll()
+    }
+
+    @Test("An unchanged server first started by the run's own binding stays usable", .enabled(if: Self.node != nil, "requires Node"))
+    func firstRunStartsUnchangedServer() async throws {
+        let original = try config(holding: "none")
+        let registry = MCPRegistry(
+            configProvider: { [original] },
+            connectionFactory: { MCPConnection(config: $0, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8)) })
+        // Policy is captured before the registry has loaded anything.
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [original], opMode: true, registry: registry)
+        let binding = await registry.bindRun(policy: policy)
+        let name = MCPToolNaming.qualify(server: original.name, tool: "identity")
+        #expect(binding.definitions.contains { $0.function.name == name })
+        #expect(!(await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)).isError)
+        await registry.shutdownAll()
+    }
+
+    @Test("Reconnect of the same connection actor invalidates the old run", .enabled(if: Self.node != nil, "requires Node"))
+    func runBindingSameActorReconnect() async throws {
+        let original = try config(holding: "none")
+        let connection = MCPConnection(config: original, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
+        let registry = MCPRegistry(configProvider: { [original] }, connectionFactory: { _ in connection })
+        await registry.startEnabledServers()
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [original], opMode: true, registry: registry)
+        let binding = await registry.bindRun(policy: policy)
+        let name = MCPToolNaming.qualify(server: original.name, tool: "identity")
+        #expect(!(await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)).isError)
+        await registry.stopServer(named: original.name)
+        await registry.startServer(named: original.name)
+        #expect((await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)).isError)
+        let count = try await connection.callTool(name: "count", arguments: .object([:]))
+        #expect(count.content == "0", "Stale run must not send to the reconnected process")
+        await registry.shutdownAll()
+    }
+
+    @Test("Admitted call holds reconnect until completion and discards a stale result", .enabled(if: Self.node != nil, "requires Node"))
+    func boundCallHoldsLifecycle() async throws {
+        let original = try config(holding: "tools/call")
+        let source = MCPHeldConfigSource(original)
+        let old = MCPConnection(config: original, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
+        let registry = MCPRegistry(
+            configProvider: { source.load() },
+            connectionFactory: { config in
+                config == original ? old : MCPConnection(config: config, secretStore: InMemoryCredentialStore(), requestTimeout: .seconds(8))
+            })
+        await registry.startEnabledServers()
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [original], opMode: true, registry: registry)
+        let binding = await registry.bindRun(policy: policy)
+        let name = MCPToolNaming.qualify(server: original.name, tool: "identity")
+        let call = MCPHeldTask { await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding) }
+        var restart: MCPHeldTask<Void>?
+        do {
+            try await waitForHeld("tools/call", on: old)
+            var replacement = original
+            replacement.args[1] = "none"
+            replacement.args[2] = "replacement"
+            source.replace(replacement)
+            let signal = MCPHeldWaiterSignal()
+            let task = MCPHeldTask { await registry.heldWaiter("targeted-start", name: original.name, signal: signal) }
+            restart = task
+            try await mcpHeldWait("reconnect entry") { signal.started.value == true }
+            #expect(await registry.heldWaiterBarrier(signal) == false)
+            _ = try await old.callTool(name: "release", arguments: .object([:]))
+            #expect(try await call.value().isError)
+            try await task.value()
+            #expect(signal.finished.value == true)
+            #expect((await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)).isError)
+            await registry.shutdownAll()
+        } catch {
+            call.cancel()
+            restart?.cancel()
+            await old.shutdown()
+            await call.drain()
+            await restart?.drain()
+            await registry.shutdownAll()
+            throw error
+        }
+    }
+
     @Test("Literal computed compact keys cannot impersonate their original server or tool")
     func compactLiteralImpersonation() {
         let server = String(repeating: "long-server-", count: 10)

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Owns every configured MCP server: persistence, connection lifecycle, tool
 /// aggregation, and call routing.
@@ -67,6 +68,14 @@ package actor MCPRegistry {
     }
 
     private var connections: [String: any MCPServerConnection] = [:]
+    private var connectionGenerations: [String: UUID] = [:]
+    // Synchronous run-policy capture shares this lock with lifecycle publication.
+    // Never retain credentials here: the policy separately compares launch configs.
+    private nonisolated let publishedGenerations = Mutex<[String: UUID]>([:])
+
+    nonisolated func captureGenerations() -> [String: UUID] {
+        publishedGenerations.withLock { $0 }
+    }
     /// Exact launch snapshots, not just names/UUIDs. Never log these (env may
     /// contain plaintext credentials). A replacement UUID is a new identity.
     private var connectedConfigs: [String: MCPServerConfig] = [:]
@@ -467,6 +476,7 @@ package actor MCPRegistry {
                 else {
                     connections[key] = nil
                     connectedConfigs[key] = nil
+                    publishedGenerations.withLock { $0[key] = nil }
                     lastErrors[key] = nil
                     failedConfigs[key] = nil
                     await connection.shutdown()
@@ -514,6 +524,7 @@ package actor MCPRegistry {
             if running && connectedConfigs[config.name] == config && isDesired(config) { return }
             connections[config.name] = nil
             connectedConfigs[config.name] = nil
+            publishedGenerations.withLock { $0[config.name] = nil }
             await existing.shutdown()
         }
         guard !Task.isCancelled, isDesired(config) else { return }
@@ -536,7 +547,10 @@ package actor MCPRegistry {
                 return
             }
             connections[config.name] = connection
+            let generation = UUID()
+            connectionGenerations[config.name] = generation
             connectedConfigs[config.name] = config
+            publishedGenerations.withLock { $0[config.name] = generation }
             lastErrors[config.name] = nil
             failedConfigs[config.name] = nil
         } catch {
@@ -562,6 +576,7 @@ package actor MCPRegistry {
         guard await beginWork() else { return }
         defer { endWork() }
         connectedConfigs[name] = nil
+        publishedGenerations.withLock { $0[name] = nil }
         if let existing = connections.removeValue(forKey: name) {
             await existing.shutdown()
         }
@@ -575,6 +590,7 @@ package actor MCPRegistry {
         let dying = connections
         connections.removeAll()
         connectedConfigs.removeAll()
+        publishedGenerations.withLock { $0.removeAll() }
         for (_, connection) in dying { await connection.shutdown() }
     }
 
@@ -831,6 +847,66 @@ package actor MCPRegistry {
             rows.append((config.name, connected ? tools : 0, connected, error))
         }
         return rows
+    }
+
+    // MARK: - Run-bound advertisement and dispatch
+
+    package struct RunBinding: Sendable {
+        fileprivate struct Entry: Sendable {
+            let name: String
+            let connection: any MCPServerConnection
+            let generation: UUID
+        }
+        package let definitions: [AgentToolDefinition]
+        fileprivate let entries: [String: Entry]
+    }
+
+    /// Capture the process and its launch generation, not merely its routing
+    /// name. Policy launch inputs were captured when the run was created.
+    package func bindRun(policy: ToolPolicy) async -> RunBinding {
+        guard await ensureStarted() else { return RunBinding(definitions: [], entries: [:]) }
+        var entries: [String: RunBinding.Entry] = [:]
+        for (name, connection) in connections {
+            guard let config = connectedConfigs[name], policy.approvedMCPConfigs.contains(config),
+                let generation = connectionGenerations[name],
+                // A connection live at policy capture is authorized only as that exact
+                // generation. A server absent then (first run after launch) was never
+                // authorized to be inherited; its launch config must still match.
+                policy.approvedMCPGenerations[name].map({ $0 == generation }) ?? true,
+                isCurrentConnection(connection, named: name)
+            else { continue }
+            let key = MCPToolNaming.serverKey(name)
+            // Ambiguous routing fails closed.
+            if entries[key] != nil { return RunBinding(definitions: [], entries: [:]) }
+            entries[key] = .init(name: name, connection: connection, generation: generation)
+        }
+        let definitions = await toolDefinitions().filter { definition in
+            guard policy.allowsDefinition(name: definition.function.name),
+                let key = MCPToolNaming.resolve(definition.function.name)?.server,
+                let entry = entries[key],
+                connectionGenerations[entry.name] == entry.generation,
+                isCurrentConnection(entry.connection, named: entry.name)
+            else { return false }
+            return true
+        }
+        return RunBinding(definitions: definitions, entries: entries)
+    }
+
+    package func call(qualifiedName: String, argumentsJSON: String, binding: RunBinding) async -> NativeAgentToolResult {
+        // Hold the lifecycle gate until admitted work finishes. In particular,
+        // an injected factory must not reconnect the same actor mid-dispatch.
+        guard await beginWork() else { return .init(content: "MCP call cancelled.", isError: true) }
+        defer { endWork() }
+        guard binding.definitions.contains(where: { $0.function.name == qualifiedName }),
+            let route = MCPToolNaming.resolve(qualifiedName), let entry = binding.entries[route.server],
+            connectionGenerations[entry.name] == entry.generation,
+            isCurrentConnection(entry.connection, named: entry.name)
+        else { return Self.obsoleteConnectionResult }
+        let result = await callConnected(entry.connection, named: entry.name, route: route, argumentsJSON: argumentsJSON)
+        guard connectionGenerations[entry.name] == entry.generation,
+            isCurrentConnection(entry.connection, named: entry.name)
+        else { return Self.obsoleteConnectionResult }
+        return result
     }
 
     // MARK: - Dispatch

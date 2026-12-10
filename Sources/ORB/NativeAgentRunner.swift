@@ -99,13 +99,13 @@ enum NativeAgentRunner {
         // Fold in tools published by connected MCP servers. Native tools win on
         // a name collision because the MCP names are namespaced. Every MCP
         // definition additionally requires its server to be approved.
-        let mcpDefinitions: [AgentToolDefinition]
+        let mcpBinding: MCPRegistry.RunBinding?
         if effectivePolicy.capabilities.contains(.mcp) {
-            mcpDefinitions = await MCPRegistry.shared.toolDefinitions()
-                .filter { effectivePolicy.allowsDefinition(name: $0.function.name) }
+            mcpBinding = await MCPRegistry.shared.bindRun(policy: effectivePolicy)
         } else {
-            mcpDefinitions = []
+            mcpBinding = nil
         }
+        let mcpDefinitions = mcpBinding?.definitions ?? []
         let nativeNames = Set(definitions.map(\.function.name))
         definitions += mcpDefinitions.filter { !nativeNames.contains($0.function.name) }
         // swift-format-ignore
@@ -121,8 +121,11 @@ enum NativeAgentRunner {
                 // Route namespaced calls to their MCP server, everything else to
                 // ORB's native tool implementations.
                 if MCPRegistry.isMCPTool(call.name) {
+                    guard let mcpBinding else {
+                        return .init(content: "MCP is not authorized for this run.", isError: true)
+                    }
                     let result = await MCPRegistry.shared.call(
-                        qualifiedName: call.name, argumentsJSON: call.arguments
+                        qualifiedName: call.name, argumentsJSON: call.arguments, binding: mcpBinding
                     )
                     try Task.checkCancellation()
                     return result
