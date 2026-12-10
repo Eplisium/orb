@@ -272,6 +272,17 @@ package enum NativeAgentTools {
             .standardizedFileURL
     }
 
+    /// Lines as `sed -n`, compilers and editors number them: only a line feed
+    /// ends a line, the carriage return of a CRLF pair is dropped, and a final
+    /// newline does not start another line. Splitting on `CharacterSet.newlines`
+    /// broke at CR and LF separately (doubling CRLF line numbers) and at form
+    /// feeds. The split runs on UTF-8 because "\r\n" is one `Character`.
+    static func numberedLines(_ text: String) -> [Substring] {
+        var lines = text.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false)
+        if lines.count > 1, lines.last?.isEmpty == true { lines.removeLast() }
+        return lines.map { Substring($0.last == UInt8(ascii: "\r") ? $0.dropLast() : $0) }
+    }
+
     private static func readFile(
         _ arguments: [String: Any],
         workspace: String,
@@ -309,7 +320,7 @@ package enum NativeAgentTools {
             }
         }
         let text = try String(contentsOf: url, encoding: .utf8)
-        let lines = text.components(separatedBy: .newlines)
+        let lines = numberedLines(text)
         let oneBasedOffset = arguments["offset"] as? Int ?? 1
         guard oneBasedOffset >= 1 else {
             throw ToolError.message("offset must be a positive one-based line number.")
@@ -428,7 +439,7 @@ package enum NativeAgentTools {
                 unreadable += 1
                 continue
             }
-            for (index, line) in text.components(separatedBy: .newlines).enumerated() where line.localizedCaseInsensitiveContains(query) {
+            for (index, line) in numberedLines(text).enumerated() where line.localizedCaseInsensitiveContains(query) {
                 matches.append("\(file.path):\(index + 1): \(line.prefix(300))")
                 if matches.count >= 100 { hitMatchLimit = true; break }
             }
