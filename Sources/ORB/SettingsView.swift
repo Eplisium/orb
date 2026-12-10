@@ -33,6 +33,10 @@ struct SettingsView: View {
     private var appLock = AppLock.shared
     @AppStorage(OPMode.key) private var opMode = false
     @State private var confirmOPMode = false
+    /// Older Keychain items not yet moved to secure storage. Counting them is
+    /// two Keychain queries, so it is loaded in `.task` and after a move,
+    /// never computed in `body`.
+    @State private var pendingLegacyCount = 0
     @AppStorage(AppLockPolicy.idleMinutesKey) private var idleMinutes = AppLockPolicy.defaultIdleMinutes
     @AppStorage(UpdateChecker.autoCheckKey) private var autoCheckUpdates = true
 
@@ -53,6 +57,7 @@ struct SettingsView: View {
         .frame(minWidth: 500, minHeight: 400)
         .task {
             reloadInferenceKey()
+            reloadPendingLegacyCount()
             await refreshAccount()
         }
         .onChange(of: account.hasManagementKey) { _, has in
@@ -172,6 +177,7 @@ struct SettingsView: View {
             if pendingLegacyCount > 0 {
                 Button("Move \(pendingLegacyCount) older key\(pendingLegacyCount == 1 ? "" : "s") to secure storage") {
                     KeychainSecrets.migrateAllLegacy(force: true)
+                    reloadPendingLegacyCount()
                 }
                 .buttonStyle(.bordered)
             }
@@ -221,8 +227,8 @@ struct SettingsView: View {
         }
     }
 
-    private var pendingLegacyCount: Int {
-        KeychainSecrets.pendingLegacyAccounts().count
+    private func reloadPendingLegacyCount() {
+        pendingLegacyCount = KeychainSecrets.pendingLegacyAccounts().count
     }
 
     // MARK: - Updates
@@ -569,9 +575,11 @@ struct SettingsView: View {
         let panels = AccountPanel.panelsToRefresh(
             hasInferenceKey: inference.hasKey, hasManagementKey: account.hasManagementKey
         )
-        if panels.contains(.credits) { await account.fetchCredits() }
-        if panels.contains(.activity) { await account.fetchActivity() }
-        if panels.contains(.keyInfo) { await directory.fetchKeyInfo() }
+        // Three independent requests: side by side, not one after another.
+        async let credits: Void = panels.contains(.credits) ? account.fetchCredits() : ()
+        async let activity: Void = panels.contains(.activity) ? account.fetchActivity() : ()
+        async let keyInfo: Void = panels.contains(.keyInfo) ? directory.fetchKeyInfo() : ()
+        _ = await (credits, activity, keyInfo)
     }
 
     // MARK: - Key Info (`GET /key`)

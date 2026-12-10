@@ -573,11 +573,14 @@ final class TestRunner {
             usageLedger.record(.testSuite, model: modelID, usage: usage, eventID: runEventID)
             let evaluationMode: TestEvaluationMode = projectBuild ? .projectBuild : .textResponse
             let policy: ToolPolicy = projectBuild ? .projectBuild : ToolPolicy(capabilities: [])
+            // The artifact check walks and reads the project: off the main actor.
+            let artifactChecks = await ExperimentEvaluation.artifactChecks(
+                projectDirectory: directory, scenario: scenario, evaluationMode: evaluationMode)
             let record = ExperimentEvaluation.record(
                 scenario: scenario, modelID: modelID, policy: policy, projectDirectory: directory,
                 response: response, usage: usage, completionStatus: status,
                 startedAt: started, finishedAt: Date(), errorMessage: nil,
-                evaluationMode: evaluationMode)
+                evaluationMode: evaluationMode, artifactChecks: artifactChecks)
             saveExperiment(record)
             let passed = record.verdict == .passed
             let message: String? =
@@ -628,6 +631,9 @@ final class TestRunner {
             } else {
                 lastRunSpend = .noRequest
             }
+            let evaluationMode: TestEvaluationMode = projectBuild ? .projectBuild : .textResponse
+            let artifactChecks = await ExperimentEvaluation.artifactChecks(
+                projectDirectory: directory, scenario: scenario, evaluationMode: evaluationMode)
             saveExperiment(
                 ExperimentEvaluation.record(
                     scenario: scenario, modelID: modelID,
@@ -635,7 +641,7 @@ final class TestRunner {
                     projectDirectory: directory, response: "", usage: partial,
                     completionStatus: cancelled ? .cancelled : .failed, startedAt: started,
                     finishedAt: Date(), errorMessage: message,
-                    evaluationMode: projectBuild ? .projectBuild : .textResponse))
+                    evaluationMode: evaluationMode, artifactChecks: artifactChecks))
             return TestRunResult(
                 scenarioId: scenario.id, scenarioTitle: scenario.title, category: scenario.category,
                 modelId: modelID, response: "", promptTokens: partial?.promptTokens ?? 0,

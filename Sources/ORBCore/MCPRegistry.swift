@@ -533,15 +533,20 @@ package actor MCPRegistry {
                 lastErrors[key] = nil
                 failedConfigs[key] = nil
             }
-            for config in snapshot where config.isEnabled && desired[config.name] == config {
+            // One launch per routing name: `desired` holds the first row of
+            // each, and an identical repeated row must not start it twice.
+            var launching = Set<String>()
+            let toConnect = snapshot.filter { config in
+                guard config.isEnabled, desired[config.name] == config else { return false }
                 if let name,
                     config.name != name && config.id != requestedID
                         && !previouslyLiveNames.contains(config.name) && !previouslyLiveIDs.contains(config.id)
                 {
-                    continue
+                    return false
                 }
-                await connectLocked(config)
+                return launching.insert(config.name).inserted
             }
+            await connectConcurrentlyLocked(toConnect)
             // No await between this check and returning/releasing the gate.
             // Changed configs are attempted on the next pass, never published
             // from an obsolete startup completion.
@@ -569,6 +574,41 @@ package actor MCPRegistry {
     private func isCurrentConnection(_ connection: any MCPServerConnection, named name: String) -> Bool {
         guard connections[name] === connection, let config = connectedConfigs[name] else { return false }
         return isDesired(config)
+    }
+
+    /// Most servers launched and handshaking at once. Each is a child process
+    /// (often `npx`, which may install a package first) or a network session.
+    static let maximumConcurrentStartups = 6
+
+    /// Caller holds the lifecycle gate; `configs` have distinct names.
+    ///
+    /// Servers start side by side, so launch costs the slowest handshake
+    /// rather than the sum of all of them: one after another, a server that
+    /// never answers `initialize` kept every server behind it (and the first
+    /// Agent run, which joins this pass) waiting for its full timeout.
+    ///
+    /// Each child runs `connectLocked` on this actor. The actor is reentrant,
+    /// so the children interleave only at their awaits (process launch,
+    /// handshake, discovery) and every read or write of the tables between
+    /// two awaits is still atomic. A child touches only its own name's rows.
+    /// The gate stays held until every child has finished or been cancelled.
+    private func connectConcurrentlyLocked(_ configs: [MCPServerConfig]) async {
+        guard configs.count > 1 else {
+            if let only = configs.first { await connectLocked(only) }
+            return
+        }
+        await withTaskGroup(of: Void.self) { group in
+            var remaining = configs.makeIterator()
+            var running = 0
+            while running < Self.maximumConcurrentStartups, let config = remaining.next() {
+                group.addTask { await self.connectLocked(config) }
+                running += 1
+            }
+            while await group.next() != nil {
+                guard let config = remaining.next() else { continue }
+                group.addTask { await self.connectLocked(config) }
+            }
+        }
     }
 
     /// Caller holds the lifecycle gate. Equality includes command, ordered args,

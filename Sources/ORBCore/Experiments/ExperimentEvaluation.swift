@@ -488,6 +488,20 @@ struct ArtifactChecker {
     /// index.html below this size is a stub, not a deliverable.
     static let minimumMeaningfulBytes = 200
 
+    /// Folders a package manager, a build or a tool fills, never the model's
+    /// own deliverable. They are not walked: one `npm install` is tens of
+    /// thousands of files, and reading them all froze the window for seconds
+    /// after every model in a batch.
+    static let skippedDirectories: Set<String> = [
+        "node_modules", ".git", ".build", "Pods", "target", ".venv", "venv", "__pycache__", "DerivedData", ".next", ".gradle",
+    ]
+    /// Most entries looked at before the walk stops and says so.
+    static let maximumVisitedEntries = 5_000
+    /// Most file names written into the stored check detail.
+    static let maximumListedNames = 20
+    /// A file is read only this far to decide that it is not blank.
+    static let blankProbeBytes = 64 * 1024
+
     let projectDirectory: URL
     let scenario: TestScenario
 
@@ -508,8 +522,8 @@ struct ArtifactChecker {
                 detail: "Project directory exists: \(root.path)."))
 
         // 1. At least one real file created anywhere in the directory.
-        let allFiles = Self.files(under: root)
-        let meaningful = allFiles.filter { $0.lastPathComponent != ".DS_Store" && Self.nonBlankFile($0, root: root) }
+        let survey = Self.survey(under: root)
+        let meaningful = survey.meaningful
         if meaningful.isEmpty {
             results.append(
                 ArtifactCheckResult(
@@ -518,12 +532,16 @@ struct ArtifactChecker {
                     detail: "No files were created in \(projectDirectory.path); a text-only response is not a project."
                 ))
         } else {
-            let names = meaningful.map { $0.lastPathComponent }.sorted().joined(separator: ", ")
+            let sorted = meaningful.map { $0.lastPathComponent }.sorted()
+            var names = sorted.prefix(Self.maximumListedNames).joined(separator: ", ")
+            if sorted.count > Self.maximumListedNames { names += ", and \(sorted.count - Self.maximumListedNames) more" }
+            let count = survey.truncated ? "At least \(meaningful.count)" : "\(meaningful.count)"
+            let stopped = survey.truncated ? " (stopped counting after \(Self.maximumVisitedEntries) entries)" : ""
             results.append(
                 ArtifactCheckResult(
                     name: "atLeastOneFileCreated",
                     passed: true,
-                    detail: "\(meaningful.count) file(s) created: \(names)."
+                    detail: "\(count) file(s) created\(stopped): \(names)."
                 ))
         }
 
@@ -595,32 +613,70 @@ struct ArtifactChecker {
     }
 
     private static func nonBlankFile(_ url: URL, root: URL) -> Bool {
-        guard let safe = safeRegularFile(url, root: root), let data = try? Data(contentsOf: safe), !data.isEmpty else { return false }
+        guard let safe = safeRegularFile(url, root: root) else { return false }
+        return nonBlankContents(of: safe)
+    }
+
+    /// `safe` has passed `safeRegularFile`. Same verdict as reading the whole
+    /// file, without reading a large one: printable ASCII in the first
+    /// `blankProbeBytes` settles it (valid UTF-8 text is then not blank, and
+    /// anything else counts as a binary artifact).
+    private static func nonBlankContents(of safe: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: safe) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: blankProbeBytes), !head.isEmpty else { return false }
+        if head.contains(where: { $0 > 0x20 && $0 < 0x7F }) { return true }
+        let data: Data
+        if head.count < blankProbeBytes {
+            data = head
+        } else {
+            guard let whole = try? Data(contentsOf: safe) else { return false }
+            data = whole
+        }
         if let text = String(data: data, encoding: .utf8) {
             return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
         return true // Nonempty binary artifacts are not judged semantically.
     }
 
-    static func files(under directory: URL) -> [URL] {
+    struct FileSurvey {
+        /// Regular, nonblank files inside the project, `.DS_Store` excluded.
+        var meaningful: [URL] = []
+        /// True when the walk stopped at `maximumVisitedEntries`.
+        var truncated = false
+    }
+
+    /// Walks the project once. Each file is validated once and judged from
+    /// its first bytes; `skippedDirectories` are not entered.
+    static func survey(under directory: URL) -> FileSurvey {
         let fm = FileManager.default
         guard
             let enumerator = fm.enumerator(
                 at: directory,
-                includingPropertiesForKeys: [.isRegularFileKey],
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
                 options: [],
                 errorHandler: nil
             )
-        else { return [] }
-        var files: [URL] = []
+        else { return FileSurvey() }
+        var survey = FileSurvey()
+        var visited = 0
         for case let url as URL in enumerator {
-            if let values = try? url.resourceValues(forKeys: [.isRegularFileKey]),
-                values.isRegularFile == true, safeRegularFile(url, root: directory) != nil
-            {
-                files.append(url)
+            visited += 1
+            guard visited <= maximumVisitedEntries else {
+                survey.truncated = true
+                break
             }
+            guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey]) else { continue }
+            if values.isDirectory == true {
+                if skippedDirectories.contains(url.lastPathComponent) { enumerator.skipDescendants() }
+                continue
+            }
+            guard values.isRegularFile == true, url.lastPathComponent != ".DS_Store",
+                let safe = safeRegularFile(url, root: directory), nonBlankContents(of: safe)
+            else { continue }
+            survey.meaningful.append(url)
         }
-        return files
+        return survey
     }
 }
 
@@ -629,6 +685,36 @@ struct ArtifactChecker {
 package enum ExperimentEvaluation {
     /// Bounded excerpt kept as durable evidence.
     static let responseExcerptLimit = 2_000
+
+    /// The artifact checks of one run. Walks and reads the project directory.
+    static func checkArtifacts(
+        projectDirectory: URL?, scenario: TestScenario, evaluationMode: TestEvaluationMode
+    ) -> [ArtifactCheckResult] {
+        switch evaluationMode {
+        case .projectBuild:
+            return projectDirectory.map { ArtifactChecker(projectDirectory: $0, scenario: scenario).check() }
+                ?? [
+                    ArtifactCheckResult(
+                        name: "projectDirectoryPresent", passed: false,
+                        detail: "Project-build run has no project directory.")
+                ]
+        case .textResponse:
+            return [
+                ArtifactCheckResult(
+                    name: "textResponseMode", passed: true,
+                    detail: "No artifacts required; scenario criteria have not been graded.")
+            ]
+        }
+    }
+
+    /// `checkArtifacts` off the caller's actor: the Test Suite runner is
+    /// main-actor code, and the walk is file I/O. Pass the result to
+    /// `record(artifactChecks:)`.
+    package nonisolated static func artifactChecks(
+        projectDirectory: URL?, scenario: TestScenario, evaluationMode: TestEvaluationMode
+    ) async -> [ArtifactCheckResult] {
+        checkArtifacts(projectDirectory: projectDirectory, scenario: scenario, evaluationMode: evaluationMode)
+    }
 
     /// Builds a complete record from a finished (or cancelled/failed) run.
     /// Callers must pass `.textResponse` explicitly for text-only runs;
@@ -646,25 +732,11 @@ package enum ExperimentEvaluation {
         startedAt: Date,
         finishedAt: Date,
         errorMessage: String?,
-        evaluationMode: TestEvaluationMode = .projectBuild
+        evaluationMode: TestEvaluationMode = .projectBuild,
+        artifactChecks precomputed: [ArtifactCheckResult]? = nil
     ) -> ExperimentRunRecord {
-        let artifactChecks: [ArtifactCheckResult]
-        switch evaluationMode {
-        case .projectBuild:
-            artifactChecks =
-                projectDirectory.map { ArtifactChecker(projectDirectory: $0, scenario: scenario).check() }
-                ?? [
-                    ArtifactCheckResult(
-                        name: "projectDirectoryPresent", passed: false,
-                        detail: "Project-build run has no project directory.")
-                ]
-        case .textResponse:
-            artifactChecks = [
-                ArtifactCheckResult(
-                    name: "textResponseMode", passed: true,
-                    detail: "No artifacts required; scenario criteria have not been graded.")
-            ]
-        }
+        let artifactChecks =
+            precomputed ?? checkArtifacts(projectDirectory: projectDirectory, scenario: scenario, evaluationMode: evaluationMode)
         // A project build whose artifacts all pass may honestly report a
         // denied command ("I'm unable to run the tests…"); that is not a refusal.
         let artifactsProveWork =
