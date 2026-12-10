@@ -344,6 +344,26 @@ struct MCPHeldResponseTests {
         await registry.shutdownAll()
     }
 
+    @Test("Replacing a referenced secret before binding invalidates the captured grant", .enabled(if: Self.node != nil, "requires Node"))
+    func credentialMutationBeforeRunBinding() async throws {
+        var original = try config(holding: "none")
+        original.secretEnv = ["FIXTURE_SECRET": "offline-fixture-reference"]
+        let store = InMemoryCredentialStore()
+        _ = store.saveSecret("first", forReference: "offline-fixture-reference")
+        let capturedConfig = original
+        let registry = MCPRegistry(
+            configProvider: { [capturedConfig] },
+            connectionFactory: { MCPConnection(config: $0, secretStore: store, requestTimeout: .seconds(8)) })
+        await registry.startEnabledServers()
+        let policy = ToolPolicy.agentSession(fullComputerAccess: true, mcpServers: [capturedConfig], opMode: true, registry: registry)
+        _ = store.saveSecret("second", forReference: "offline-fixture-reference")
+        let binding = await registry.bindRun(policy: policy)
+        let name = MCPToolNaming.qualify(server: original.name, tool: "identity")
+        #expect(!binding.definitions.contains { $0.function.name == name })
+        #expect((await registry.call(qualifiedName: name, argumentsJSON: "{}", binding: binding)).isError)
+        await registry.shutdownAll()
+    }
+
     @Test("Reconnect of the same connection actor invalidates the old run", .enabled(if: Self.node != nil, "requires Node"))
     func runBindingSameActorReconnect() async throws {
         let original = try config(holding: "none")

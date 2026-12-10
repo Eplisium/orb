@@ -21,6 +21,7 @@ actor MCPHTTPConnection: MCPServerConnection {
 
     private let config: MCPServerConfig
     private let secretStore: CredentialSecretStore
+    private let launchCredentials: MCPLaunchCredentials
     private let requestTimeout: Duration
     private let initializeTimeout: Duration
     /// Largest single JSON-RPC message accepted (same as the stream event cap).
@@ -58,6 +59,7 @@ actor MCPHTTPConnection: MCPServerConnection {
     ) {
         self.config = config
         self.secretStore = secretStore
+        self.launchCredentials = MCPLaunchCredentials(store: secretStore)
         self.requestTimeout = requestTimeout
         self.initializeTimeout = min(initializeTimeout, requestTimeout)
         self.maxMessageBytes = maxMessageBytes
@@ -65,6 +67,7 @@ actor MCPHTTPConnection: MCPServerConnection {
 
     var name: String { config.name }
     var isRunning: Bool { isReady }
+    nonisolated var hasCurrentLaunchCredentials: Bool { launchCredentials.isCurrent }
 
     // MARK: Lifecycle
 
@@ -137,8 +140,10 @@ actor MCPHTTPConnection: MCPServerConnection {
     private func handshake(_ gen: Int) async throws {
         endpoint = try Self.validatedEndpoint(config.url)
         bearerToken = nil
+        launchCredentials.record([])
         if let reference = config.bearerTokenReference {
-            guard let token = secretStore.secret(forReference: reference), !token.isEmpty else {
+            let stored = launchCredentials.resolving([reference]) { secretStore.secret(forReference: reference) }
+            guard let token = stored, !token.isEmpty else {
                 throw MCPError.launchFailed(
                     "could not read the bearer token of \"\(config.name)\" from the Keychain. Enter it again in MCP settings."
                 )

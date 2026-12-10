@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// What `MCPRegistry` needs from one live MCP server, whatever carries its
 /// JSON-RPC: a local process over stdio (`MCPConnection`) or a remote URL over
@@ -21,9 +22,50 @@ protocol MCPServerConnection: Actor {
     func callTool(name: String, arguments: JSONValue) async throws -> NativeAgentToolResult
     func readResource(uri: String) async throws -> String
     func getPrompt(name: String, arguments: [String: String]) async throws -> String
+    /// False once a secret this connection resolved when it launched has been
+    /// saved or deleted since: the live process or session still holds the
+    /// old value. Nonisolated so run binding can check it without suspending.
+    nonisolated var hasCurrentLaunchCredentials: Bool { get }
+}
+
+extension MCPServerConnection {
+    nonisolated var hasCurrentLaunchCredentials: Bool { true }
 }
 
 extension MCPConnection: MCPServerConnection {}
+
+/// The store revision of every secret reference a connection resolved at
+/// launch. Revisions are opaque: never a secret, never derived from one.
+final class MCPLaunchCredentials: Sendable {
+    private let changes: CredentialChanges?
+    private let recorded = Mutex<[String: UUID?]>([:])
+
+    init(store: CredentialSecretStore) { changes = store.credentialChanges }
+
+    /// Call BEFORE reading the secrets, so a replacement that races the read
+    /// leaves an older revision recorded and the launch looks stale.
+    func record(_ references: some Sequence<String>) {
+        var snapshot: [String: UUID?] = [:]
+        for reference in references { snapshot[reference] = .some(changes?.revision(for: reference)) }
+        recorded.withLock { $0 = snapshot }
+    }
+
+    /// A store without a change source cannot be observed and counts as current.
+    var isCurrent: Bool {
+        guard let changes else { return true }
+        return recorded.withLock { $0 }.allSatisfy { changes.revision(for: $0.key) == $0.value }
+    }
+
+    /// Records, reads, and reads once more when the read itself moved a
+    /// revision (the Keychain mirrors a legacy item on first read).
+    func resolving<T>(_ references: some Sequence<String>, _ read: () throws -> T) rethrows -> T {
+        record(references)
+        let first = try read()
+        if isCurrent { return first }
+        record(references)
+        return try read()
+    }
+}
 
 enum MCPServerConnections {
     /// The production connection for `config`: remote configs speak

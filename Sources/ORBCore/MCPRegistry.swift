@@ -77,10 +77,19 @@ package actor MCPRegistry {
     private var connectionGenerations: [String: UUID] = [:]
     // Synchronous run-policy capture shares this lock with lifecycle publication.
     // Never retain credentials here: the policy separately compares launch configs.
-    private nonisolated let publishedGenerations = Mutex<[String: UUID]>([:])
+    private nonisolated let publishedGenerations = Mutex<[String: PublishedConnection]>([:])
 
+    private struct PublishedConnection: Sendable {
+        let generation: UUID
+        let connection: any MCPServerConnection
+    }
+
+    /// A connection whose launch secret was replaced since is not capturable:
+    /// like a server that is not running yet, the run may only get a process
+    /// launched from its captured config with the current secret.
     nonisolated func captureGenerations() -> [String: UUID] {
         publishedGenerations.withLock { $0 }
+            .compactMapValues { $0.connection.hasCurrentLaunchCredentials ? $0.generation : nil }
     }
 
     /// Captured synchronously with the run policy, next to the generations.
@@ -568,7 +577,10 @@ package actor MCPRegistry {
         guard !Task.isCancelled, isDesired(config) else { return }
         if let existing = connections[config.name] {
             let running = await existing.isRunning
-            if running && connectedConfigs[config.name] == config && isDesired(config) { return }
+            // A replaced secret is a changed launch input the config cannot show.
+            if running && connectedConfigs[config.name] == config && isDesired(config) && existing.hasCurrentLaunchCredentials {
+                return
+            }
             _ = removeConnection(named: config.name)
             await existing.shutdown()
         }
@@ -595,7 +607,7 @@ package actor MCPRegistry {
             let generation = UUID()
             connectionGenerations[config.name] = generation
             connectedConfigs[config.name] = config
-            publishedGenerations.withLock { $0[config.name] = generation }
+            publishedGenerations.withLock { $0[config.name] = .init(generation: generation, connection: connection) }
             lastErrors[config.name] = nil
             failedConfigs[config.name] = nil
         } catch {
@@ -902,6 +914,7 @@ package actor MCPRegistry {
     /// name. Policy launch inputs were captured when the run was created.
     package func bindRun(policy: ToolPolicy) async -> RunBinding {
         guard await ensureStarted() else { return RunBinding(definitions: [], entries: [:]) }
+        await relaunchServersWithReplacedSecrets()
         let configRevisions = configRevisionProvider()
         var entries: [String: RunBinding.Entry] = [:]
         for (name, connection) in connections {
@@ -914,6 +927,8 @@ package actor MCPRegistry {
                 // generation. A server absent then (first run after launch) was never
                 // authorized to be inherited; its launch config must still match.
                 policy.approvedMCPGenerations[name].map({ $0 == generation }) ?? true,
+                // The live process must not hold a secret replaced since launch.
+                connection.hasCurrentLaunchCredentials,
                 isCurrentConnection(connection, named: name)
             else { continue }
             let key = MCPToolNaming.serverKey(name)
@@ -931,6 +946,20 @@ package actor MCPRegistry {
             return true
         }
         return RunBinding(definitions: definitions, entries: entries)
+    }
+
+    /// A process still holding a replaced secret is never bound. Relaunch it
+    /// here, once, so the server is not silently missing from every run until
+    /// the user reconnects. A run that captured the old process still gets
+    /// nothing from it: the relaunch has a new generation.
+    private func relaunchServersWithReplacedSecrets() async {
+        guard connections.values.contains(where: { !$0.hasCurrentLaunchCredentials }) else { return }
+        guard await beginWork() else { return }
+        defer { endWork() }
+        for (name, connection) in connections where !connection.hasCurrentLaunchCredentials {
+            guard connections[name] === connection, let config = connectedConfigs[name] else { continue }
+            await connectLocked(config)
+        }
     }
 
     package func call(qualifiedName: String, argumentsJSON: String, binding: RunBinding) async -> NativeAgentToolResult {

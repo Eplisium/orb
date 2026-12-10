@@ -330,6 +330,7 @@ actor MCPConnection {
     /// Injected secret store used to resolve `secretEnv` references at launch.
     /// Production uses the Keychain-backed store; tests inject fakes.
     private let secretStore: CredentialSecretStore
+    private let launchCredentials: MCPLaunchCredentials
     private var process: Process?
     /// Process presence is transport liveness, not completed discovery. The
     /// initiating caller owns this identity; later callers only own waiters.
@@ -392,12 +393,14 @@ actor MCPConnection {
     ) {
         self.config = config
         self.secretStore = secretStore
+        self.launchCredentials = MCPLaunchCredentials(store: secretStore)
         self.requestTimeout = requestTimeout
         self.initializeTimeout = min(initializeTimeout, requestTimeout)
     }
 
     var name: String { config.name }
     var isRunning: Bool { process?.isRunning ?? false }
+    nonisolated var hasCurrentLaunchCredentials: Bool { launchCredentials.isCurrent }
 
     // MARK: Environment resolution
 
@@ -532,11 +535,13 @@ actor MCPConnection {
 
         let environment: [String: String]
         do {
-            environment = try Self.resolvedEnvironment(
-                base: ProcessInfo.processInfo.environment,
-                config: config,
-                store: secretStore
-            )
+            environment = try launchCredentials.resolving((config.secretEnv ?? [:]).values) {
+                try Self.resolvedEnvironment(
+                    base: ProcessInfo.processInfo.environment,
+                    config: config,
+                    store: secretStore
+                )
+            }
         } catch let error as MCPEnvironmentError {
             throw MCPError.launchFailed(error.localizedDescription)
         }
