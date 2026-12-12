@@ -4,6 +4,8 @@ All notable changes to ORB are listed here. The format is based on [Keep a Chang
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-12
+
 Fixes from the December 2026 backend audit.
 
 ### Changed
@@ -161,5 +163,6 @@ First public release under the MIT license.
 - API key management, credits and activity, chat playground.
 - First native function-calling agent, MCP support, conversation store, streaming and Markdown rendering, and the `StreamPublishCoalescer`.
 
+[1.3.1]: https://github.com/Eplisium/orb/releases/tag/v1.3.1
 [1.3.0]: https://github.com/Eplisium/orb/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Eplisium/orb/releases/tag/v1.2.0
