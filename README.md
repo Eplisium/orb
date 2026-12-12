@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/Eplisium/orb/actions/workflows/ci.yml"><img src="https://github.com/Eplisium/orb/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/macOS-15%2B-purple?logo=apple" alt="macOS 15+">
-  <img src="https://img.shields.io/badge/Swift-5.9%2B-orange?logo=swift" alt="Swift 5.9+">
+  <img src="https://img.shields.io/badge/Swift-6.2%2B-orange?logo=swift" alt="Swift 6.2+">
   <img src="https://img.shields.io/badge/SwiftUI-native-blue" alt="SwiftUI">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT License"></a>
 </p>
@@ -38,7 +38,7 @@
 - **Browse every OpenRouter model.** Search the public catalog, filter by modality and capability, sort by price, context, release date, or benchmark scores, and compare models side by side. Each model shows pricing, supported parameters, benchmarks, and its per-provider endpoints (uptime, quantization, and latency and throughput where OpenRouter reports them). Favorites and notes stay on your Mac. No API key needed.
 - **Chat with any model.** Responses stream as rendered Markdown with code, tables, and reasoning shown inline. Attach images and files, tune temperature, reasoning effort, and provider routing, and watch tokens, cost, and context use live. Sessions can be searched, pinned, branched, and exported.
 - **Run a native agent.** ORB drives its own tool loop against OpenRouter: web search and fetch, file tools, shell commands, AppleScript, screenshots, and mouse and keyboard control. Choose Web Only, Workspace Files, or Full Computer Access; available tools depend on the mode, and tool calls appear in the transcript.
-- **Connect MCP servers.** Add local stdio Model Context Protocol servers or import a standard `mcpServers` JSON file. Their tools, resources, and prompts become available to the Agent, and secret environment variables can be stored in the Keychain.
+- **Connect MCP servers.** Add local stdio Model Context Protocol servers or remote ones over Streamable HTTP, or import a standard `mcpServers` JSON file (local and remote entries). Their tools, resources, and prompts become available to the Agent. Secret environment variables and remote bearer tokens can be stored in the Keychain.
 - **Generate media.** Separate studios for images, video (jobs resume after a relaunch without being submitted again), speech and transcription, embeddings and reranking, plus your uploaded OpenRouter files. Results land in a shared Library with search, Quick Look, export, and Undo.
 - **Compare models with the Test Suite.** Run built-in project tasks and text probes across models. A project only passes when its files check out; plain text answers are marked "unverified", never passed. Paid comparison runs need your model picks and a dollar ceiling.
 - **Know what you spend.** Credits and activity (with an optional management key), plus a local usage and cost ledger with charts in Settings.
@@ -48,7 +48,7 @@
 
 ### Download
 
-Get the latest `ORB-<version>.zip` from the [Releases page](https://github.com/Eplisium/orb/releases). Each release also has a `SHA256SUMS` file (`shasum -a 256 -c SHA256SUMS`).
+Get the latest `ORB-<version>.zip` from the [Releases page](https://github.com/Eplisium/orb/releases). Each release also has `ORB-<version>.dSYM.zip` (debug symbols for crash reports; not needed to run ORB) and a `SHA256SUMS` file covering both zips (`shasum -a 256 -c SHA256SUMS --ignore-missing` checks only what you downloaded).
 
 ORB is ad-hoc signed, not notarized, so the first launch needs one extra step:
 
@@ -57,7 +57,7 @@ ORB is ad-hoc signed, not notarized, so the first launch needs one extra step:
 
 macOS treats each ad-hoc signed build as a different app, so expect Keychain and privacy prompts again after you update.
 
-Every CI run on `main` also uploads an untagged build as the **ORB-adhoc-&lt;sha&gt;** artifact on the [Actions page](https://github.com/Eplisium/orb/actions/workflows/ci.yml) (GitHub sign-in required; kept for 14 days).
+Every CI run on `main` also uploads an untagged build as the **ORB-adhoc-&lt;sha&gt;** artifact (and its symbols as **ORB-dSYM-&lt;sha&gt;**) on the [Actions page](https://github.com/Eplisium/orb/actions/workflows/ci.yml) (GitHub sign-in required; kept for 14 days).
 
 You need an [OpenRouter API key](https://openrouter.ai/settings/keys) for Chat, Agent, and Generate. The model browser works without one.
 
@@ -114,7 +114,11 @@ swift test --skip-build --no-parallel       # full offline suite, as CI runs it
 swift test --filter ToolPolicyTests         # one suite
 bash scripts/count_warnings.sh build.log    # unique warnings in a saved build log
 bash scripts/check_warnings.sh build.log    # fails if warnings exceed scripts/warnings-baseline.txt
+bash scripts/format.sh <changed files>      # apply .swift-format to what you touched
+bash scripts/lint_format.sh --summary       # swift-format findings per rule; changes nothing
 ```
+
+The tree is formatted with swift-format and CI fails on any lint finding, so run `scripts/format.sh` on your changed files before committing. Packaging, formatting, the dead-code scan and the release flow are covered in [docs/build-and-release.md](docs/build-and-release.md).
 
 Run the full suite with `--no-parallel`: several streaming tests measure wall-clock publish cadence and can fail when hundreds of tests compete for the CPU.
 
@@ -138,21 +142,22 @@ ORB_REASONING_SNAPSHOT=/tmp/reasoning.png swift test --filter ReasoningPresentat
 
 ### Continuous integration
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes and pull requests to `main`, and can also be started manually. It runs on `macos-15` with the latest stable Xcode and caches `.build`. A newer push cancels an older run only on pull requests; every `main` commit gets its own result. The steps are:
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on pushes and pull requests to `main`, and can also be started manually. It runs on the `xcode-27` runner with the latest stable Xcode and caches `.build`. A newer push cancels an older run only on pull requests; every `main` commit gets its own result. The steps are:
 
 1. A hygiene check that `Sources/` and `Tests/` contain no local tool-cache paths.
-2. `swift build --build-tests`, a unique-warning count in the job summary, and a gate that fails if the count rises above [`scripts/warnings-baseline.txt`](scripts/warnings-baseline.txt).
-3. `swift test --skip-build --no-parallel` (opt-in tests stay skipped; CI never sets the variables above).
-4. `swift build -c release`, then `build_app.sh --release --adhoc`, a bundle check (`scripts/verify_bundle.sh`), and a zipped `ORB.app` artifact.
-5. Build, test, and package logs are uploaded as an artifact, including when the run fails.
+2. `scripts/lint_format.sh --strict`: any swift-format finding fails the build.
+3. `swift build --build-tests`, a unique-warning count in the job summary, and a gate that fails if the count rises above [`scripts/warnings-baseline.txt`](scripts/warnings-baseline.txt).
+4. `swift test --skip-build --no-parallel` (opt-in tests stay skipped; CI never sets the variables above).
+5. `swift build -c release`, then `build_app.sh --release --adhoc` (stripped app plus a separate dSYM), a bundle and dSYM check (`scripts/verify_bundle.sh`), and zipped `ORB.app` and dSYM artifacts.
+6. Lint, build, test, and package logs are uploaded as an artifact, including when the run fails.
 
 ### Releases
 
-[`.github/workflows/release.yml`](.github/workflows/release.yml) runs when a `v*` tag is pushed. It checks that the tag matches `VERSION`, runs the tests, builds and packages the release configuration, and publishes a GitHub Release with `ORB-<version>.zip`, `SHA256SUMS`, and that version's [CHANGELOG](CHANGELOG.md) section as the notes (`scripts/changelog_section.sh`). Tags with a suffix (`v1.2.0-beta.1`) become pre-releases.
+[`.github/workflows/release.yml`](.github/workflows/release.yml) runs when a `v*` tag is pushed. It checks that the tag matches `VERSION`, runs the tests, builds and packages the release configuration, and publishes a GitHub Release with `ORB-<version>.zip`, `ORB-<version>.dSYM.zip`, `SHA256SUMS`, and that version's [CHANGELOG](CHANGELOG.md) section as the notes (`scripts/changelog_section.sh`). Tags with a suffix (`v1.3.0-beta.1`) become pre-releases.
 
 ```bash
 # after updating VERSION and the CHANGELOG section on main
-git tag -s v1.2.0 -m "ORB 1.2.0" && git push origin v1.2.0
+git tag -s vX.Y.Z -m "ORB X.Y.Z" && git push origin vX.Y.Z
 ```
 
 ## Known limitations
@@ -163,7 +168,7 @@ git tag -s v1.2.0 -m "ORB 1.2.0" && git push origin v1.2.0
 - Corruption recovery preserves observed database files as verified forensic copies and leaves originals in place. An incomplete backup is reported, not silently discarded. The session remains memory-only until storage is explicitly repaired; repeated launches can accumulate copies. This does not guarantee a transactionally consistent backup of concurrent writers.
 
 - **Not notarized.** Downloaded builds are ad-hoc signed and need right-click → Open. Keychain and privacy prompts come back after each update.
-- **MCP approval is per server, not per tool.** Enabling a server in Settings is its approval: its tools are offered to the Agent when Computer Access is on, and calls normally prompt unless OP Mode is enabled. There is no way to allow only some of a server's tools.
+- **MCP approval is per server, not per tool.** Enabling a server in Settings is its approval: its tools are offered to the Agent only in Full Computer Access, and calls normally prompt unless OP Mode is enabled. There is no way to allow only some of a server's tools.
 - **Agent permission levels.** The chosen access mode and workspace apply across Agent sessions, not per conversation. An old Computer Access toggle is not carried forward: without a valid new mode the Agent defaults to Web Only, and Full Computer Access must be explicitly enabled again. Workspace Files requires a selected folder that still exists when sending; if unavailable, the draft is kept. Path checks are best-effort and attachments are shared separately.
 - **Management features are read-only.** ORB can list keys, BYOK credentials, guardrails, workspaces, and similar inventory, but it can't create or rotate keys, change budgets, or assign guardrails.
 - **Responses, Messages, and batch APIs.** Adapters exist and are contract-tested, but Chat and Agent use chat completions only, and batches have no UI. Batch item success requires an explicit 2xx response status and no item error; it does not validate endpoint-specific body contents.

@@ -9,8 +9,8 @@
 #   --strict     Exit 1 when there is at least one finding (default: exit 0).
 #   --log FILE   Keep the full swift-format output in FILE.
 #
-# Uses the repository's .swift-format configuration. CI runs this as an
-# advisory (non-blocking) step; fix findings with scripts/format.sh.
+# Uses the repository's .swift-format configuration. CI runs this with
+# --strict as a blocking step; fix findings with scripts/format.sh.
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"

@@ -27,7 +27,7 @@ swift build -c release && bash build_app.sh --adhoc && open ORB.app   # optional
    bash scripts/check_warnings.sh build.log     # CI fails if warnings rise above the baseline
    ```
    Don't pipe test output through `grep` or `tail` without `pipefail`. Otherwise a failing run can look like it passed. Run the full suite serially (`--no-parallel`); a few streaming tests measure wall-clock timing. If you remove warnings, lower the numbers in `scripts/warnings-baseline.txt` in the same commit.
-2. **Format what you touch.** `bash scripts/format.sh <changed files>` applies `.swift-format`; `bash scripts/lint_format.sh --summary` reports the rest. CI reports the lint count but doesn't fail on it yet. Don't reformat files you aren't otherwise changing.
+2. **Format what you touch.** `bash scripts/format.sh <changed files>` applies `.swift-format`; `bash scripts/lint_format.sh --summary` reports the rest. CI runs the lint with `--strict`, so any finding fails the build. Don't reformat files you aren't otherwise changing.
 3. **Add tests.** Use Swift Testing (`import Testing`, `@Test`, `#expect`). For bug fixes, write a failing test first where practical.
 4. **Keep tests offline and hermetic.** Tests must never read the real Keychain, call OpenRouter with a key, or write the production database (`~/Library/Application Support/ORB`). Inject stores, clients, and transports instead. `DatabaseManager` isolates itself to a temporary database under tests. Put on-disk fixtures under `ORBTestScratch.root` (the resolved system temporary directory), never a path in your home directory.
 5. **Gate opt-in tests with traits**, not early returns, so they show as skipped:
