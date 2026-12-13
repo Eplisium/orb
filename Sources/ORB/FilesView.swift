@@ -33,6 +33,7 @@ struct FilesView: View {
             Divider()
             if showingCreations {
                 SavedCreationsLibraryView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             } else if listing.isFetchingPage && listing.files.isEmpty {
                 ProgressView("Loading remote files…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if listing.files.isEmpty {

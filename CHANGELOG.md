@@ -16,6 +16,7 @@ All notable changes to ORB are listed here. The format is based on [Keep a Chang
 - **Library and Settings:** Added date and format filtering, richer previews and quick actions. Clarified usage reporting and automatic masking of key drafts.
 
 ### Fixed
+- **Compact windows:** Keep the Test Suite header and navigation visible, and prevent the Library layout picker from covering the sort and refresh controls. Speech and Embeddings now prompt for input before estimating cost.
 - **Chat and Agent:** Cancel pending attachment sends if the destination changes, and keep session search from taking focus again when history reopens. Restored tool activity distinguishes interrupted calls from completed ones.
 - **Chat settings:** Quick controls and advanced settings now agree on the temperature and token limit sent with a request, including after reset.
 - **Studios:** Exclude batch-only transcription choices, clear stale vectors and rankings before submitting a new request, and identify the model behind the results.

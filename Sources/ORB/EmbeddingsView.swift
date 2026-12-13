@@ -180,6 +180,7 @@ struct EmbeddingsView: View {
     private var embedCostLine: String {
         let model = embeddingModels.models.first { $0.id == modelId }
         let characters = embedInputs.reduce(0) { $0 + $1.count }
+        guard characters > 0 else { return "Enter text to estimate the cost. Vectors are saved to the Library." }
         if let estimate = StudioCostEstimate.embeddings(promptPrice: model?.pricing?.prompt, characters: characters) {
             return "\(estimate.label). Vectors are saved to the Library."
         }

@@ -184,6 +184,7 @@ struct SpeechView: View {
     /// Per-character estimate from catalog pricing (STUDIO-12).
     private var speechCostLine: String {
         let characters = text.trimmingCharacters(in: .whitespacesAndNewlines).count
+        guard characters > 0 else { return "Enter text to estimate the cost. Audio is saved to the Library." }
         if let estimate = StudioCostEstimate.speech(promptPrice: selectedSpeechModel?.pricing?.prompt, characters: characters) {
             return "\(estimate.label). Audio is saved to the Library first; export is optional."
         }

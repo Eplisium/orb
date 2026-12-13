@@ -92,12 +92,17 @@ struct TestSuiteView: View {
     private let controlRadius: CGFloat = 8
 
     var body: some View {
-        HStack(spacing: 0) {
-            categorySidebar
-            Rectangle()
-                .fill(.orbSurface(0.07))
-                .frame(width: 1)
-            mainArea
+        // Let the window size the two scroll regions. The grid's ideal
+        // height must never push navigation or the run controls offscreen.
+        GeometryReader { viewport in
+            HStack(spacing: 0) {
+                categorySidebar
+                Rectangle()
+                    .fill(.orbSurface(0.07))
+                    .frame(width: 1)
+                mainArea
+            }
+            .frame(width: viewport.size.width, height: viewport.size.height, alignment: .topLeading)
         }
         .background(testBackground)
         .modifier(

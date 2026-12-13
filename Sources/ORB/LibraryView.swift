@@ -185,7 +185,7 @@ struct SavedCreationsLibraryView: View {
                     Label("Compact grid", systemImage: "square.grid.3x3").tag(LibraryLayout.compact.rawValue)
                     Label("List", systemImage: "list.bullet").tag(LibraryLayout.list.rawValue)
                 }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 112)
+                .pickerStyle(.segmented).labelsHidden().labelStyle(.iconOnly).fixedSize()
                 .accessibilityLabel("Layout").help("Large previews, compact grid or list")
                 Button {
                     Task { await store.retryMaintenance() }
