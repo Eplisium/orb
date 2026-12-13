@@ -37,6 +37,67 @@ private func freshDefaults() -> UserDefaults {
     return d
 }
 
+@Suite("Browser discovery")
+struct BrowserDiscoveryTests {
+    @Test("Recent IDs keep usage order, stale IDs disappear, and releases exclude variants and unknown dates")
+    func shelves() {
+        let catalog = [
+            browserModel(id: "a/older", created: 100), browserModel(id: "b/new", created: 200),
+            browserModel(id: "a/older:free", created: 100), browserModel(id: "b/new:batch", created: 300),
+            browserModel(id: "c/undated"),
+        ]
+        let page = BrowserDiscovery(catalog: catalog, recents: ["c/undated", "x/gone", "a/older", "c/undated"], favorites: ["b/new", "x/gone"])
+        #expect(page.recent.map(\.id) == ["c/undated", "a/older"])
+        #expect(page.favorites.map(\.id) == ["b/new"])
+        #expect(page.releases.map(\.id) == ["b/new", "a/older"])
+    }
+
+    @Test("Suggestions match capabilities, prefer another author and never compare variants of one model")
+    func suggestions() {
+        let models = [
+            browserModel(id: "a/one", params: ["tools"], created: 300), browserModel(id: "a/one:free", params: ["tools"], created: 290),
+            browserModel(id: "a/two", params: ["tools"], created: 200), browserModel(id: "b/three", params: ["tools"], created: 100),
+            browserModel(id: "b/image", outputs: ["image"], created: 400), browserModel(id: "a/other:batch", params: ["tools"], created: 500),
+        ]
+        let page = BrowserDiscovery(catalog: models, recents: [], favorites: [])
+        #expect(page.suggestions.first?.ids == ["a/one", "b/three"])
+        #expect(page.suggestions.count == 1)
+        #expect(BrowserDiscovery(catalog: Array(models.prefix(2)), recents: [], favorites: []).suggestions.isEmpty)
+    }
+
+    @Test("Video generation is separate from video input in both rows and filters")
+    func videoOutput() {
+        let model = browserModel(id: "a/clip", outputs: ["video"])
+        #expect(BrowserFilterState(capabilities: [.videoOutput]).matches(model))
+        #expect(!ModelCapability.videoInput.matches(model))
+        #expect(ModelRowFacts.make(model).capabilities.map(\.name) == ["Video output"])
+    }
+
+    @Test("Comparison columns show flat image charges and supported features, not image-input token rates")
+    func mediaComparison() throws {
+        let json = """
+            {"id":"a/paint","name":"Paint","architecture":{"input_modalities":["text"],"output_modalities":["image"]},
+             "pricing":{"prompt":"0","completion":"0","image":"0.04"}}
+            """
+        let model = try JSONDecoder().decode(ModelInfo.self, from: Data(json.utf8))
+        let column = ComparisonColumn.make(model: model, endpoints: nil)
+        #expect(column.pricingTiers.contains("Per image: $0.04"))
+        #expect(!column.pricingTiers.contains("Image in"))
+        #expect(column.capabilities == "Image output")
+        let rate = try JSONDecoder().decode(Pricing.self, from: Data(#"{"prompt":"0","completion":"0","image":"0.08"}"#.utf8))
+        let lines = model.browserPriceLines(pricing: rate, unit: .perMillion)
+        #expect(lines.map(\.title) == ["Per image"])
+        #expect(lines.map(\.value) == ["$0.08"])
+        #expect(model.browserPriceLines(pricing: nil, unit: .perMillion).isEmpty)
+    }
+
+    @Test("Zero input and a charged output are not variable or free")
+    func outputOnly() {
+        let model = browserModel(id: "a/paid", prompt: "0", completion: "0.000002")
+        #expect(ModelRowFacts.make(model).price == "$0 in · $2 out")
+    }
+}
+
 // MARK: - Compound filter logic
 
 @Suite("Phase 4 browser: compound filters")

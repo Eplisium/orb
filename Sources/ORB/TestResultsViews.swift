@@ -51,44 +51,115 @@ struct ProjectHTMLButtons: View {
     }
 }
 
-/// Per-model leaderboard from recorded experiment runs.
+/// Experiment records have wall times, not the saved result's approval-adjusted latency.
 struct ModelLeaderboardView: View {
     let rows: [ModelLeaderboardRow]
 
     var body: some View {
         if rows.isEmpty {
-            Text("No recorded runs yet.").font(ORBFont.caption).foregroundStyle(.secondary)
+            Text("No recorded runs for this mode.").orbFont(.caption).foregroundStyle(.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text("Model").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("Pass rate").frame(width: 90, alignment: .trailing)
-                    Text("Runs").frame(width: 50, alignment: .trailing)
-                    Text("Median").frame(width: 70, alignment: .trailing)
-                    Text("Known cost").frame(width: 90, alignment: .trailing)
-                }
-                .font(ORBFont.caption.weight(.semibold)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Ordered by confidence-adjusted check pass rate, not answer quality. Unverified runs are not passes. Cancellations are excluded.")
+                    .orbFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 ForEach(rows) { row in
-                    HStack {
-                        Text(shortModelName(row.modelID)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                            .help(row.modelID)
-                        Text("\(Int((row.passRate * 100).rounded()))%").frame(width: 90, alignment: .trailing)
-                            .help("\(row.passed) passed, \(row.unverified) unverified, \(row.runs - row.passed - row.unverified) failed")
-                        Text("\(row.runs)").frame(width: 50, alignment: .trailing)
-                        Text(String(format: "%.1fs", row.medianLatency)).frame(width: 70, alignment: .trailing)
-                        Text((row.unknownCostRuns > 0 ? "≥ " : "") + TestResultsTable.costText(row.knownCost, zeroAsDash: false))
-                            .frame(width: 90, alignment: .trailing)
-                            .help(row.unknownCostRuns > 0 ? "\(row.unknownCostRuns) run(s) reported no cost." : "")
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(row.modelID).orbFont(.body, weight: .medium).fixedSize(horizontal: false, vertical: true)
+                            Spacer()
+                            Text(row.passRate.formatted(.percent.precision(.fractionLength(0))) + " passed")
+                                .orbFont(.footnote, weight: .semibold).monospacedDigit()
+                        }
+                        Text(
+                            "\(row.runs) runs · \(row.passed) passed · \(row.unverified) unverified · \(row.runs - row.passed - row.unverified) failed or stopped"
+                        )
+                        let wall = row.medianLatency > 0 ? row.medianLatency.formatted(.number.precision(.significantDigits(1...3))) + " s" : "—"
+                        Text("Median wall time \(wall) · Known spend \(spend(row))")
                     }
-                    .font(ORBFont.footnote.monospacedDigit())
+                    .orbFont(.caption).monospacedDigit().accessibilityElement(children: .combine)
                 }
-                Text(
-                    "Pass rate counts only verified passes; unverified text responses are not passes and cancelled runs are left out. Ranked by a confidence-adjusted pass rate, so a single lucky run does not top many reliable ones."
-                )
-                .font(ORBFont.caption).foregroundStyle(.tertiary)
-                .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private func spend(_ row: ModelLeaderboardRow) -> String {
+        if row.unknownCostRuns == row.runs { return "—" }
+        let amount = TestResultsTable.costText(row.knownCost, zeroAsDash: false)
+        return row.unknownCostRuns > 0 ? "≥ \(amount) · \(row.unknownCostRuns) incomplete" : amount
+    }
+}
+
+struct TestRunMeasurements: View {
+    let result: TestRunResult
+
+    var body: some View {
+        FlowLayout(spacing: 10) {
+            Label("Latency " + TestResultsTable.latencyText(result.latencyMs), systemImage: "clock")
+                .help(TestResultsTable.latencyHelp(result))
+            Label("First token " + TestResultsTable.ttftText(result.ttftMs), systemImage: "bolt")
+            Label("Speed " + TestResultsTable.throughputText(result.tokensPerSec), systemImage: "speedometer")
+            Label(result.totalTokens > 0 ? "\(result.totalTokens.formatted()) tokens" : "Tokens —", systemImage: "text.word.spacing")
+            Label("Reported " + TestResultsTable.costText(result.cost), systemImage: "dollarsign.circle")
+        }
+        .orbFont(.caption, weight: .medium).monospacedDigit().foregroundStyle(.secondary)
+        Text("— means unavailable or zero/unreported cost. Spend may be partial.")
+            .orbFont(.caption).foregroundStyle(.secondary)
+    }
+}
+
+/// Show latest attempts, including explicit stop states. Legacy CompareCell
+/// drops the stop reason and can treat an unreported cost as the cheapest.
+struct TestResultsMatrix: View {
+    let results: [TestRunResult]
+
+    var body: some View {
+        let models = Set(results.map(\.modelId)).sorted()
+        let groups = Dictionary(grouping: results, by: \.scenarioId)
+        let scenarios = groups.values.compactMap { $0.first }.sorted { $0.scenarioTitle < $1.scenarioTitle }
+        if models.count < 2 {
+            Text("Run a scenario on two models to compare them.").orbFont(.footnote).foregroundStyle(.secondary)
+        } else {
+            Text("Latest loaded run per scenario and model. Highlights compare reported values from passing runs only.")
+                .orbFont(.caption).foregroundStyle(.secondary)
+            ScrollView(.horizontal) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top) {
+                        Text("Scenario").frame(width: 156, alignment: .leading)
+                        ForEach(models, id: \.self) { model in
+                            Text(model).frame(width: 180, alignment: .leading)
+                        }
+                    }
+                    .orbFont(.footnote, weight: .semibold)
+                    ForEach(scenarios) { scenario in
+                        matrixRow(scenario, rows: groups[scenario.scenarioId] ?? [], models: models)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    private func matrixRow(_ scenario: TestRunResult, rows: [TestRunResult], models: [String]) -> some View {
+        let highlights = ScenarioComparison.Highlights(rows: rows, scenarioID: scenario.scenarioId)
+        return HStack(alignment: .top) {
+            Text(scenario.scenarioTitle).frame(width: 156, alignment: .leading)
+            ForEach(models, id: \.self) { model in
+                VStack(alignment: .leading, spacing: 3) {
+                    if let cell = highlights.cells[model] {
+                        TestOutcomeLabel(result: cell)
+                        Text("\(TestResultsTable.latencyText(cell.latencyMs)) · \(TestResultsTable.costText(cell.cost))").monospacedDigit()
+                        if cell.success, cell.latencyMs == highlights.latencyMs { Text("Fastest measured") }
+                        if cell.success, cell.cost == highlights.cost { Text("Lowest reported spend") }
+                    } else {
+                        Text("No loaded run").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 180, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .orbFont(.caption)
     }
 }
 
@@ -116,22 +187,16 @@ struct ScenarioComparisonView: View {
 
     private func column(_ r: TestRunResult) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text(shortModelName(r.modelId)).font(ORBFont.footnote.weight(.semibold)).lineLimit(1)
-                    .help(r.modelId)
-                Spacer(minLength: 4)
-                TestVerdictPill(kind: .of(r))
+            Text(r.modelId).orbFont(.headline).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                TestOutcomeLabel(result: r)
+                Spacer()
+                Text(TestResultsTable.whenText(r.timestamp)).orbFont(.caption).foregroundStyle(.secondary)
             }
-            Text(
-                [
-                    TestResultsTable.costText(r.cost), TestResultsTable.latencyText(r.latencyMs),
-                    "\(r.totalTokens.formatted(.number.notation(.compactName))) tok",
-                    r.ttftMs.map { "TTFT " + TestResultsTable.ttftText($0) },
-                    r.tokensPerSec.map { TestResultsTable.throughputText($0) },
-                ]
-                .compactMap { $0 }.joined(separator: " · ")
-            )
-            .font(ORBFont.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(2)
+            TestRunMeasurements(result: r)
+            if !r.response.isEmpty, let error = r.errorMessage {
+                Text(error).orbFont(.caption).foregroundStyle(TestRunOutcome.of(r).tone)
+            }
             ScrollView {
                 Group {
                     if r.response.isEmpty {
@@ -159,6 +224,6 @@ struct ScenarioComparisonView: View {
         .background(.orbSurface(0.03), in: RoundedRectangle(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).stroke(.orbSurface(0.06), lineWidth: 1) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(shortModelName(r.modelId)), \(TestVerdictKind.of(r).label)")
+        .accessibilityLabel("\(r.modelId), \(TestRunOutcome.of(r).rawValue)")
     }
 }

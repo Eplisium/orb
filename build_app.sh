@@ -131,7 +131,7 @@ if [ "$CONFIG" = release ] && [ "$STRIP" = 1 ]; then
     echo "Stripped executable: $UNSTRIPPED_BYTES → $(stat -f %z "$EXECUTABLE") bytes"
 fi
 
-# SwiftPM resource bundles (none today) must ship next to the executable.
+# SwiftPM resource bundles (including the offline provider marks) ship in Resources.
 for resource_bundle in "$BIN_DIR"/*.bundle; do
     [ -e "$resource_bundle" ] || continue
     case "$(basename "$resource_bundle")" in

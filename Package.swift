@@ -42,6 +42,7 @@ let package = Package(
             name: "ORB",
             dependencies: ["ORBCore", "ORBDesign"],
             path: "Sources/ORB",
+            resources: [.copy("ProviderMarks")],
             swiftSettings: swift6
         ),
         .testTarget(

@@ -5,11 +5,39 @@ import SwiftUI
 
 // MARK: - Chat and Agent chrome components (Phase 5)
 
+/// Consistent keyboard-focusable hit target for conversation controls.
+struct ConversationControl: View {
+    let title: String
+    let icon: String
+    let selected: Bool
+    let action: () -> Void
+
+    init(_ title: String, icon: String, selected: Bool = false, action: @escaping () -> Void) {
+        self.title = title
+        self.icon = icon
+        self.selected = selected
+        self.action = action
+    }
+
+    var body: some View {
+        ORBIconButton(systemImage: icon, label: title, help: title, action: action)
+            .background(selected ? ORBTheme.selection : Color.clear, in: RoundedRectangle(cornerRadius: ORBMetrics.radiusSM))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 struct ConversationSearchField: View {
     @Binding var text: String
-    /// Bumped by the Conversation ▸ Search Sessions command to take focus.
-    var focusRequest: Int = 0
+    @Binding var focusRequest: Bool
     @FocusState private var focused: Bool
+
+    /// Search Sessions can reveal a hidden sidebar. Consume the command in
+    /// the parent so mounting the field again won't repeat it.
+    func consumeFocusRequest() -> Bool {
+        guard focusRequest else { return false }
+        focusRequest = false
+        return true
+    }
 
     var body: some View {
         HStack(spacing: 6) {
@@ -18,7 +46,9 @@ struct ConversationSearchField: View {
                 .textFieldStyle(.plain)
                 .font(ORBFont.footnote)
                 .focused($focused)
-                .onChange(of: focusRequest) { _, _ in focused = true }
+                .onChange(of: focusRequest, initial: true) {
+                    if consumeFocusRequest() { focused = true }
+                }
             if !text.isEmpty {
                 Button {
                     text = ""
@@ -60,7 +90,7 @@ struct ConversationSectionsList: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(spacing: 8, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(spacing: ORBMetrics.spacingXXS, pinnedViews: [.sectionHeaders]) {
                 if conversations.isEmpty {
                     EmptyConversationList(accent: accent)
                 } else if sections.isEmpty {
@@ -99,7 +129,7 @@ struct ConversationSectionsList: View {
                             }
                         } header: {
                             HStack {
-                                Text(section.title.uppercased())
+                                Text(section.title)
                                     .orbFont(size: 11, weight: .bold)
                                     .foregroundStyle(.secondary)
                                 Spacer()
@@ -133,15 +163,20 @@ struct ContextGaugeView: View {
     }
 
     var body: some View {
-        HStack(spacing: 5) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+                Image(systemName: gauge.symbol)
+                ProgressView(value: gauge.fraction).frame(width: 46).tint(tint)
+                Text(gauge.level == .normal ? gauge.summary : "\(gauge.statusWord) · \(gauge.summary)")
+                    .monospacedDigit()
+            }
+            .fixedSize()
+            Label(gauge.percentText, systemImage: gauge.symbol).monospacedDigit().fixedSize()
             Image(systemName: gauge.symbol)
-            ProgressView(value: gauge.fraction).frame(width: 46).tint(tint)
-            Text(gauge.level == .normal ? gauge.summary : "\(gauge.statusWord) · \(gauge.summary)")
-                .monospacedDigit()
         }
         .orbFont(size: 11, weight: .medium)
         .foregroundStyle(tint)
-        .help("Estimated from text length, not exact. Context window: \(gauge.contextLength) tokens.")
+        .help(gauge.accessibilityLabel)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(gauge.accessibilityLabel)
     }
@@ -211,23 +246,23 @@ struct AgentRunStatusStrip: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let s = RunStatusSummary.make(messages: messages, startedAt: startedAt, now: context.date)
-            HStack(spacing: 10) {
+            HStack(spacing: ORBMetrics.spacingXS) {
                 ProgressView().controlSize(.small)
-                Text(phaseText).font(ORBFont.footnote.weight(.semibold))
-                Text(s.text).font(ORBFont.footnote).monospacedDigit().foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(phaseText).font(ORBFont.footnote.weight(.semibold)).lineLimit(1).truncationMode(.middle).help(phaseText)
+                    Text(s.text).font(ORBFont.footnote).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
                 if s.failedToolCalls > 0 {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(ORBTheme.warning)
                         .accessibilityLabel("\(s.failedToolCalls) tool calls failed")
                 }
-                Spacer()
-                // ⌘. lives in the Conversation menu (ConversationCommands).
+                Spacer(minLength: 0)
                 Button("Cancel run", action: cancel).controlSize(.small)
                     .help("Cancel run (⌘.)")
             }
-            .padding(.horizontal, 18).padding(.vertical, 6)
+            .padding(.horizontal, ORBMetrics.spacingMD).padding(.vertical, ORBMetrics.spacingXS)
             .background(ORBTheme.accentSubtle)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("Agent running. \(s.text)")
         }
     }
 }
@@ -303,8 +338,8 @@ struct HeaderPill: View {
     }
 }
 
-/// Two-line header title column shared by Chat and Agent: it keeps a readable minimum width and
-/// claims space before the trailing controls, so "New Agent Session" no longer collapses to "New…".
+/// Give the title the flexible space; keep the mode description in help
+/// instead of a second line of permanent chrome.
 struct PlaygroundHeaderTitle: View {
     let title: String
     let subtitle: String
@@ -312,16 +347,11 @@ struct PlaygroundHeaderTitle: View {
     let rename: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: ORBMetrics.spacingXS) {
+            Image(systemName: subtitleIcon).foregroundStyle(.secondary).help(subtitle).accessibilityHidden(true)
             EditableTitle(title: title, commit: rename)
-            HStack(spacing: 5) {
-                Image(systemName: subtitleIcon)
-                Text(subtitle).lineLimit(1).truncationMode(.tail)
-            }
-            .orbFont(size: 11, weight: .medium)
-            .foregroundStyle(.secondary)
         }
-        .frame(minWidth: 130, alignment: .leading)
+        .frame(minWidth: 42, maxWidth: .infinity, alignment: .leading)
         .layoutPriority(1)
     }
 }
@@ -347,7 +377,7 @@ struct EditableTitle: View {
                 Text(title)
                     .lineLimit(1)
                     .onTapGesture(count: 2) { begin() }
-                    .help("Double-click to rename")
+                    .help("\(title) · Double-click to rename")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Double tap to rename")
                     .accessibilityAction(named: "Rename") { begin() }

@@ -268,32 +268,28 @@ private struct FullScreenImageContent: View {
 
 // MARK: - Attachment chips (user-picked files, not yet sent)
 
-struct AttachmentDraftChip: View {
-    let draft: ChatAttachmentDraft
+struct ComposerFileChip: View {
+    let name: String
+    let icon: String
+    let kind: String
     let onRemove: () -> Void
 
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: draft.iconName)
-                .orbFont(size: 11)
-            Text(draft.filename)
+        HStack(spacing: ORBMetrics.spacingXS) {
+            Image(systemName: icon).foregroundStyle(ORBTheme.accentLink).accessibilityHidden(true)
+            Text(verbatim: name)
                 .lineLimit(1)
-            Text(draft.typeLabel)
-                .orbFont(size: 11, weight: .bold)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(.orbSurface(0.08))
-                .clipShape(Capsule())
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .orbFont(size: 11, weight: .bold)
-            }
-            .buttonStyle(.plain)
+                .truncationMode(.middle)
+                .frame(maxWidth: 184, alignment: .leading)
+                .help(name)
+                .privacySensitive()
+            Text(kind).orbFont(size: 11, weight: .medium).foregroundStyle(.secondary)
+            ORBIconButton(systemImage: "xmark", label: "Remove \(name)", help: "Remove attachment", action: onRemove)
         }
-        .orbFont(size: 11, weight: .medium)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .background(Color.accentColor.opacity(0.10))
-        .clipShape(Capsule())
+        .orbFont(size: 12, weight: .medium)
+        .padding(.leading, ORBMetrics.spacingSM)
+        .padding(.trailing, ORBMetrics.spacingXXS)
+        .padding(.vertical, ORBMetrics.spacingXXS)
+        .background(.orbSurface(0.055), in: RoundedRectangle(cornerRadius: ORBMetrics.radiusMD))
     }
 }

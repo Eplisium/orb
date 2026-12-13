@@ -23,7 +23,7 @@ struct ModelRowView: View, Equatable {
     let facts: ModelRowFacts
     let isFavorite: Bool
     let isComparing: Bool
-    let anyComparing: Bool
+    let compact: Bool
     let isCopied: Bool
     var isSelected: Bool = false
     let actions: ModelRowActions
@@ -32,8 +32,10 @@ struct ModelRowView: View, Equatable {
     nonisolated static func == (lhs: ModelRowView, rhs: ModelRowView) -> Bool {
         lhs.model.id == rhs.model.id && lhs.facts == rhs.facts
             && lhs.isFavorite == rhs.isFavorite && lhs.isComparing == rhs.isComparing
-            && lhs.anyComparing == rhs.anyComparing && lhs.isCopied == rhs.isCopied
+            && lhs.compact == rhs.compact && lhs.isCopied == rhs.isCopied
             && lhs.isSelected == rhs.isSelected
+            && lhs.model.apiRoutes == rhs.model.apiRoutes
+            && lhs.model.outputModalities == rhs.model.outputModalities
     }
 
     private var handoff: Set<ModelHandoff.Destination> { ModelHandoff.available(for: model) }
@@ -61,25 +63,19 @@ struct ModelRowView: View, Equatable {
     var body: some View {
         let available = handoff
         HStack(spacing: 10) {
-            avatar(facts.avatarLetter)
+            ProviderMark(provider: model.provider, fallback: facts.avatarLetter, size: compact ? 22 : 28)
+                .help(facts.author).accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    if isFavorite {
-                        Image(systemName: "star.fill")
-                            .orbFont(size: 11)
-                            .foregroundStyle(.yellow)
-                            .accessibilityLabel("Favorite")
-                    }
-                    // Human name first; the slug follows when there is room
-                    // (never as a truncated stub) and is always in the tooltip.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 6) {
                             titleText(facts)
-                            Text(facts.slug)
-                                .orbFont(size: 11, design: .monospaced)
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
+                            Text(facts.slug).orbFont(size: 11, design: .monospaced).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        HStack(spacing: 6) {
+                            titleText(facts)
+                            Text(facts.author).font(ORBFont.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                         titleText(facts)
                     }
@@ -97,7 +93,7 @@ struct ModelRowView: View, Equatable {
                         Text("EXPIRED").orbFont(size: 11, weight: .bold).foregroundStyle(.red)
                     }
                 }
-                if let line = facts.oneLiner {
+                if !compact, let line = facts.oneLiner {
                     Text(line)
                         .font(ORBFont.caption)
                         .foregroundStyle(.secondary)
@@ -115,11 +111,11 @@ struct ModelRowView: View, Equatable {
                 .help("\(facts.context) context · \(facts.price)")
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 0)
 
             quickActions(available)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, compact ? 2 : 6)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         // One labelled, selectable element per row (model + provider +
@@ -139,6 +135,9 @@ struct ModelRowView: View, Equatable {
             }
             if available.contains(.agent) {
                 Button("Use in the Agent") { actions.agent(model) }
+            }
+            ForEach(StudioHandoff.targets(for: model)) { target in
+                Button(target.label) { StudioHandoff.open(target, modelID: model.id) }
             }
         }
         .contextMenu {
@@ -186,6 +185,13 @@ struct ModelRowView: View, Equatable {
                 }
                 .disabled(true)
             }
+            ForEach(StudioHandoff.targets(for: model)) { target in
+                Button {
+                    StudioHandoff.open(target, modelID: model.id)
+                } label: {
+                    Label(target.label, systemImage: target.icon)
+                }
+            }
             if let url = model.openRouterURL {
                 Divider()
                 Button {
@@ -197,63 +203,58 @@ struct ModelRowView: View, Equatable {
         }
     }
 
-    private func avatar(_ letter: String) -> some View {
-        let color = Self.providerColor(for: model.provider)
-        return Text(letter)
-            .orbFont(size: 13, weight: .bold, design: .rounded)
-            .foregroundStyle(color)
-            .frame(width: 30, height: 30)
-            .background(color.opacity(0.16), in: Circle())
-            .help(facts.author.isEmpty ? model.provider : facts.author)
-            .accessibilityHidden(true)
-    }
-
     private func quickActions(_ available: Set<ModelHandoff.Destination>) -> some View {
-        HStack(spacing: 8) {
-            let compareVisible = isHovered || isComparing || anyComparing
-            Button {
-                actions.toggleCompare(model)
-            } label: {
-                Image(systemName: isComparing ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(isComparing ? ORBTheme.accent : Color.secondary)
+        VStack(spacing: 2) {
+            HStack(spacing: 2) {
+                Button {
+                    actions.toggleCompare(model)
+                } label: {
+                    Image(systemName: isComparing ? "checkmark.square.fill" : "square")
+                        .foregroundStyle(isComparing ? ORBTheme.accentLink : Color.secondary)
+                        .frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(isComparing ? "Remove from compare" : "Add to compare")
+                .accessibilityLabel(isComparing ? "Remove from compare" : "Add to compare")
+                Button {
+                    actions.toggleFavorite(model)
+                } label: {
+                    Image(systemName: isFavorite ? "star.fill" : "star")
+                        .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
+                        .frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(isFavorite ? "Remove from favorites" : "Add to favorites")
+                .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
             }
-            .buttonStyle(.plain)
-            .hiddenUnless(compareVisible)
-            .help(isComparing ? "Remove from compare" : "Add to compare")
-            .accessibilityLabel(isComparing ? "Remove from compare" : "Add to compare")
+            if !compact {
+                HStack(spacing: 2) {
+                    Button {
+                        actions.chat(model)
+                    } label: {
+                        Image(systemName: "bubble.left").foregroundStyle(.secondary)
+                            .frame(width: 24, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .hiddenUnless(isHovered && available.contains(.chat))
+                    .help("Chat with this model")
+                    .accessibilityLabel("Chat with this model")
 
-            Button {
-                actions.chat(model)
-            } label: {
-                Image(systemName: "bubble.left").foregroundStyle(.secondary)
+                    Button {
+                        actions.copyID(model)
+                    } label: {
+                        Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                            .foregroundStyle(isCopied ? ORBTheme.success : Color.secondary)
+                            .frame(width: 24, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .hiddenUnless(isHovered || isCopied)
+                    .help("Copy model ID")
+                    .accessibilityLabel("Copy model ID")
+                }
             }
-            .buttonStyle(.plain)
-            .hiddenUnless(isHovered && available.contains(.chat))
-            .help("Chat with this model")
-            .accessibilityLabel("Chat with this model")
-
-            Button {
-                actions.copyID(model)
-            } label: {
-                Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                    .foregroundStyle(isCopied ? ORBTheme.success : Color.secondary)
-            }
-            .buttonStyle(.plain)
-            .hiddenUnless(isHovered || isCopied)
-            .help("Copy model ID")
-            .accessibilityLabel("Copy model ID")
-
-            Button {
-                actions.toggleFavorite(model)
-            } label: {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .foregroundStyle(isFavorite ? Color.yellow : Color.secondary.opacity(0.7))
-            }
-            .buttonStyle(.plain)
-            .help(isFavorite ? "Remove from favorites" : "Add to favorites")
-            .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
         }
-        .orbFont(size: 13)
+        .orbFont(size: 14)
     }
 
     /// Neutral glyphs, capped, with the full list in the tooltip.
@@ -276,33 +277,6 @@ struct ModelRowView: View, Equatable {
 
     private static let maxCapabilityIcons = 4
 
-    /// System palette colors cycled for providers without a hand-picked one.
-    private static let fallbackPalette: [Color] = [.blue, .green, .orange, .purple, .pink, .teal, .indigo, .mint, .cyan, .brown, .red]
-
-    /// Brand-ish colors for well-known authors; any other author gets a
-    /// stable palette slot instead of the same grey for everyone.
-    static func providerColor(for provider: String) -> Color {
-        let p = provider.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "~"))
-        if p.contains("openai") { return .green }
-        if p.contains("anthropic") { return .orange }
-        if p.contains("google") { return .blue }
-        if p.contains("meta") || p.contains("llama") { return .indigo }
-        if p.contains("mistral") { return .teal }
-        if p.contains("cohere") { return .purple }
-        if p.contains("deepseek") { return .cyan }
-        if p.contains("nvidia") { return .green }
-        if p.contains("qwen") || p.contains("alibaba") { return .red }
-        if p.contains("microsoft") { return .blue }
-        if p.contains("amazon") { return .orange }
-        if p.contains("x-ai") || p.contains("xai") || p.contains("grok") { return .gray }
-        if p.contains("perplexity") { return .teal }
-        if p.contains("nous") { return .brown }
-        if p.contains("01-ai") { return .pink }
-        if p.contains("phind") { return .indigo }
-        if p.contains("sao10k") { return .purple }
-        if p.contains("liquid") { return .cyan }
-        return fallbackPalette[ProviderPalette.slot(for: p, count: fallbackPalette.count)]
-    }
 }
 
 extension View {
@@ -345,9 +319,9 @@ struct ModelDetailView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     switch tab {
                     case .overview:
-                        descriptionSection
                         statsGrid
                         capabilitySection
+                        descriptionSection
                         benchmarksSection
                         parametersSection
                     case .providers:
@@ -360,8 +334,9 @@ struct ModelDetailView: View {
                     }
                     Spacer()
                 }
-                .padding(24)
+                .padding(ORBMetrics.spacingMD)
             }
+            .id(model.id)
         }
         .onAppear {
             notes = viewModel.db.getNotes(model.id)
@@ -379,60 +354,89 @@ struct ModelDetailView: View {
         }
     }
 
-    @ViewBuilder
-    private func detailActions(isFav: Bool, iconOnly: Bool) -> some View {
-        let chatBlocked = ModelHandoff.unavailableReason(.chat, for: model)
-        let agentBlocked = ModelHandoff.unavailableReason(.agent, for: model)
-        let row = HStack(spacing: 8) {
-            Button {
-                shell.send(.chatWithModel(model.id))
-            } label: {
-                Label("Chat", systemImage: "bubble.left")
-            }
-            .buttonStyle(.borderedProminent).tint(ORBTheme.accent)
-            .disabled(chatBlocked != nil)
-            .help(chatBlocked ?? "Start a chat with this model")
-            .accessibilityLabel("Chat with \(model.displayTitle)")
-            .accessibilityHint(chatBlocked ?? "")
-            Button {
-                shell.send(.agentWithModel(model.id))
-            } label: {
-                Label("Agent", systemImage: "wand.and.stars")
-            }
-            .disabled(agentBlocked != nil)
-            .help(agentBlocked ?? "Run this model in the Agent")
-            .accessibilityLabel("Use \(model.displayTitle) in the Agent")
-            .accessibilityHint(agentBlocked ?? "")
-            Button {
-                viewModel.toggleFavorite(model)
-            } label: {
-                Label(isFav ? "Favorited" : "Favorite", systemImage: isFav ? "star.fill" : "star")
-            }
-            .help(isFav ? "Remove from favorites" : "Add to favorites")
-            .accessibilityLabel(isFav ? "Remove \(model.name) from favorites" : "Add \(model.name) to favorites")
-            .accessibilityValue(isFav ? "Favorite" : "Not a favorite")
-            Button {
-                viewModel.copyModelId(model)
-            } label: {
-                Label(
-                    viewModel.copiedModelId == model.id ? "Copied" : "Copy ID",
-                    systemImage: viewModel.copiedModelId == model.id ? "checkmark" : "doc.on.doc")
-            }
-            .help("Copy the model ID")
-            .accessibilityLabel("Copy model ID \(model.id)")
-
-            if let url = model.openRouterURL {
+    private var detailActions: some View {
+        let available = ModelHandoff.available(for: model)
+        let targets = StudioHandoff.targets(for: model)
+        let comparing = viewModel.isComparing(model.id)
+        return FlowLayout(spacing: ORBMetrics.spacingXS) {
+            if available.contains(.chat) {
                 Button {
-                    NSWorkspace.shared.open(url)
+                    shell.send(.chatWithModel(model.id))
                 } label: {
-                    Label("Open on OpenRouter", systemImage: "safari")
+                    Label("Chat", systemImage: "bubble.left")
                 }
-                .help("Open on OpenRouter")
-                .accessibilityLabel("Open \(model.name) on OpenRouter")
+                .buttonStyle(.borderedProminent).tint(ORBTheme.accent)
+                .help("Start a chat with this model")
+                .accessibilityLabel("Chat with \(model.displayTitle)")
+                Button {
+                    shell.send(.agentWithModel(model.id))
+                } label: {
+                    Label("Agent", systemImage: "wand.and.stars")
+                }
+                .disabled(!available.contains(.agent))
+                .help(ModelHandoff.unavailableReason(.agent, for: model) ?? "Run this model in the Agent")
+                .accessibilityLabel("Use \(model.displayTitle) in the Agent")
             }
+            ForEach(targets) { target in
+                Button {
+                    StudioHandoff.open(target, modelID: model.id)
+                } label: {
+                    Label(target.label, systemImage: target.icon)
+                }
+                .help("\(target.label) with \(model.displayTitle)")
+            }
+            Button {
+                viewModel.toggleCompare(model.id)
+            } label: {
+                Label(comparing ? "In Compare" : "Compare", systemImage: comparing ? "checkmark.square.fill" : "rectangle.split.2x1")
+            }
+            .help(comparing ? "Remove from comparison" : "Add to comparison")
+            .accessibilityLabel(comparing ? "Remove from comparison" : "Add to comparison")
         }
-        .fixedSize()
-        if iconOnly { row.labelStyle(.iconOnly) } else { row }
+        .controlSize(.regular)
+    }
+
+    private func utilities(isFav: Bool) -> some View {
+        HStack(spacing: ORBMetrics.spacingXS) {
+            Button {
+                viewModel.selectModel(nil)
+            } label: {
+                Label("Discover", systemImage: "chevron.left")
+            }
+            .help("Return to model discovery")
+            Spacer(minLength: 0)
+            HStack(spacing: ORBMetrics.spacingXS) {
+                Button {
+                    viewModel.toggleFavorite(model)
+                } label: {
+                    Label(isFav ? "Favorited" : "Favorite", systemImage: isFav ? "star.fill" : "star")
+                }
+                .help(isFav ? "Remove from favorites" : "Add to favorites")
+                .accessibilityLabel(isFav ? "Remove \(model.name) from favorites" : "Add \(model.name) to favorites")
+                .accessibilityValue(isFav ? "Favorite" : "Not a favorite")
+                Button {
+                    viewModel.copyModelId(model)
+                } label: {
+                    Label(
+                        viewModel.copiedModelId == model.id ? "Copied" : "Copy ID",
+                        systemImage: viewModel.copiedModelId == model.id ? "checkmark" : "doc.on.doc")
+                }
+                .help("Copy the model ID")
+                .accessibilityLabel("Copy model ID \(model.id)")
+
+                if let url = model.openRouterURL {
+                    Button {
+                        NSWorkspace.shared.open(url)
+                    } label: {
+                        Label("Open on OpenRouter", systemImage: "safari")
+                    }
+                    .help("Open on OpenRouter")
+                    .accessibilityLabel("Open \(model.name) on OpenRouter")
+                }
+            }
+            .labelStyle(.iconOnly)
+        }
+        .buttonStyle(.borderless)
     }
 
     // MARK: Sticky header
@@ -440,25 +444,15 @@ struct ModelDetailView: View {
     private var stickyHeader: some View {
         let isFav = viewModel.favoriteIds.contains(model.id)
         return VStack(alignment: .leading, spacing: 10) {
+            utilities(isFav: isFav)
             if viewModel.selectedModel?.id == model.id, viewModel.selectionIsOutsideList {
-                HStack(spacing: 8) {
-                    Image(systemName: "eye.slash").accessibilityHidden(true)
-                    Text("Not in the current list. Kept from your last selection.")
-                        .lineLimit(2)
-                    Spacer(minLength: 4)
-                    Button("Close") { viewModel.selectModel(nil) }
-                        .controlSize(.small)
-                        .help("Clear the detail pane")
-                }
-                .font(ORBFont.caption)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(.orbSurface(0.05), in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityElement(children: .combine)
+                Label("Not in the current list", systemImage: "eye.slash")
+                    .font(ORBFont.caption).foregroundStyle(.secondary)
             }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(model.provider.uppercased())
+            HStack(spacing: 6) {
+                ProviderMark(provider: model.provider, fallback: viewModel.rowFacts(for: model, unit: priceUnit).avatarLetter, size: 20)
+                    .accessibilityHidden(true)
+                Text(model.provider.uppercased()).lineLimit(1)
                     .font(ORBFont.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 if model.isUnofficial { Text("UNOFFICIAL").font(ORBFont.caption.weight(.bold)).foregroundStyle(.orange) }
@@ -491,14 +485,7 @@ struct ModelDetailView: View {
                 .orbFont(size: 12, design: .monospaced)
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
-            // Full labels when they fit; icons (with tooltips and spoken
-            // labels) in a narrow detail column instead of clipped words.
-            ViewThatFits(in: .horizontal) {
-                detailActions(isFav: isFav, iconOnly: false)
-                detailActions(isFav: isFav, iconOnly: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .controlSize(.regular)
+            detailActions
             Picker("Section", selection: $tab) {
                 ForEach(ModelDetailTab.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -506,8 +493,8 @@ struct ModelDetailView: View {
             .labelsHidden()
             .frame(maxWidth: 360)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 14)
+        .padding(.horizontal, ORBMetrics.spacingMD)
+        .padding(.vertical, ORBMetrics.spacingSM)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.bar)
     }
@@ -524,36 +511,38 @@ struct ModelDetailView: View {
             let hasStats = EndpointPerformance.hasStats(eps)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Price and latency by provider").font(.headline)
-                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
-                    GridRow {
-                        Text("Provider"); Text("Input / \(unit.suffix)"); Text("Output / \(unit.suffix)")
-                        Text("Latency").help(hasStats ? "Median time to first token over the last 30 minutes" : EndpointPerformance.unavailableHelp)
-                        Text("Throughput").help(hasStats ? "Median output tokens per second over the last 30 minutes" : EndpointPerformance.unavailableHelp)
-                    }
-                    .font(ORBFont.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    ForEach(eps) { ep in
+                ScrollView(.horizontal) {
+                    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
                         GridRow {
-                            Text(ep.displayName).lineLimit(1)
-                            HStack(spacing: 3) {
-                                Text(PriceDisplay.perToken(ep.pricing?.prompt).map { PriceDisplay.amount(perToken: $0, unit: unit) } ?? "—")
-                                if let c = ep.rankingInputPrice, c == cheapest {
-                                    Image(systemName: "checkmark.seal.fill").foregroundStyle(ORBTheme.success)
-                                        .help("Cheapest input").accessibilityLabel("Cheapest input")
-                                }
-                            }
-                            Text(PriceDisplay.perToken(ep.pricing?.completion).map { PriceDisplay.amount(perToken: $0, unit: unit) } ?? "—")
-                            HStack(spacing: 3) {
-                                Text(EndpointPerformance.latencyText(ep.latencyLast30m) ?? "—")
-                                if let l = ep.latencyLast30m?.typical, l == fastest, eps.count > 1 {
-                                    Image(systemName: "bolt.fill").foregroundStyle(ORBTheme.success)
-                                        .help("Lowest latency").accessibilityLabel("Lowest latency")
-                                }
-                            }
-                            .help(EndpointPerformance.help(ep.latencyLast30m, unit: "ms", what: "Time to first token"))
-                            Text(EndpointPerformance.throughputText(ep.throughputLast30m) ?? "—")
-                                .help(EndpointPerformance.help(ep.throughputLast30m, unit: "tokens/s", what: "Output throughput"))
+                            Text("Provider"); Text("Input / \(unit.suffix)"); Text("Output / \(unit.suffix)")
+                            Text("Latency").help(hasStats ? "Median time to first token over the last 30 minutes" : EndpointPerformance.unavailableHelp)
+                            Text("Throughput").help(hasStats ? "Median output tokens per second over the last 30 minutes" : EndpointPerformance.unavailableHelp)
                         }
-                        .font(ORBFont.footnote)
+                        .font(ORBFont.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        ForEach(eps) { ep in
+                            GridRow {
+                                Text(ep.displayName).lineLimit(1)
+                                HStack(spacing: 3) {
+                                    Text(PriceDisplay.perToken(ep.pricing?.prompt).map { PriceDisplay.amount(perToken: $0, unit: unit) } ?? "—")
+                                    if let c = ep.rankingInputPrice, c == cheapest {
+                                        Image(systemName: "checkmark.seal.fill").foregroundStyle(ORBTheme.success)
+                                            .help("Cheapest input").accessibilityLabel("Cheapest input")
+                                    }
+                                }
+                                Text(PriceDisplay.perToken(ep.pricing?.completion).map { PriceDisplay.amount(perToken: $0, unit: unit) } ?? "—")
+                                HStack(spacing: 3) {
+                                    Text(EndpointPerformance.latencyText(ep.latencyLast30m) ?? "—")
+                                    if let l = ep.latencyLast30m?.typical, l == fastest, eps.count > 1 {
+                                        Image(systemName: "bolt.fill").foregroundStyle(ORBTheme.success)
+                                            .help("Lowest latency").accessibilityLabel("Lowest latency")
+                                    }
+                                }
+                                .help(EndpointPerformance.help(ep.latencyLast30m, unit: "ms", what: "Time to first token"))
+                                Text(EndpointPerformance.throughputText(ep.throughputLast30m) ?? "—")
+                                    .help(EndpointPerformance.help(ep.throughputLast30m, unit: "tokens/s", what: "Output throughput"))
+                            }
+                            .font(ORBFont.footnote)
+                        }
                     }
                 }
                 if !hasStats {
@@ -594,51 +583,48 @@ struct ModelDetailView: View {
         }
     }
 
-    // MARK: Stats Grid
+    // MARK: Prices and limits
 
-    @ViewBuilder
     private var statsGrid: some View {
-        // Adaptive columns: 3 across in a wide detail pane, 2 when narrow, so values like
-        // "text+image->text" and "Oct 7, 2026" are not cut to "text+im…" / "Oct 7, 2…".
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 12)], spacing: 12) {
-            StatCard(title: "Context", value: model.contextLengthFormatted, icon: "arrow.left.arrow.right", color: .blue)
-            StatCard(title: "Modality", value: model.modalityLabel, icon: "arrow.triangle.branch", color: .purple)
-
-            if let maxTokens = model.topProvider?.maxCompletionTokens {
-                StatCard(title: "Max Output", value: BrowserFormat.context(maxTokens), icon: "text.alignleft", color: .green)
-            }
-
-            if model.isFree {
-                StatCard(title: "Price", value: "Free", icon: "gift", color: .green)
-            } else {
-                if let p = PriceDisplay.perToken(model.pricing?.prompt), p > 0 {
-                    StatCard(
-                        title: "Input $/\(priceUnit.suffix)", value: PriceDisplay.amount(perToken: p, unit: priceUnit), icon: "arrow.down.circle",
-                        color: .orange)
+        let extras = model.browserPriceLines(unit: priceUnit)
+        let input = PriceDisplay.perToken(model.pricing?.prompt)
+        let output = PriceDisplay.perToken(model.pricing?.completion)
+        return VStack(alignment: .leading, spacing: ORBMetrics.spacingSM) {
+            HStack {
+                Text("Pricing and limits").font(ORBFont.headline)
+                Spacer(minLength: 0)
+                Picker("Token prices", selection: $priceUnit) {
+                    ForEach(PriceUnit.allCases) { Text($0.title).tag($0) }
                 }
-                if let c = PriceDisplay.perToken(model.pricing?.completion), c > 0 {
-                    StatCard(
-                        title: "Output $/\(priceUnit.suffix)", value: PriceDisplay.amount(perToken: c, unit: priceUnit), icon: "arrow.up.circle", color: .red)
+                .labelsHidden().fixedSize().controlSize(.small)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: ORBMetrics.spacingSM)], spacing: ORBMetrics.spacingSM) {
+                if model.isFree {
+                    StatCard(title: "Price", value: "Free")
+                } else if (input ?? 0) > 0 || (output ?? 0) > 0 || extras.isEmpty {
+                    StatCard(title: "Input / \(priceUnit.suffix)", value: tokenRate(model.pricing?.prompt))
+                    StatCard(title: "Output / \(priceUnit.suffix)", value: tokenRate(model.pricing?.completion))
                 }
-                if PriceDisplay.perToken(model.pricing?.prompt) == nil, model.pricing?.prompt != nil {
-                    StatCard(title: "Price", value: "Variable", icon: "arrow.triangle.swap", color: .orange)
+                if let context = model.contextLength, context > 0 {
+                    StatCard(title: "Context window", value: BrowserFormat.context(context))
+                        .help("\(context.formatted()) tokens")
+                }
+                if let maximum = model.topProvider?.maxCompletionTokens, maximum > 0 {
+                    StatCard(title: "Max output", value: BrowserFormat.context(maximum))
+                        .help("\(maximum.formatted()) tokens")
                 }
             }
-            ForEach(model.pricing?.extraLines(unit: priceUnit) ?? []) { line in
-                StatCard(title: line.title, value: line.value, icon: "dollarsign.circle", color: .yellow)
+            ForEach(extras) { price in
+                LabeledContent(price.title) { Text(price.value).monospacedDigit().textSelection(.enabled) }
+                    .font(ORBFont.footnote)
             }
-            StatCard(title: "Added", value: model.createdFormatted, icon: "calendar", color: .teal)
-            StatCard(title: "Knowledge", value: model.knowledgeCutoffFormatted, icon: "book.closed", color: .indigo)
-
-            if let voices = model.supportedVoices, !voices.isEmpty {
-                StatCard(title: "Voices", value: "\(voices.count) voices", icon: "speaker.wave.2", color: .pink)
-            }
-
-            if model.topProvider?.isModerated == true {
-                StatCard(title: "Moderated", value: "Yes", icon: "shield", color: .yellow)
-            }
+            pricingTiersSection
         }
-        pricingTiersSection
+    }
+
+    private func tokenRate(_ raw: String?) -> String {
+        if let amount = PriceDisplay.perToken(raw) { return PriceDisplay.amount(perToken: amount, unit: priceUnit) }
+        return raw == nil ? "Not listed" : "Variable"
     }
 
     /// Override tiers (long-context or time-window prices).
@@ -662,22 +648,37 @@ struct ModelDetailView: View {
     // MARK: Capabilities
 
     private var capabilitySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Capabilities")
-                .font(.headline)
-            FlowLayout(spacing: 6) {
-                CapabilityTag(label: "Image In", active: model.supportsImages, color: .blue)
-                CapabilityTag(label: "Video In", active: model.supportsVideoInput, color: .indigo)
-                CapabilityTag(label: "Audio In", active: model.supportsAudioInput, color: .mint)
-                CapabilityTag(label: "Files", active: model.supportsFileInput, color: .cyan)
-                CapabilityTag(label: "Image Out", active: model.supportsImageOutput, color: .pink)
-                CapabilityTag(label: "Audio Out", active: model.supportsAudioOutput, color: .mint)
-                CapabilityTag(label: "Tools", active: model.supportsTools, color: .orange)
-                CapabilityTag(label: "Reasoning", active: model.supportsReasoning, color: .purple)
-                CapabilityTag(label: "Free", active: model.isFree, color: .green)
-                if let voices = model.supportedVoices, !voices.isEmpty {
-                    CapabilityTag(label: "Voice (\(voices.count))", active: true, color: .pink)
+        VStack(alignment: .leading, spacing: ORBMetrics.spacingXS) {
+            Text("Capabilities").font(ORBFont.headline)
+            modalityRow("Accepts", model.inputModalities)
+            modalityRow("Produces", model.outputModalities)
+            if model.inputModalities.isEmpty && model.outputModalities.isEmpty {
+                LabeledContent("Modality", value: model.modalityLabel)
+            }
+            if model.supportsTools || model.supportsReasoning || model.topProvider?.isModerated == true {
+                FlowLayout(spacing: ORBMetrics.spacingXS) {
+                    if model.supportsTools { Label("Tool calling", systemImage: ModelCapability.tools.icon) }
+                    if model.supportsReasoning { Label("Reasoning", systemImage: ModelCapability.reasoning.icon) }
+                    if model.topProvider?.isModerated == true { Label("Moderated", systemImage: "shield") }
                 }
+                .foregroundStyle(ORBTheme.accentLink)
+            }
+            if let voices = model.supportedVoices, !voices.isEmpty {
+                LabeledContent("Voices", value: String(voices.count))
+            }
+            Divider()
+            LabeledContent("Added", value: model.createdFormatted)
+            LabeledContent("Knowledge cutoff", value: model.knowledgeCutoffFormatted)
+        }
+        .font(ORBFont.footnote)
+    }
+
+    @ViewBuilder
+    private func modalityRow(_ label: String, _ values: [String]) -> some View {
+        if !values.isEmpty {
+            LabeledContent(label) {
+                Text(values.map { $0.capitalized }.joined(separator: ", "))
+                    .multilineTextAlignment(.trailing).foregroundStyle(.primary)
             }
         }
     }
@@ -761,7 +762,7 @@ struct ModelDetailView: View {
             } else {
                 VStack(spacing: 6) {
                     ForEach(viewModel.endpoints) { ep in
-                        ProviderRow(endpoint: ep, unit: priceUnit)
+                        ProviderRow(model: model, endpoint: ep, unit: priceUnit)
                     }
                 }
             }
@@ -825,6 +826,7 @@ struct ModelDetailView: View {
 // MARK: - Provider Row
 
 struct ProviderRow: View {
+    let model: ModelInfo
     let endpoint: ModelEndpoint
     var unit: PriceUnit = .perMillion
 
@@ -867,20 +869,23 @@ struct ProviderRow: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                if let p = PriceDisplay.perToken(endpoint.pricing?.prompt),
+                let lines = model.browserPriceLines(pricing: endpoint.pricing, unit: unit)
+                if model.flatImageCharge(endpoint.pricing) == nil,
+                    let p = PriceDisplay.perToken(endpoint.pricing?.prompt),
                     let c = PriceDisplay.perToken(endpoint.pricing?.completion)
                 {
                     Text("\(PriceDisplay.amount(perToken: p, unit: unit)) in")
                     Text("\(PriceDisplay.amount(perToken: c, unit: unit)) out")
-                    ForEach(endpoint.pricing?.extraLines(unit: unit).prefix(2) ?? []) { line in
-                        Text("\(line.title): \(line.value)").foregroundStyle(.secondary)
-                    }
-                } else {
+                } else if lines.isEmpty {
                     Text("—")
+                }
+                ForEach(lines.prefix(2)) { line in
+                    Text("\(line.title): \(line.value)")
                 }
             }
             .orbFont(size: 11, design: .monospaced)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.primary)
+            .help(model.flatImageCharge(endpoint.pricing) != nil ? "USD per generated image" : "Input and output in USD per \(unit.suffix) tokens")
         }
         .padding(10)
         .background(.quaternary.opacity(0.3))
@@ -904,35 +909,20 @@ struct ProviderRow: View {
 
 // MARK: - Stat Card
 
-struct StatCard: View {
+private struct StatCard: View {
     let title: String
     let value: String
-    let icon: String
-    let color: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .orbFont(size: 11)
-                    .foregroundStyle(color)
-                Text(title)
-                    .orbFont(size: 11)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-            Text(value)
-                .orbFont(size: 17, weight: .semibold)
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+        VStack(alignment: .leading, spacing: ORBMetrics.spacingXXS) {
+            Text(title).font(ORBFont.caption).foregroundStyle(.secondary)
+            Text(value).orbFont(size: 17, weight: .semibold).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.8)
         }
-        .help("\(title): \(value)")
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(.orbSurface(0.04), in: RoundedRectangle(cornerRadius: ORBMetrics.cardRadius))
-        .overlay { RoundedRectangle(cornerRadius: ORBMetrics.cardRadius).stroke(.orbSurface(0.07), lineWidth: 0.5) }
+        .padding(ORBMetrics.spacingSM)
+        .background(.orbSurface(0.05), in: RoundedRectangle(cornerRadius: ORBMetrics.cardRadius))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -963,28 +953,6 @@ struct IndexVBar: View {
                 .foregroundStyle(.secondary)
         }
         .frame(width: 90)
-    }
-}
-
-// MARK: - Capability Tag
-
-struct CapabilityTag: View {
-    let label: String
-    let active: Bool
-    let color: Color
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: active ? "checkmark.circle.fill" : "xmark.circle")
-                .orbFont(size: 11)
-            Text(label)
-                .orbFont(size: 12, weight: .medium)
-        }
-        .foregroundStyle(active ? color : .secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(active ? color.opacity(0.12) : Color.gray.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 

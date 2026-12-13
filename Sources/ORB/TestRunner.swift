@@ -35,6 +35,12 @@ enum TestModelRoute: Equatable {
 /// What the Compare picker's Review/Run button would do. Pure so the
 /// Browse → Compare hand-off can never be a silent no-op (TESTS-1).
 enum TestBatchLaunchPlan: Equatable {
+    /// SwiftUI clears the editor after selection changes; the launch must
+    /// snapshot the correct input before that deferred callback runs.
+    static func instructions(_ text: String, from editorID: String?, for scenarioID: String) -> String {
+        editorID == scenarioID ? text : ""
+    }
+
     case run(scenarioID: String, modelIDs: [String], ceilingUSD: Double)
     case needsScenario
     case needsModels

@@ -39,6 +39,9 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     @State private var showSettings: Bool
     /// Width of the whole screen (the detail column); see ConversationLayout.
     @State private var screenWidth: CGFloat = 0
+    @AppStorage private var historyCollapsed: Bool
+    @State private var focusConversation = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showModelPicker = false
     @State private var modelSearchText = ""
     @State private var isPreparingAttachments = false
@@ -47,7 +50,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     /// Throttle gate: last time we issued a programmatic scroll.
     @State private var lastScrollRequest: ContinuousClock.Instant?
     @FocusState private var inputFocused: Bool
-    @State private var searchFocusRequest = 0
+    @State private var searchFocusRequest = false
     @State private var showFind = false
     @State private var findQuery = ""
     @State private var findIndex = 0
@@ -74,6 +77,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
         _pendingEdit = StudioState(wrappedValue: nil, "\(spec.storagePrefix).pendingEdit")
         _pins = LazyState(wrappedValue: ConversationPinStore(key: spec.pinKey))
         _defaultModelId = AppStorage(wrappedValue: "", spec.defaultModelKey)
+        _historyCollapsed = AppStorage(wrappedValue: false, "\(spec.storagePrefix).historyCollapsed")
     }
 
     private var spec: ConversationModeSpec { mode.spec }
@@ -110,7 +114,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
         HStack(spacing: 0) {
             // Steps aside while the inspector is open in a narrow window, so
             // the three parts never outgrow the window (ConversationLayout).
-            if ConversationLayout.showsSessionSidebar(screenWidth: screenWidth, inspectorPresented: showSettings) {
+            if historyVisible {
                 conversationSidebar
                 Rectangle()
                     .fill(.orbSurface(0.07))
@@ -139,7 +143,10 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 onError: { chatService.lastError = $0 }
             )
         }
-        .onDisappear { pasteMonitor.remove() }
+        .onDisappear {
+            pasteMonitor.remove()
+            setFocus(false)
+        }
         .task {
             chatService.activateConversation(for: spec.playgroundMode)
             if activeEdit == nil { endEdit() }
@@ -150,12 +157,12 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             viewModel.loadFavorites()
             inputFocused = true
         }
-        .onChange(of: selectedModelId) { _, newValue in
+        .onChange(of: selectedModelId) { _, _ in
             mode.modelSelectionDidChange(context)
-            // A picker change switches this session's model in place.
-            if let id = chatService.activeConversation?.id, !newValue.isEmpty {
-                chatService.switchModel(newValue, for: id)
-            }
+        }
+        .onChange(of: chatService.activeConversation?.modelId) { _, modelId in
+            // New Session can change the model without changing the session ID.
+            if let modelId { selectedModelId = modelId }
         }
         .onChange(of: chatService.activeConversation?.id) { _, _ in
             resetFollowState()
@@ -193,8 +200,11 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 PlaygroundErrorBanner(message: error, mode: spec.playgroundMode) { chatService.lastError = nil }
             }
             mode.runBanner(context)
-            messageArea
-            composer
+            VStack(spacing: 0) {
+                messageArea
+                composer
+            }
+            .frame(maxHeight: .infinity)
         }
         .inspector(isPresented: $showSettings) {
             settingsInspector.inspectorColumnWidth(
@@ -236,7 +246,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
 
     private var playgroundBackground: some View {
         ZStack {
-            Color(nsColor: .windowBackgroundColor)
+            ORBTheme.surface
             RadialGradient(
                 colors: [accent.opacity(spec.backgroundGlow), .clear],
                 center: .topTrailing,
@@ -263,7 +273,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 onNew: { newConversation() },
                 newLabel: spec.newSessionLabel,
                 newIcon: spec.newSessionIcon,
-                disabled: chatService.isStreaming,
+                disabled: chatService.isStreaming || isPreparingAttachments,
                 isSelecting: isSelectingSessions,
                 canSelect: chatService.conversations.contains { $0.mode == spec.playgroundMode },
                 onToggleSelecting: {
@@ -272,7 +282,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 }
             )
 
-            ConversationSearchField(text: $sessionQuery, focusRequest: searchFocusRequest)
+            ConversationSearchField(text: $sessionQuery, focusRequest: $searchFocusRequest)
             sessionList
             Spacer(minLength: 0)
             if isSelectingSessions { selectionBar }
@@ -285,7 +295,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             )
         }
         .frame(width: ConversationLayout.sessionSidebarWidth)
-        .background(.ultraThinMaterial.opacity(0.72))
+        .background(ORBTheme.surfaceSunken)
     }
 
     private var sessionList: some View {
@@ -299,10 +309,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             accent: accent,
             icon: spec.rowIcon,
             isRunning: { chatService.isRunning(conversationID: $0) },
-            onSelect: { conversation in
-                chatService.selectConversation(conversation)
-                selectedModelId = conversation.modelId
-            },
+            onSelect: selectSession,
             onDelete: { undoSnapshot = chatService.deleteConversationsUndoable(ids: [$0.id]).map { UndoToastItem($0) } },
             onExport: { exportConversation($0) },
             isSelecting: isSelectingSessions,
@@ -332,32 +339,62 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
 
     // MARK: - Header
 
+    private var historyVisible: Bool {
+        ConversationLayout.showsSessionSidebar(
+            screenWidth: screenWidth, inspectorPresented: showSettings,
+            collapsed: historyCollapsed, focused: focusConversation)
+    }
+
+    private func setFocus(_ enabled: Bool) {
+        guard focusConversation != enabled else { return }
+        focusConversation = enabled
+        NotificationCenter.default.post(name: ORBShell.focusConversation, object: enabled)
+    }
+
+    private func revealHistory() {
+        setFocus(false)
+        historyCollapsed = false
+        if !ConversationLayout.showsSessionSidebar(screenWidth: screenWidth, inspectorPresented: showSettings) {
+            showSettings = false
+        }
+    }
+
+    private func selectSession(_ conversation: ChatConversation) {
+        chatService.selectConversation(conversation)
+        selectedModelId = conversation.modelId
+    }
+
     private var header: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: ORBMetrics.spacingXXS) {
+            ConversationControl(historyVisible ? "Hide history" : "Show history", icon: "clock.arrow.circlepath", selected: historyVisible) {
+                if historyVisible { historyCollapsed = true } else { revealHistory() }
+            }
+            if !historyVisible {
+                ConversationControl(spec.newSessionLabel, icon: "square.and.pencil", action: newConversation)
+                    .disabled(chatService.isStreaming || isPreparingAttachments)
+            }
             PlaygroundHeaderTitle(
                 title: chatService.activeConversation?.title ?? spec.untitledTitle,
                 subtitle: spec.headerSubtitle, subtitleIcon: spec.headerSubtitleIcon
             ) { name in
                 if let id = chatService.activeConversation?.id { chatService.renameConversation(id, to: name) }
             }
-
-            Spacer(minLength: 16)
-
+            .padding(.leading, ORBMetrics.spacingXXS)
+            Spacer(minLength: ORBMetrics.spacingXXS)
             mode.headerAccessories(context)
-
-            ConversationMeterView(conversation: chatService.activeConversation)
-
-            modelPickerButton
-
-            if let conversation = chatService.activeConversation {
-                moreActionsMenu(conversation)
-            }
-
+            if let conversation = chatService.activeConversation { moreActionsMenu(conversation) }
             settingsButton
+            ConversationControl(
+                focusConversation ? "Exit focus mode" : "Focus on conversation",
+                icon: focusConversation ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                selected: focusConversation
+            ) {
+                if !focusConversation { showSettings = false }
+                setFocus(!focusConversation)
+            }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 11)
-        .background(.ultraThinMaterial.opacity(0.45))
+        .padding(.horizontal, ORBMetrics.spacingSM)
+        .padding(.vertical, ORBMetrics.spacingXS)
     }
 
     private func moreActionsMenu(_ conversation: ChatConversation) -> some View {
@@ -393,23 +430,16 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7))
         }
         .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
         .fixedSize()
         .help("More actions")
         .accessibilityLabel("More actions")
     }
 
     private var settingsButton: some View {
-        Button {
+        ConversationControl("Session settings", icon: "slider.horizontal.3", selected: showSettings) {
             showSettings.toggle()
-        } label: {
-            Image(systemName: "slider.horizontal.3")
-                .orbFont(size: 12, weight: .semibold)
-                .frame(width: 28, height: 28)
-                .background(.orbSurface(0.05))
-                .clipShape(RoundedRectangle(cornerRadius: 7))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Session settings")
         .sheet(isPresented: mode.settingsSheetIsPresented) { mode.settingsSheet(context) }
     }
 
@@ -421,31 +451,40 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             HStack(spacing: 6) {
                 Image(systemName: "cpu")
                     .foregroundStyle(accent)
-                Text(shortModelName(currentModelId))
+                Text(currentModelId.isEmpty ? "Choose model" : shortModelName(currentModelId))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Image(systemName: "chevron.down")
                     .orbFont(size: 11, weight: .bold)
                     .foregroundStyle(.tertiary)
             }
-            .orbFont(size: 11, weight: .semibold)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(.orbSurface(0.05))
-            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .orbFont(size: 12, weight: .medium)
+            .padding(.horizontal, ORBMetrics.spacingXS)
+            .frame(height: 30)
+            .background(.orbSurface(0.05), in: RoundedRectangle(cornerRadius: ORBMetrics.radiusMD))
         }
         .buttonStyle(.plain)
-        // Full name whenever it fits (sized before the title); the name only
-        // truncates where a rigid button used to push the window off-screen.
+        .frame(maxWidth: 224, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .layoutPriority(2)
-        .optionalHelp(spec.modelPickerHelp)
-        .disabled(chatService.isStreaming)
-        .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
+        .layoutPriority(1)
+        .accessibilityLabel("Choose model")
+        .accessibilityValue(currentModelId)
+        .help("\(spec.modelPickerHelp ?? "Choose a model")\n\(currentModelId)")
+        .disabled(chatService.isStreaming || isPreparingAttachments)
+        .popover(isPresented: $showModelPicker, arrowEdge: .top) {
             PlaygroundModelPicker(
                 models: viewModel.api.models,
                 favoriteIds: viewModel.favoriteIds,
-                selectedModelId: $selectedModelId,
+                // Only an explicit pick should write back to the service. A
+                // delayed selection observer could undo a newer session change.
+                selectedModelId: Binding(
+                    get: { selectedModelId },
+                    set: { modelId in
+                        selectedModelId = modelId
+                        if let id = chatService.activeConversation?.id, !modelId.isEmpty {
+                            chatService.switchModel(modelId, for: id)
+                        }
+                    }),
                 searchText: $modelSearchText,
                 toolCapableOnly: mode.toolCapableFilter,
                 defaultModelId: $defaultModelId,
@@ -482,7 +521,19 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             transcript(conversation)
         } else {
             mode.welcome(context)
+                .recentSessions(recentSessions, select: selectSession)
         }
+    }
+
+    private var recentSessions: [ChatConversation] {
+        // Respect a hidden history. A starter never carries a draft, files or
+        // an edit across sessions, and never submits anything to the model.
+        guard historyVisible, messageText.isEmpty, !mode.hasDraftAttachments,
+            !isSelectingSessions, !isPreparingAttachments, !chatService.isStreaming
+        else { return [] }
+        let sessions = chatService.conversations
+        return ConversationListModel.recentStarters(sessions, mode: spec.playgroundMode, excluding: chatService.activeConversation?.id)
+            .compactMap { id in sessions.first { $0.id == id } }
     }
 
     private func transcript(_ conversation: ChatConversation) -> some View {
@@ -493,8 +544,8 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     transcriptRows(conversation, running: conversationIsRunning, findTarget: findTarget)
-                        .frame(maxWidth: 820)
-                        .padding(.horizontal, 28)
+                        .frame(maxWidth: ConversationLayout.readingWidth)
+                        .padding(.horizontal, ORBMetrics.spacingLG)
                         .padding(.vertical, Self.transcriptPadding)
                         .frame(maxWidth: .infinity)
                 }
@@ -536,7 +587,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 follow.pause()
                 pendingFollowScroll?.cancel()
                 pendingFollowScroll = nil
-                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
+                withAnimation(ORBMotion.oneShot(.easeOut(duration: 0.2), system: reduceMotion)) { proxy.scrollTo(target, anchor: .center) }
             }
             .overlay(alignment: .topTrailing) {
                 if showFind { findBar(matchCount: findMatches.count) }
@@ -614,7 +665,7 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     private func jumpToLatestButton(_ proxy: ScrollViewProxy) -> some View {
         Button {
             follow.jumpToLatest()
-            withAnimation(.easeOut(duration: 0.2)) {
+            withAnimation(ORBMotion.oneShot(.easeOut(duration: 0.2), system: reduceMotion)) {
                 proxy.scrollTo(spec.bottomAnchorID, anchor: .bottom)
             }
         } label: {
@@ -713,38 +764,47 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
 
             composerField
 
-            let footnote = mode.composerFootnote()
-            Text(footnote.text)
-                .orbFont(size: 11)
-                .foregroundStyle(footnote.color)
+            HStack(spacing: ORBMetrics.spacingXS) {
+                let footnote = mode.composerFootnote()
+                Text(footnote.text).foregroundStyle(footnote.color).lineLimit(2)
+                Spacer(minLength: 0)
+                ConversationMeterView(conversation: chatService.activeConversation)
+                Text(ComposerKeyPolicy.hint(requireCommand: requireCommandToSend))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            .orbFont(size: 11)
+            .padding(.horizontal, ORBMetrics.spacingXXS)
         }
-        .frame(maxWidth: 820)
-        .padding(.horizontal, 24)
-        .padding(.bottom, 15)
-        .padding(.top, 8)
+        .frame(maxWidth: ConversationLayout.readingWidth)
+        .padding(.horizontal, ORBMetrics.spacingLG)
+        .padding(.bottom, ORBMetrics.spacingMD)
+        .padding(.top, ORBMetrics.spacingXS)
         .frame(maxWidth: .infinity)
+        .layoutPriority(1)
     }
 
     private var composerField: some View {
         VStack(spacing: 0) {
             TextField(composerPlaceholder, text: $messageText, axis: .vertical)
                 .textFieldStyle(.plain)
-                .orbFont(size: 13)
-                .lineLimit(1...7)
+                .orbFont(size: 15)
+                .lineLimit(2...7)
+                .accessibilityLabel(spec.playgroundMode == .agent ? "Agent task" : "Chat message")
                 .focused($inputFocused)
                 .composerCaretAtEnd(whenFocused: inputFocused)
-                .padding(.horizontal, 14)
-                .padding(.top, 12)
-                .padding(.bottom, 9)
+                .padding(.horizontal, ORBMetrics.spacingMD)
+                .padding(.top, ORBMetrics.spacingMD)
+                .padding(.bottom, ORBMetrics.spacingSM)
                 .onKeyPress(.upArrow, phases: .down) { press in editLastOnArrow(press) }
                 .composerReturnKey(requireCommand: requireCommandToSend, send: sendMessage)
 
             composerToolbar
         }
-        .background(.regularMaterial)
+        .background(ORBTheme.surfaceRaised)
         .overlay {
             RoundedRectangle(cornerRadius: 14)
-                .stroke(inputFocused ? accent.opacity(0.55) : Color.primary.opacity(0.10), lineWidth: 1)
+                .strokeBorder(inputFocused ? accent.opacity(0.65) : ORBTheme.stroke, lineWidth: inputFocused ? 1.5 : 1)
         }
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .shadow(color: .black.opacity(0.07), radius: 12, y: 4)
@@ -757,48 +817,34 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
     }
 
     private var composerToolbar: some View {
-        HStack(spacing: 9) {
-            Button {
+        HStack(spacing: ORBMetrics.spacingXS) {
+            ConversationControl(spec.attachHelp, icon: "paperclip") {
                 mode.chooseAttachments(context)
-            } label: {
-                Image(systemName: "paperclip")
-                    .orbFont(size: 12, weight: .semibold)
-                    .frame(width: 25, height: 25)
-                    .background(.orbSurface(0.05))
-                    .clipShape(Circle())
             }
-            .buttonStyle(.plain)
-            .help(spec.attachHelp)
-            .disabled(chatService.isStreaming)
-
+            .disabled(chatService.isStreaming || isPreparingAttachments)
+            modelPickerButton
             mode.composerTools(context)
-
-            Spacer()
-
+            Spacer(minLength: 0)
             if let gauge = mode.contextGauge(context) { ContextGaugeView(gauge: gauge) }
-
-            Text(ComposerKeyPolicy.hint(requireCommand: requireCommandToSend))
-                .orbFont(size: 11, weight: .medium)
-                .foregroundStyle(.tertiary)
-
             sendButton
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 9)
+        .padding(.horizontal, ORBMetrics.spacingSM)
+        .padding(.bottom, ORBMetrics.spacingSM)
     }
 
     private var sendButton: some View {
         Button(action: sendOrStop) {
             Image(systemName: currentSessionRunning ? "stop.fill" : "arrow.up")
-                .orbFont(size: 11, weight: .bold)
-                .foregroundStyle(.white)
-                .frame(width: 28, height: 28)
+                .orbFont(size: 14, weight: .bold)
+                .foregroundStyle(ORBTheme.onAccent)
+                .frame(width: 34, height: 34)
                 .background(canSend || currentSessionRunning ? accent : Color.gray.opacity(0.45))
                 .clipShape(Circle())
                 .shadow(color: accent.opacity(canSend ? 0.32 : 0), radius: 5, y: 2)
         }
         .buttonStyle(.plain)
         .disabled(!canSend && !currentSessionRunning)
+        .help(currentSessionRunning ? spec.stopLabel : spec.sendLabel)
         .accessibilityLabel(currentSessionRunning ? spec.stopLabel : spec.sendLabel)
     }
 
@@ -979,7 +1025,10 @@ struct ConversationScreen<Mode: ConversationScreenMode>: View {
                 { ConversationActionLogic.copyToPasteboard(text) }
             },
             export: conversation.map { conv in { exportConversation(conv) } },
-            searchSessions: { searchFocusRequest += 1 },
+            searchSessions: {
+                revealHistory()
+                searchFocusRequest = true
+            },
             chooseModel: chooseModel,
             findInConversation: find
         )

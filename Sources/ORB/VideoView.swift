@@ -62,17 +62,36 @@ struct VideoView: View {
         let modelId: String
     }
 
+    @StudioState("VideoView.selectedModelId.intent") private var modelIntent = StudioModelIntent()
+    @StudioState("VideoView.configuredModel") private var configuredModel = ""
+    @State private var modelOptions: [StudioModelOption] = []
+
     var body: some View {
-        HStack(spacing: 0) {
+        StudioScaffold {
             controlsColumn
-            Rectangle().fill(.orbSurface(0.07)).frame(width: 1)
+        } footer: {
+            footer
+        } results: {
             jobsColumn
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if postingSubmits > 0 {
+                        StudioRunStatus("Submitting video", detail: "Preparing frames and waiting for a job ID…")
+                    } else if !service.inFlightRemoteIDs.isEmpty {
+                        StudioRunStatus(
+                            service.inFlightRemoteIDs.count == 1 ? "Checking one video" : "Checking \(service.inFlightRemoteIDs.count) videos",
+                            detail: "You can leave this page. Finished videos download automatically.")
+                    }
+                }
         }
-        .task {
-            await service.fetchModels()
-            if selectedModelId.isEmpty { selectedModelId = service.models.first?.id ?? "" }
-            refreshResumableRecords()
+        .onChange(of: StudioHandoff.shared.pending?.id, initial: true) { _, _ in
+            if let id = StudioHandoff.shared.take(for: .video) { modelIntent.request(id) }
         }
+        .task(id: modelIntent.loadID) { await loadModels() }
+        .onChange(of: service.models, initial: true) { _, models in
+            // Parse the full SKU list once per catalog change, not on every prompt edit.
+            modelOptions = models.map(StudioModelOption.video)
+        }
+        .onAppear { refreshResumableRecords() }
         // Poll ticks and terminal transitions flow through activeJob, so the
         // recoverable listing stays current while a run is in flight.
         .onChange(of: service.activeJob) { _, _ in
@@ -81,7 +100,9 @@ struct VideoView: View {
         .onChange(of: service.jobRecordsRevision) { _, _ in
             refreshResumableRecords()
         }
-        .onChange(of: selectedModelId) { _, _ in
+        .onChange(of: selectedModelId, initial: true) { _, id in
+            guard configuredModel != id else { return }
+            configuredModel = id
             let o = PresetReset.videoOptions(afterChangingTo: selectedModelId, pending: pendingPreset)
             pendingPreset = nil
             aspectRatio = o.aspect
@@ -96,6 +117,12 @@ struct VideoView: View {
         .sheet(item: $conflictToResolve) { review in
             conflictReviewSheet(review)
         }
+    }
+
+    private func loadModels(force: Bool = false) async {
+        await service.fetchModels(force: force)
+        guard !Task.isCancelled else { return }
+        selectedModelId = modelIntent.resolve(current: selectedModelId, ids: service.models.map(\.id))
     }
 
     private func conflictReviewSheet(_ review: JobConflictReview) -> some View {
@@ -185,168 +212,140 @@ struct VideoView: View {
     /// Row status for a submit the provider refused (no job, nothing billed).
     private static let rejectedStatus = "not submitted"
 
-    private var controlsColumn: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                StudioHeader(title: "Video", subtitle: "Text-to-video generation", icon: "video.fill", accent: accent) {
-                    jobTray
-                    StudioPresetMenu(
-                        studio: .video,
-                        snapshot: {
-                            StudioPreset.videoSettings(
-                                model: selectedModelId, aspect: aspectRatio, resolution: resolution,
-                                duration: durationText, size: size, audio: generateAudio)
-                        },
-                        apply: { preset in
-                            let v = VideoPresetValues(preset)
-                            pendingPreset = PresetReset.stagedModel(presetModel: v.model, current: selectedModelId) ? v : nil
-                            if !v.model.isEmpty { selectedModelId = v.model }
-                            aspectRatio = v.aspect; resolution = v.resolution
-                            durationText = v.duration; size = v.size; generateAudio = v.generateAudio
-                        })
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    StudioLabel("Model")
-                    if service.isLoadingModels {
-                        ProgressView().controlSize(.small)
-                    } else if service.models.isEmpty {
-                        Text(service.modelsError ?? "No video models found.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Button("Retry") { Task { await service.fetchModels(force: true) } }.font(.caption)
-                    } else {
-                        Picker("Model", selection: $selectedModelId) {
-                            ForEach(service.models) { model in
-                                Text(model.name).tag(model.id)
-                            }
+    @ViewBuilder private var controlsColumn: some View {
+        StudioHeader(title: "Video", subtitle: "Text-to-video generation", icon: "video.fill", accent: accent) {
+            jobTray
+            StudioPresetMenu(
+                studio: .video,
+                snapshot: {
+                    StudioPreset.videoSettings(
+                        model: selectedModelId, aspect: aspectRatio, resolution: resolution,
+                        duration: durationText, size: size, audio: generateAudio)
+                },
+                apply: { preset in
+                    let v = VideoPresetValues(preset)
+                    if !v.model.isEmpty {
+                        guard service.models.contains(where: { $0.id == v.model }) else {
+                            errorMessage = "The preset model is unavailable. Choose another model."
+                            return
                         }
-                        .labelsHidden()
+                        modelIntent.clear()
                     }
-                }
-
-                if let model = service.models.first(where: { $0.id == selectedModelId }) {
-                    modelCapabilities(model)
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        StudioLabel("Prompt")
-                        Spacer(minLength: 0)
-                        StudioPromptHistoryMenu(
-                            history: promptHistory, onPick: { prompt = $0 },
-                            revision: promptHistoryRevision)
-                    }
-                    StudioPromptEditor(
-                        text: $prompt, placeholder: "Describe the video you want…",
-                        accessibilityLabel: "Video prompt")
-                }
-
-                StudioCard(title: "Options") {
-                    StudioGrid {
-                        StudioField("Aspect") {
-                            Picker("Aspect", selection: $aspectRatio) {
-                                Text("auto").tag("auto")
-                                ForEach(supportedAspects(), id: \.self) { Text($0).tag($0) }
-                            }.labelsHidden()
-                        }
-                        StudioField("Resolution") {
-                            Picker("Resolution", selection: $resolution) {
-                                Text("auto").tag("auto")
-                                ForEach(supportedResolutions(), id: \.self) { Text($0).tag($0) }
-                            }.labelsHidden()
-                        }
-                        StudioField("Duration") {
-                            if let durations = selectedVideoModel?.supportedDurations, !durations.isEmpty {
-                                Picker("Duration", selection: $durationText) {
-                                    Text("Model default").tag("")
-                                    ForEach(durations, id: \.self) { Text("\($0) s").tag(String($0)) }
-                                }.labelsHidden()
-                            } else {
-                                Text("Model default").orbFont(size: 12).foregroundStyle(.secondary)
-                            }
-                        }
-                        StudioField("Size") {
-                            Picker("Size", selection: $size) {
-                                Text("auto").tag("auto")
-                                ForEach(selectedVideoModel?.supportedSizes ?? [], id: \.self) { Text($0).tag($0) }
-                            }.labelsHidden().disabled(selectedVideoModel?.supportedSizes?.isEmpty != false)
-                        }
-                    }
-                    StudioGrid {
-                        StudioField("Seed (optional)") {
-                            TextField("random", text: $seedText)
-                                .textFieldStyle(.roundedBorder)
-                                .disabled(selectedVideoModel?.seed != true)
-                        }
-                        StudioField("Audio") {
-                            // The field title already says "Audio"; a short state label cannot wrap in the grid cell.
-                            HStack(spacing: 6) {
-                                Toggle("Generate audio", isOn: $generateAudio)
-                                    .toggleStyle(.switch).controlSize(.small).labelsHidden()
-                                Text(generateAudio ? "On" : "Off").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .disabled(selectedVideoModel?.generateAudio != true)
-                            .help("Audio may change the per-job price. When off, send generate_audio: false explicitly.")
-                        }
-                    }
-                    if size != "auto" {
-                        StudioNotice(text: "Exact size overrides aspect and resolution.")
-                    }
-                }
-                HStack(spacing: 10) {
-                    frameSelector("First frame", kind: "first_frame", selection: $firstFrameURL)
-                    frameSelector("Last frame", kind: "last_frame", selection: $lastFrameURL)
-                }
-
-            }
-            .padding(18)
+                    pendingPreset = PresetReset.stagedModel(presetModel: v.model, current: selectedModelId) ? v : nil
+                    if !v.model.isEmpty { selectedModelId = v.model }
+                    aspectRatio = v.aspect; resolution = v.resolution
+                    durationText = v.duration; size = v.size; generateAudio = v.generateAudio
+                })
         }
-        // Pinned footer: the primary action stays fully visible however tall the form grows
-        // (it used to sit at the end of the scroll content, half-clipped by the window edge).
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            StudioPinnedFooter {
-                // Errors sit at the top of the pinned footer, always on screen
-                // (STUDIO-2): the form above can be taller than the window.
-                if let errorMessage {
-                    PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
-                }
-                if !service.inFlightRemoteIDs.isEmpty {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(
-                            service.inFlightRemoteIDs.count == 1
-                                ? "1 job polling every 5s"
-                                : "\(service.inFlightRemoteIDs.count) jobs polling every 5s"
-                        )
-                        .font(.caption).foregroundStyle(.secondary)
-                        Button("Stop all") {
-                            service.stopPolling()
-                            refreshResumableRecords()
-                        }.font(.caption)
-                    }
-                }
 
-                StudioPrimaryButton(
-                    title: "Generate Video", busyTitle: "Submitting…", isBusy: postingSubmits > 0,
-                    isEnabled: canSubmit, accent: accent, action: submit
+        StudioModelPicker(
+            selection: $selectedModelId, intent: $modelIntent,
+            options: modelOptions, loading: service.isLoadingModels,
+            error: service.modelsError, retry: { await loadModels(force: true) })
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                StudioLabel("Prompt")
+                Spacer(minLength: 0)
+                StudioPromptHistoryMenu(
+                    history: promptHistory, onPick: { prompt = $0 },
+                    revision: promptHistoryRevision)
+            }
+            StudioPromptEditor(
+                text: $prompt, placeholder: "Describe the video you want…",
+                accessibilityLabel: "Video prompt")
+        }
+
+        StudioAspectPicker(options: supportedAspects(), selection: $aspectRatio)
+            .disabled(size != "auto")
+        if size != "auto" {
+            StudioNotice(text: "Exact size \(size) overrides aspect ratio and resolution.")
+            Button("Use aspect ratio") { size = "auto" }.buttonStyle(.link)
+        }
+        StudioGrid {
+            StudioField("Resolution") {
+                Picker("Resolution", selection: $resolution) {
+                    Text("auto").tag("auto")
+                    ForEach(supportedResolutions(), id: \.self) { Text($0).tag($0) }
+                }.labelsHidden()
+            }
+            .disabled(size != "auto")
+            StudioField("Duration") {
+                if let durations = selectedVideoModel?.supportedDurations, !durations.isEmpty {
+                    Picker("Duration", selection: $durationText) {
+                        Text("Model default").tag("")
+                        ForEach(durations, id: \.self) { Text("\($0) s").tag(String($0)) }
+                    }.labelsHidden()
+                } else {
+                    Text("Model default").orbFont(size: 12).foregroundStyle(.secondary)
+                }
+            }
+        }
+        if selectedVideoModel?.generateAudio == true {
+            Toggle("Generate audio", isOn: $generateAudio)
+                .toggleStyle(.switch).controlSize(.small)
+                .help("Audio can change the job price. Turning this off explicitly requests silent video.")
+        }
+        if selectedVideoModel?.supportedFrameImages?.isEmpty == false {
+            HStack(spacing: 10) {
+                frameSelector("First frame", kind: "first_frame", selection: $firstFrameURL)
+                frameSelector("Last frame", kind: "last_frame", selection: $lastFrameURL)
+            }
+        }
+        StudioAdvanced("Size: \(size) · Seed: \(seedText.isEmpty ? "random" : seedText) · Model rates") {
+            StudioGrid {
+                StudioField("Size") {
+                    Picker("Size", selection: $size) {
+                        Text("auto").tag("auto")
+                        ForEach(selectedVideoModel?.supportedSizes ?? [], id: \.self) { Text($0).tag($0) }
+                    }.labelsHidden().disabled(selectedVideoModel?.supportedSizes?.isEmpty != false)
+                }
+                StudioField("Seed (optional)") {
+                    TextField("random", text: $seedText)
+                        .textFieldStyle(.roundedBorder)
+                        .disabled(selectedVideoModel?.seed != true)
+                }
+            }
+            if let model = selectedVideoModel { modelCapabilities(model) }
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        if let errorMessage {
+            PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
+        }
+        if !service.inFlightRemoteIDs.isEmpty {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(
+                    service.inFlightRemoteIDs.count == 1
+                        ? "1 job polling every 5s"
+                        : "\(service.inFlightRemoteIDs.count) jobs polling every 5s"
                 )
-                .keyboardShortcut(.return, modifiers: .command)
-
-                Text(costLine)
-                    .font(.caption2).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if service.inFlightRemoteIDs.count >= VideoSubmitGate.maxConcurrentJobs {
-                    Text("Up to \(VideoSubmitGate.maxConcurrentJobs) jobs can poll at once. Wait for one to finish, or stop checking one.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-                if totalCost > 0 {
-                    Text("Reported spend (known charges): $\(totalCost, specifier: "%.4f")")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
+                .font(.caption).foregroundStyle(.secondary)
+                Button("Stop all") {
+                    service.stopPolling()
+                    refreshResumableRecords()
+                }.font(.caption)
             }
         }
-        .frame(width: 340)
-        .background(.ultraThinMaterial.opacity(0.72))
+
+        StudioPrimaryButton(
+            title: "Generate Video", busyTitle: "Submitting…", isBusy: postingSubmits > 0,
+            isEnabled: canSubmit, accent: accent, action: submit
+        )
+        .keyboardShortcut(.return, modifiers: .command)
+
+        Text(costLine)
+            .font(.caption2).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        if service.inFlightRemoteIDs.count >= VideoSubmitGate.maxConcurrentJobs {
+            Text("Up to \(VideoSubmitGate.maxConcurrentJobs) jobs can poll at once. Wait for one to finish, or stop checking one.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        if totalCost > 0 {
+            Text("Reported spend (known charges): $\(totalCost, specifier: "%.4f")")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
     }
 
     private func modelCapabilities(_ model: VideoGenModel) -> some View {
@@ -375,7 +374,7 @@ struct VideoView: View {
     private var costEstimate: StudioCostEstimate? {
         guard let model = selectedVideoModel else { return nil }
         let duration = Int(durationText) ?? model.supportedDurations?.first
-        let res = resolution == "auto" ? nil : resolution
+        let res = size != "auto" || resolution == "auto" ? nil : resolution
         let audio: Bool? = model.generateAudio == true ? generateAudio : nil
         return StudioCostEstimate.video(
             skus: model.pricingSkus, durationSeconds: duration, resolution: res,
@@ -456,47 +455,42 @@ struct VideoView: View {
     }
 
     private var jobsColumn: some View {
-        jobsColumnBody
-    }
-
-    private var jobsColumnBody: some View {
-        Group {
-            if jobs.isEmpty && resumableRecords.isEmpty && downloadableRecords.isEmpty
-                && saved.creations.allSatisfy({ $0.kind != .video })
-                && service.durablePersistenceError == nil
+        let videos = saved.creations.filter { $0.kind == .video }
+        let live = Set(videos.map(\.id))
+        let session = jobs.filter { job in savedVideos[job.id].map { live.contains($0.id) } ?? true }
+        let sessionIDs = Set(session.compactMap { savedVideos[$0.id]?.id })
+        let history = videos.filter { !sessionIDs.contains($0.id) }
+        return Group {
+            if session.isEmpty && resumableRecords.isEmpty && downloadableRecords.isEmpty && history.isEmpty
+                && service.durablePersistenceError == nil && service.jobPersistenceWarning == nil
             {
-                VStack(spacing: 14) {
-                    ZStack {
-                        Circle().fill(accent.opacity(0.10)).frame(width: 96, height: 96)
-                        Image(systemName: "film").orbFont(size: 32).foregroundStyle(accent)
-                    }
-                    Text("Generate video")
-                        .orbFont(size: 24, weight: .semibold, design: .rounded)
-                    Text("Video jobs take minutes. Submit one and it polls here until the download is ready.")
-                        .orbFont(size: 13).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center).frame(maxWidth: 460)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                StudioFramingGuide(
+                    aspect: size == "auto" ? aspectRatio : size.replacingOccurrences(of: "x", with: ":"),
+                    icon: "film", title: "Video preview",
+                    hint: "Describe the action and camera movement. You can work elsewhere while ORB checks the job.",
+                    example: prompt.isEmpty
+                        ? {
+                            prompt = "Slow dolly toward a lighthouse at dusk. A beam of warm light sweeps across the mist as waves break below."
+                        } : nil)
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 12) {
+                    LazyVStack(spacing: 14) {
                         durableJobsSection
-                        if saved.creations.contains(where: { $0.kind == .video }) {
-                            Text("SAVED VIDEOS").font(.caption.bold()).frame(maxWidth: .infinity, alignment: .leading)
-                            ForEach(saved.creations.filter { $0.kind == .video }) { creation in
-                                savedVideoCard(creation)
+                        if !session.isEmpty {
+                            StudioSectionTitle("This session")
+                            ForEach(session) { record in jobCard(record) }
+                        }
+                        if !history.isEmpty {
+                            HStack {
+                                StudioSectionTitle("Saved videos")
+                                Button("Library") { StudioNavigation.showInLibrary(nil, shell: shell) }.buttonStyle(.link)
                             }
+                            ForEach(history) { creation in savedVideoCard(creation) }
                         }
-                        ForEach(jobs) { record in
-                            jobCard(record)
-                        }
-                    }
-                    .padding(20)
+                    }.padding(18)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     // MARK: Durable resume (W09 step 3)
@@ -699,7 +693,11 @@ struct VideoView: View {
                 totalCost += finished.cost ?? 0
                 if let index = jobs.firstIndex(where: { $0.id == rowID }) { jobs[index].job = finished }
                 await keepVideo(rowID)
-                StudioNotifier.shared.finished(section: SidebarSection.video.rawValue, title: "Video ready", body: "Your video finished and was saved in ORB.")
+                let didSave = savedVideos[rowID] != nil
+                StudioNotifier.shared.finished(
+                    section: SidebarSection.video.rawValue,
+                    title: didSave ? "Video ready" : "Video needs saving",
+                    body: didSave ? "Your video was saved in ORB." : "The video finished. Return to Video to check its download.")
             } catch is CancellationError {
                 // Local stop or navigation: the record stays resumable.
                 jobs.removeAll { $0.id == rowID }
@@ -717,14 +715,20 @@ struct VideoView: View {
                 Spacer()
                 statusPill(record.job.status)
             }
-            Text(record.prompt).orbFont(size: 12).lineLimit(3)
+            Text(record.prompt).font(ORBFont.body).lineLimit(3).textSelection(.enabled)
+            if record.prompt != Self.unknownPrompt {
+                HStack {
+                    Button("Reuse prompt") { prompt = record.prompt }
+                    Button("Copy prompt") { AppToasts.copy(record.prompt, what: "Prompt") }
+                }.buttonStyle(.link).font(ORBFont.caption)
+            }
             if let cost = record.job.cost {
                 Text("Cost: $\(cost, specifier: "%.4f")")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             if record.job.isSuccess {
                 if let creation = savedVideos[record.id] {
-                    SavedVideoPlayerCard(creation: creation, store: saved)
+                    SavedVideoPlayerCard(creation: creation, store: saved, height: 310)
                 }
                 HStack(spacing: 8) {
                     if downloading.contains(record.id) || service.downloadingRemoteIDs.contains(record.job.id) {
@@ -732,7 +736,7 @@ struct VideoView: View {
                     } else if savedVideos[record.id] != nil {
                         Label("Saved in ORB", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     } else {
-                        Button("Download & save") { Task { await keepVideo(record.id) } }
+                        Button(downloadErrors[record.id] == nil ? "Download & save" : "Retry save") { Task { await keepVideo(record.id) } }
                     }
                     Spacer()
                     if let creation = savedVideos[record.id] {
@@ -751,6 +755,8 @@ struct VideoView: View {
             } else if record.job.status == "submission uncertain" {
                 Text("Submission outcome unknown. Check recoverable jobs before attempting another paid run.")
                     .font(.caption).foregroundStyle(.orange)
+            } else if record.id == record.job.id && record.job.status == "pending" {
+                Text("Waiting for the provider to accept the request…").font(.caption).foregroundStyle(.secondary)
             } else if !record.job.isTerminal {
                 HStack(spacing: 8) {
                     if service.inFlightRemoteIDs.contains(record.job.id) {
@@ -789,10 +795,13 @@ struct VideoView: View {
 
     private func savedVideoCard(_ creation: SavedCreation) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SavedVideoPlayerCard(creation: creation, store: saved, height: 150)
+            SavedVideoPlayerCard(creation: creation, store: saved, height: 280)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if let prompt = creation.prompt { Text(prompt).font(.caption).lineLimit(2) }
+                    if let original = creation.prompt {
+                        Text(original).font(ORBFont.body).lineLimit(2)
+                        Button("Reuse prompt") { prompt = original }.buttonStyle(.link).font(ORBFont.caption)
+                    }
                     Text(creation.modelID).font(.caption.monospacedDigit()).foregroundStyle(.tertiary).lineLimit(1)
                 }
                 Spacer()
@@ -809,7 +818,8 @@ struct VideoView: View {
 
     private var canSubmit: Bool {
         VideoSubmitGate.canSubmit(
-            hasModel: !selectedModelId.isEmpty && !service.isLoadingModels,
+            hasModel: !service.isLoadingModels && configuredModel == selectedModelId
+                && modelIntent.permits(selectedModelId, ids: service.models.map(\.id)),
             hasPrompt: !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             hasKey: KeychainManager.hasAPIKey,
             postingSubmits: postingSubmits,
@@ -871,6 +881,11 @@ struct VideoView: View {
                 return
             }
             do {
+                guard service.models.contains(where: { $0.id == modelId }) else {
+                    errorMessage = "This video model is no longer available."
+                    jobs.removeAll { $0.id == recordId }
+                    return
+                }
                 var request = submitRequest
                 var next = frames.makeIterator()
                 if firstFrame != nil { request.firstFrameImage = next.next() }
@@ -892,7 +907,11 @@ struct VideoView: View {
                 totalCost += finished.cost ?? 0
                 if let index = jobs.firstIndex(where: { $0.id == recordId }) { jobs[index].job = finished }
                 await keepVideo(recordId)
-                StudioNotifier.shared.finished(section: SidebarSection.video.rawValue, title: "Video ready", body: "Your video finished and was saved in ORB.")
+                let didSave = savedVideos[recordId] != nil
+                StudioNotifier.shared.finished(
+                    section: SidebarSection.video.rawValue,
+                    title: didSave ? "Video ready" : "Video needs saving",
+                    body: didSave ? "Your video was saved in ORB." : "The video finished. Return to Video to check its download.")
             } catch is CancellationError {
                 // Stopping local polling does not cancel the remote paid job.
                 // Keep the durable resumable record instead of a fake cancelled state.

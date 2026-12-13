@@ -162,43 +162,42 @@ struct ImagesView: View {
         var saveError: String?
     }
 
+    @StudioState("ImagesView.selectedModelId.intent") private var modelIntent = StudioModelIntent()
+    @State private var rates: [String: String] = [:]
+    @StudioState("ImagesView.savingIDs") private var savingIDs = Set<UUID>()
+
     var body: some View {
-        HStack(spacing: 0) {
+        StudioScaffold {
             controlsColumn
-            Rectangle().fill(.orbSurface(0.07)).frame(width: 1)
+        } footer: {
+            footer
+        } results: {
             galleryColumn
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if pendingImages > 0 {
+                        StudioRunStatus("\(pendingImages) remaining", detail: "Images appear as they finish. Cancel stops waiting, not billing.")
+                    }
+                }
         }
-        .task {
-            await service.fetchModels()
-            if selectedModelId.isEmpty { selectedModelId = service.models.first?.id ?? "" }
+        .onChange(of: StudioHandoff.shared.pending?.id, initial: true) { _, _ in
+            if let id = StudioHandoff.shared.take(for: .images) { modelIntent.request(id) }
         }
-        .task(id: selectedModelId) {
-            // Returning to the page re-runs this task; only reset the options
-            // when the model actually changed, so settings survive navigation.
-            if configuredModelId == selectedModelId, !endpoints.isEmpty { return }
-            configuredModelId = selectedModelId
-            endpoints = []
-            endpointError = nil
-            let o = PresetReset.imageOptions(afterChangingTo: selectedModelId, pending: pendingPreset)
-            if o == .defaults { pendingPreset = nil }
-            aspectRatio = o.aspect
-            resolution = o.resolution
-            quality = o.quality
-            imageCount = o.count
-            selectedProviderSlug = o.provider
-            guard !selectedModelId.isEmpty else { return }
-            let requested = selectedModelId
-            let lookup = endpointLookup.begin()
-            let outcome: Result<[ImageModelEndpoint], Error>
-            do { outcome = .success(try await service.fetchImageModelEndpoints(modelID: requested)) } catch { outcome = .failure(error) }
-            // A quick model switch supersedes this lookup: its endpoints are
-            // stale and its cancellation is not a failure worth a banner.
-            guard endpointLookup.finish(lookup), !Task.isCancelled, selectedModelId == requested else { return }
-            switch outcome {
-            case .success(let fetched): endpoints = fetched
-            case .failure(let error):
-                if !(error is CancellationError) { endpointError = error.localizedDescription }
+        .task(id: modelIntent.loadID) { await loadModels() }
+        .task(id: selectedImageModel?.id) {
+            guard let requested = selectedImageModel?.id else { return }
+            if configuredModelId != requested {
+                configuredModelId = requested
+                endpoints = []
+                endpointError = nil
+                let o = PresetReset.imageOptions(afterChangingTo: requested, pending: pendingPreset)
+                if o == .defaults { pendingPreset = nil }
+                aspectRatio = o.aspect
+                resolution = o.resolution
+                quality = o.quality
+                imageCount = o.count
+                selectedProviderSlug = o.provider
             }
+            if endpoints.isEmpty || endpointError != nil { await loadEndpoints(requested) }
         }
         .task {
             CreationActions.pruneStaging(); Self.cleanEditReferences(keeping: referenceURLs)
@@ -213,193 +212,194 @@ struct ImagesView: View {
         }
     }
 
-    // MARK: Controls
+    private func loadModels(force: Bool = false) async {
+        await service.fetchModels(force: force)
+        guard !Task.isCancelled else { return }
+        selectedModelId = modelIntent.resolve(current: selectedModelId, ids: service.models.map(\.id))
+    }
 
-    private var controlsColumn: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                StudioHeader(title: "Images", subtitle: "Text-to-image generation", icon: "photo.fill", accent: accent) {
-                    StudioPresetMenu(
-                        studio: .images,
-                        snapshot: {
-                            StudioPreset.imageSettings(
-                                model: selectedModelId, count: imageCount, aspect: aspectRatio,
-                                resolution: resolution, quality: quality, provider: selectedProviderSlug)
-                        },
-                        apply: { preset in
-                            let v = ImagePresetValues(preset, maxCount: Self.maxImagesPerRun)
-                            pendingPreset = v
-                            if !v.model.isEmpty { selectedModelId = v.model }
-                            imageCount = v.count; aspectRatio = v.aspect
-                            resolution = v.resolution; quality = v.quality
-                            selectedProviderSlug = v.provider
-                        })
-                }
-
-                modelPicker
-                if !endpoints.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        StudioLabel("Provider Routing")
-                        Picker("Provider", selection: $selectedProviderSlug) {
-                            Text("Automatic routing").tag("")
-                            ForEach(pinOptions, id: \.providerSlug) { endpoint in
-                                Text(endpoint.providerName).tag(endpoint.providerSlug)
-                            }
-                        }.labelsHidden()
-                        Text(
-                            selectedEndpoint == nil
-                                ? "Auto routing: settings require support from every listed endpoint. Prices are estimates, not a selected route."
-                                : "Pinned to \(selectedEndpoint!.providerName); fallback to other providers disabled."
-                        )
-                        .font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        StudioLabel("Prompt")
-                        Spacer(minLength: 0)
-                        StudioPromptHistoryMenu(
-                            history: promptHistory, onPick: { prompt = $0 },
-                            revision: promptHistoryRevision)
-                    }
-                    StudioPromptEditor(
-                        text: $prompt, placeholder: "Describe the image you want…",
-                        accessibilityLabel: "Image prompt")
-                    enhanceRow
-                }
-
-                StudioCard(title: "Options") {
-                    StudioGrid {
-                        StudioField("Count") {
-                            Stepper("\(imageCount)", value: $imageCount, in: 1...Self.maxImagesPerRun)
-                        }
-                        StudioField("Aspect") {
-                            Picker("Aspect", selection: $aspectRatio) {
-                                ForEach(options("aspect_ratio"), id: \.self) { Text($0).tag($0) }
-                            }.labelsHidden()
-                        }
-                        StudioField("Quality") {
-                            Picker("Quality", selection: $quality) {
-                                ForEach(options("quality"), id: \.self) { Text($0).tag($0) }
-                            }.labelsHidden()
-                        }
-                        StudioField("Resolution") {
-                            Picker("Resolution", selection: $resolution) {
-                                ForEach(options("resolution"), id: \.self) { Text($0).tag($0) }
-                            }.labelsHidden()
-                        }
-                    }
-                    StudioField("Seed (optional)") {
-                        TextField("random", text: $seedText)
-                            .textFieldStyle(.roundedBorder)
-                            .disabled(!supports("seed"))
-                    }
-                }
-
-                referenceRow
-                if !referenceURLs.isEmpty && selectedImageModel?.architecture?.takesReferenceImages != true {
-                    Text("This model does not accept reference images. Remove them before generating.")
-                        .font(.caption).foregroundStyle(.orange)
-                }
-                if let warning = capabilities.referenceError(count: referenceURLs.count) {
-                    Text(warning).font(.caption).foregroundStyle(.orange)
-                }
-                if let endpointError {
-                    Text("Endpoint capabilities and prices unavailable: \(ErrorCopy.fragment(endpointError)). Only default settings are available.")
-                        .font(.caption2).foregroundStyle(.orange)
-                }
-                if let endpoint = selectedEndpoint, !endpoint.pricing.isEmpty {
-                    Text(
-                        "\(endpoint.providerName) advertised rates (actual charge may vary): "
-                            + endpoint.pricing.map { "\($0.billable): $\(String(format: "%.4f", $0.costUSD))/\($0.unit)\($0.variant.map { " (\($0))" } ?? "")" }
-                            .joined(separator: " · ")
-                    )
-                    .font(.caption2).foregroundStyle(.secondary)
-                } else if !endpoints.isEmpty {
-                    Text("Provider rates differ; pin a provider to inspect its advertised pricing. Actual charge is reported after generation.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                }
-
-            }
-            .padding(18)
+    private func loadEndpoints(_ requested: String) async {
+        guard selectedImageModel?.id == requested else { return }
+        endpointError = nil
+        rates[requested] = nil
+        let lookup = endpointLookup.begin()
+        let outcome: Result<[ImageModelEndpoint], Error>
+        do { outcome = .success(try await service.fetchImageModelEndpoints(modelID: requested)) } catch { outcome = .failure(error) }
+        // A quick model switch supersedes this lookup: its endpoints are
+        // stale and its cancellation is not a failure worth a banner.
+        guard endpointLookup.finish(lookup), !Task.isCancelled, selectedModelId == requested else { return }
+        switch outcome {
+        case .success(let fetched):
+            endpoints = fetched
+            rates[requested] = StudioModelOption.imageRate(fetched) ?? "Price not listed"
+        case .failure(let error):
+            if !(error is CancellationError) { endpointError = error.localizedDescription }
         }
-        // Pinned footer, as in Video: the primary action and the outcome of
-        // the last run stay visible however tall the form grows. They used to
-        // sit at the end of the scroll content, below the fold at the default
-        // window size.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            StudioPinnedFooter {
-                if let errorMessage {
-                    PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
-                }
-                if let runSummary {
-                    PlaygroundErrorBanner(message: runSummary) { self.runSummary = nil }
-                }
+    }
 
-                if endpointLookup.isInFlight {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text("Checking model options…").font(.caption).foregroundStyle(.secondary)
+    @ViewBuilder private var controlsColumn: some View {
+        StudioHeader(title: "Images", subtitle: "Text-to-image generation", icon: "photo.fill", accent: accent) {
+            StudioPresetMenu(
+                studio: .images,
+                snapshot: {
+                    StudioPreset.imageSettings(
+                        model: selectedModelId, count: imageCount, aspect: aspectRatio,
+                        resolution: resolution, quality: quality, provider: selectedProviderSlug)
+                },
+                apply: { preset in
+                    let v = ImagePresetValues(preset, maxCount: Self.maxImagesPerRun)
+                    if !v.model.isEmpty {
+                        guard service.models.contains(where: { $0.id == v.model }) else {
+                            errorMessage = "The preset model is unavailable. Choose another model."
+                            return
+                        }
+                        modelIntent.clear()
                     }
-                    .accessibilityElement(children: .combine)
+                    pendingPreset = v
+                    if !v.model.isEmpty { selectedModelId = v.model }
+                    imageCount = v.count; aspectRatio = v.aspect
+                    resolution = v.resolution; quality = v.quality
+                    selectedProviderSlug = v.provider
+                })
+        }
+
+        modelPicker
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                StudioLabel("Prompt")
+                Spacer(minLength: 0)
+                StudioPromptHistoryMenu(
+                    history: promptHistory, onPick: { prompt = $0 },
+                    revision: promptHistoryRevision)
+            }
+            StudioPromptEditor(
+                text: $prompt, placeholder: "Describe the image you want…",
+                accessibilityLabel: "Image prompt")
+            enhanceRow
+        }
+
+        StudioAspectPicker(options: options("aspect_ratio"), selection: $aspectRatio)
+        Stepper(value: $imageCount, in: 1...Self.maxImagesPerRun) {
+            Text(imageCount == 1 ? "1 image" : "\(imageCount) images").monospacedDigit()
+        }
+        if selectedImageModel?.architecture?.takesReferenceImages == true || !referenceURLs.isEmpty {
+            referenceRow
+        }
+        if !referenceURLs.isEmpty && selectedImageModel?.architecture?.takesReferenceImages != true {
+            Text("This model does not accept reference images. Remove them before generating.")
+                .font(.caption).foregroundStyle(.orange)
+        }
+        if let warning = capabilities.referenceError(count: referenceURLs.count) {
+            Text(warning).font(.caption).foregroundStyle(.orange)
+        }
+        if let endpointError {
+            StudioNotice(text: "Only defaults are available. \(ErrorCopy.fragment(endpointError))", tone: .warning)
+            Button("Retry options and rates") { Task { await loadEndpoints(selectedModelId) } }
+                .disabled(endpointLookup.isInFlight)
+        }
+        if !selectedProviderSlug.isEmpty && selectedEndpoint == nil && !endpointLookup.isInFlight {
+            StudioNotice(text: "Pinned provider unavailable. Choose another route before generating.", tone: .warning)
+            Button("Use automatic routing") { selectedProviderSlug = "" }
+        }
+        StudioAdvanced("\(selectedEndpoint?.providerName ?? "Auto routing") · \(resolution) resolution · \(quality) quality") {
+            StudioGrid {
+                StudioField("Quality") {
+                    Picker("Quality", selection: $quality) {
+                        ForEach(options("quality"), id: \.self) { Text($0).tag($0) }
+                    }.labelsHidden()
                 }
-                StudioPrimaryButton(
-                    title: "Generate", busyTitle: "Generating…", isBusy: pendingImages > 0,
-                    isEnabled: canGenerate, accent: accent, action: generate
+                StudioField("Resolution") {
+                    Picker("Resolution", selection: $resolution) {
+                        ForEach(options("resolution"), id: \.self) { Text($0).tag($0) }
+                    }.labelsHidden()
+                }
+            }
+            StudioField("Seed (optional)") {
+                TextField("random", text: $seedText)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(!supports("seed"))
+            }
+            if !endpoints.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    StudioLabel("Provider Routing")
+                    Picker("Provider", selection: $selectedProviderSlug) {
+                        Text("Automatic routing").tag("")
+                        ForEach(pinOptions, id: \.providerSlug) { endpoint in
+                            Text(endpoint.providerName).tag(endpoint.providerSlug)
+                        }
+                    }.labelsHidden()
+                    if let selectedEndpoint {
+                        Text("Pinned to \(selectedEndpoint.providerName). Fallback disabled.").font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        StudioNotice(text: "Automatic routing uses options common to all endpoints.")
+                    }
+                }
+            }
+            if let endpoint = selectedEndpoint, !endpoint.pricing.isEmpty {
+                Text(
+                    "\(endpoint.providerName) advertised rates (actual charge may vary): "
+                        + endpoint.pricing.map { "\($0.billable): $\(String(format: "%.4f", $0.costUSD))/\($0.unit)\($0.variant.map { " (\($0))" } ?? "")" }
+                        .joined(separator: " · ")
                 )
-                .keyboardShortcut(.return, modifiers: .command)
-                Text(costLine)
+                .font(ORBFont.caption).foregroundStyle(.secondary)
+            } else if !endpoints.isEmpty {
+                Text("Provider rates differ; pin a provider to inspect its advertised pricing. Actual charge is reported after generation.")
                     .font(.caption2).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if pendingImages > 0 {
-                    Button(role: .cancel) {
-                        cancelRun()
-                    } label: {
-                        Label("Cancel", systemImage: "stop.circle")
-                    }
-                    .keyboardShortcut(.escape, modifiers: [])
-                    .help("Stop waiting for the images still generating. Requests already sent may still be billed.")
-                }
-
-                if totalCost > 0 {
-                    Text("Reported spend (known charges): $\(totalCost, specifier: "%.4f")")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
             }
         }
-        .frame(width: 340)
-        .background(.ultraThinMaterial.opacity(0.72))
+    }
+
+    @ViewBuilder private var footer: some View {
+        if let errorMessage {
+            PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
+        }
+        if let runSummary {
+            PlaygroundErrorBanner(message: runSummary) { self.runSummary = nil }
+        }
+
+        if endpointLookup.isInFlight {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                Text("Checking model options…").font(.caption).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+        }
+        StudioPrimaryButton(
+            title: "Generate", busyTitle: canGenerate ? "Generate another batch" : "Generating…", isBusy: pendingImages > 0,
+            isEnabled: canGenerate, accent: accent, action: generate
+        )
+        .keyboardShortcut(.return, modifiers: .command)
+        Text(costLine)
+            .font(.caption2).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        if pendingImages > 0 {
+            Button(role: .cancel) {
+                cancelRun()
+            } label: {
+                Label("Cancel", systemImage: "stop.circle")
+            }
+            .keyboardShortcut(.escape, modifiers: [])
+            .help("Stop waiting for the images still generating. Requests already sent may still be billed.")
+        }
+
+        if totalCost > 0 {
+            Text("Reported spend (known charges): $\(totalCost, specifier: "%.4f")")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
     }
 
     private var modelPicker: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            StudioLabel("Model")
-            if service.isLoadingModels {
-                ProgressView().controlSize(.small)
-            } else if service.models.isEmpty {
-                Text(service.modelsError ?? "No image models found.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button("Retry") { Task { await service.fetchModels(force: true) } }
-                    .font(.caption)
-            } else {
-                Picker("Model", selection: $selectedModelId) {
-                    ForEach(service.models) { model in
-                        Text(model.name).tag(model.id)
-                    }
-                }
-                .labelsHidden()
-                if let model = service.models.first(where: { $0.id == selectedModelId }),
-                    let desc = model.description, !desc.isEmpty
-                {
-                    Text(CatalogDescriptionText.plain(desc))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(3)
-                        .help(CatalogDescriptionText.plain(desc))
-                }
-            }
-        }
+        StudioModelPicker(
+            selection: $selectedModelId, intent: $modelIntent,
+            options: service.models.map { model in
+                let rate =
+                    model.id == configuredModelId && !endpoints.isEmpty
+                    ? StudioModelOption.imageRate(endpoints) ?? "Price not listed" : rates[model.id]
+                return .image(model, rate: rate)
+            },
+            loading: service.isLoadingModels, error: service.modelsError,
+            retry: { await loadModels(force: true) })
     }
 
     private var referenceRow: some View {
@@ -465,11 +465,9 @@ struct ImagesView: View {
                 emptyGallery
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 14)], spacing: 14) {
-                        if pendingImages > 0 {
-                            ForEach(0..<pendingImages, id: \.self) { _ in
-                                ImageGeneratingPlaceholder(accent: accent)
-                            }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 14)], spacing: 14) {
+                        if pendingImages > 0 && session.isEmpty {
+                            ImageGeneratingPlaceholder(accent: accent)
                         }
                         ForEach(session) { result in
                             galleryCard(result)
@@ -488,7 +486,7 @@ struct ImagesView: View {
                             .font(.caption)
                         }
                         .padding(.horizontal, 20).padding(.top, 8)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
                             ForEach(recent.items) { creation in savedCard(creation) }
                         }
                         .padding(.horizontal, 20)
@@ -557,26 +555,35 @@ struct ImagesView: View {
     }
 
     private var emptyGallery: some View {
-        StudioEmptyState(
-            icon: "photo.on.rectangle.angled", title: "Your image gallery",
-            message: "Pick a model and describe your image. ORB saves generated images here for later; failed saves can be retried or exported.",
-            accent: accent)
+        StudioFramingGuide(
+            aspect: aspectRatio, icon: "photo", title: "Image preview",
+            hint: "Describe the subject, light and composition. Finished images appear here and in your Library.",
+            example: prompt.isEmpty
+                ? {
+                    prompt = "A red canoe on a misty lake at sunrise, pine silhouettes mirrored in the water, soft film grain."
+                } : nil)
     }
 
     /// Lightweight card for an older saved image: lazy downsampled thumbnail
     /// from the stored file — no full decode, base64, or checksum pass.
     private func savedCard(_ creation: SavedCreation) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            LibraryThumbnail(creation: creation, store: saved, maxPixel: 480)
-                .frame(maxWidth: .infinity).frame(height: 140)
+            LibraryThumbnail(creation: creation, store: saved, maxPixel: 800)
+                .frame(maxWidth: .infinity).frame(height: 220)
                 .background(.orbSurface(0.06))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
                 .onTapGesture { CreationActions.perform(.open, creation, in: saved) { errorMessage = $0 } }
+                .accessibilityLabel("Open image")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { CreationActions.perform(.open, creation, in: saved) { errorMessage = $0 } }
                 .help("Open")
                 .creationDrag(creation, store: saved)
             HStack(spacing: 6) {
-                Text(creation.prompt ?? creation.modelID).font(.caption).lineLimit(1)
+                Button("Edit") { editSaved(creation) }.buttonStyle(.link)
+                if let text = creation.prompt, !text.isEmpty {
+                    Button("Reuse prompt") { prompt = text }.buttonStyle(.link).help(text)
+                }
                 Spacer()
                 CreationActionsMenu(
                     creation: creation, store: saved, onError: { errorMessage = $0 },
@@ -601,47 +608,37 @@ struct ImagesView: View {
     private func galleryCard(_ result: GeneratedImage) -> some View {
         let savedCreation = result.savedID.flatMap { id in saved.creations.first { $0.id == id } }
         return VStack(alignment: .leading, spacing: 8) {
-            Group {
-                if let savedCreation {
-                    AssistantImageRow(
-                        images: [result.attachment], accent: accent,
-                        onReusePrompt: { prompt = $0 }, showsExport: false
-                    )
-                    .creationDrag(savedCreation, store: saved)
-                } else {
-                    AssistantImageRow(
-                        images: [result.attachment], accent: accent,
-                        onReusePrompt: { prompt = $0 }, showsExport: false)
-                }
+            if let savedCreation {
+                StudioImagePreview(attachment: result.attachment).creationDrag(savedCreation, store: saved)
+            } else {
+                StudioImagePreview(attachment: result.attachment)
             }
-            Text(result.modelId)
-                .font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
-                .lineLimit(1)
+            if let original = result.attachment.prompt, !original.isEmpty {
+                Text(original).lineLimit(3).textSelection(.enabled).help(original)
+                HStack {
+                    Button("Reuse prompt") { prompt = original }
+                    Button("Copy prompt") { AppToasts.copy(original, what: "Prompt") }
+                }.buttonStyle(.link).font(ORBFont.caption)
+            }
+            Text(result.modelId).font(ORBFont.caption).foregroundStyle(.secondary).lineLimit(1)
+            if let reason = result.saveError {
+                StudioNotice(text: reason, tone: .warning)
+            }
             HStack {
-                if result.savedID != nil {
-                    Label("Saved in ORB", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        .accessibilityLabel("Saved in the ORB library")
-                    Button("View in Library") { showLibrary(result.savedID) }
-                        .buttonStyle(.link)
-                        .help("Show this image in the Library")
-                    if let savedCreation {
-                        CreationActionsMenu(
-                            creation: savedCreation, store: saved, onError: { errorMessage = $0 },
-                            openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
-                    }
+                if let savedCreation {
+                    Button("View in Library") { showLibrary(savedCreation.id) }.buttonStyle(.link)
+                    CreationActionsMenu(
+                        creation: savedCreation, store: saved, onError: { errorMessage = $0 },
+                        openInStudio: { StudioNavigation.openInStudio($0, shell: shell) })
+                } else if savingIDs.contains(result.id) {
+                    ProgressView().controlSize(.small).accessibilityLabel("Saving image")
                 } else {
                     Button("Retry save") { Task { await persist(result.id) } }
-                    Text(result.saveError ?? "Not saved").foregroundStyle(.orange).lineLimit(2)
                 }
-                Spacer()
-                Button {
-                    editImage(result)
-                } label: {
-                    Label("Edit", systemImage: "wand.and.stars")
-                }
-                .help("Use this image as a reference and describe the changes")
+                Spacer(minLength: 0)
+                Button("Edit") { editImage(result) }.help("Use this image as a reference")
                 Button("Export…") { exportImage(result) }
-            }.font(.caption)
+            }.controlSize(.small).font(ORBFont.caption)
         }
         .padding(12)
         .background(.orbSurface(0.035), in: RoundedRectangle(cornerRadius: 14))
@@ -654,7 +651,10 @@ struct ImagesView: View {
         // Options are filtered through the endpoint list, so wait for it.
         !endpointLookup.isInFlight
             && !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !selectedModelId.isEmpty && pendingImages + imageCount <= Self.maxPendingImages
+            && !service.isLoadingModels && configuredModelId == selectedModelId
+            && modelIntent.permits(selectedModelId, ids: service.models.map(\.id))
+            && (selectedProviderSlug.isEmpty || selectedEndpoint != nil)
+            && pendingImages + imageCount <= Self.maxPendingImages
             && KeychainManager.hasAPIKey && capabilities.referenceError(count: referenceURLs.count) == nil
             && (referenceURLs.isEmpty || selectedImageModel?.architecture?.takesReferenceImages == true)
     }
@@ -673,6 +673,10 @@ struct ImagesView: View {
     }
 
     private var costLine: String {
+        guard selectedImageModel != nil, configuredModelId == selectedModelId, modelIntent.requestedID == nil else {
+            return "Choose an available model for an estimate."
+        }
+        if endpointError != nil { return "Endpoint pricing unavailable. Retry options and rates to check the price." }
         if let costEstimate {
             return "\(costEstimate.label). The actual charge is reported after generation."
         }
@@ -721,15 +725,6 @@ struct ImagesView: View {
         }
     }
 
-    /// Reads and encodes references off the main actor (STUDIO-10).
-    private func referenceDataURLs() async throws -> [String]? {
-        guard !referenceURLs.isEmpty else { return nil }
-        if let warning = capabilities.referenceError(count: referenceURLs.count) {
-            throw MediaStudioImageFile.Failure.invalid(warning)
-        }
-        return try await MediaStudioImageFile.dataURLsOffMain(referenceURLs)
-    }
-
     /// Cancels every image run in flight (overlapping runs included).
     private func cancelRun() {
         for task in runTasks.values { task.cancel() }
@@ -745,29 +740,43 @@ struct ImagesView: View {
         // Providers cap `n` per request; split into concurrent requests so
         // any count works. Endpoints without `n` get one image per request.
         let chunks = ImageGallery.chunks(total: total, perRequest: maximumCount)
+        // Freeze all paid parameters before yielding for reference reads. Editing
+        // another draft while this one encodes must not change provider or price.
+        let referenceURLs = self.referenceURLs
+        func referenceDataURLs() async throws -> [String]? {
+            guard !referenceURLs.isEmpty else { return nil }
+            return try await MediaStudioImageFile.dataURLsOffMain(referenceURLs)
+        }
+        var base = ImageGenRequest(model: modelId, prompt: promptText)
+        base.aspectRatio = options("aspect_ratio").contains(aspectRatio) && aspectRatio != "auto" ? aspectRatio : nil
+        base.resolution = options("resolution").contains(resolution) && resolution != "auto" ? resolution : nil
+        base.quality = options("quality").contains(quality) && quality != "auto" ? quality : nil
+        if supports("seed"), !seedText.trimmingCharacters(in: .whitespaces).isEmpty {
+            guard let seed = Int(seedText.trimmingCharacters(in: .whitespaces)) else {
+                errorMessage = "Seed must be a whole number."
+                return
+            }
+            base.seed = seed
+        }
+        if let slug = capabilities.pinnedSlug {
+            base.provider = ImageGenerationProviderPreferences(only: [slug], allowFallbacks: false)
+        }
+        let draft = base
         pendingImages += total
         // Overlapping runs are tracked by ID so Cancel stops all of them.
         let runID = UUID()
         runTasks[runID] = Task {
             defer { runTasks[runID] = nil }
-            var base: ImageGenRequest
+            var base = draft
             do {
-                let takesReferences = service.models.first(where: { $0.id == modelId })?.architecture?.takesReferenceImages == true
-                let references = takesReferences ? try await referenceDataURLs() : nil
-                base = ImageGenRequest(model: modelId, prompt: promptText)
-                base.aspectRatio = options("aspect_ratio").contains(aspectRatio) && aspectRatio != "auto" ? aspectRatio : nil
-                base.resolution = options("resolution").contains(resolution) && resolution != "auto" ? resolution : nil
-                base.quality = options("quality").contains(quality) && quality != "auto" ? quality : nil
-                if supports("seed"), !seedText.trimmingCharacters(in: .whitespaces).isEmpty {
-                    guard let seed = Int(seedText.trimmingCharacters(in: .whitespaces)) else {
-                        throw MediaStudioImageFile.Failure.invalid("Seed must be a whole number.")
-                    }
-                    base.seed = seed
+                base.inputReferences = try await referenceDataURLs()
+                try Task.checkCancellation()
+                guard service.models.contains(where: { $0.id == modelId }) else {
+                    throw MediaStudioImageFile.Failure.invalid("This image model is no longer available.")
                 }
-                if let slug = capabilities.pinnedSlug {
-                    base.provider = ImageGenerationProviderPreferences(only: [slug], allowFallbacks: false)
-                }
-                base.inputReferences = references
+            } catch is CancellationError {
+                pendingImages -= total
+                return
             } catch {
                 pendingImages -= total
                 errorMessage = error.localizedDescription
@@ -830,6 +839,8 @@ struct ImagesView: View {
 
     private func persist(_ id: UUID) async {
         guard let index = results.firstIndex(where: { $0.id == id }), results[index].savedID == nil else { return }
+        guard savingIDs.insert(id).inserted else { return }
+        defer { savingIDs.remove(id) }
         let result = results[index]
         guard let data = result.attachment.inlineData else {
             results[index].saveError = "Response did not contain decodable image bytes."
@@ -871,6 +882,7 @@ struct ImagesView: View {
             errorMessage = "No available image model accepts reference images."
             return false
         }
+        modelIntent.clear()
         selectedModelId = target.id
         return true
     }
@@ -920,46 +932,47 @@ struct ImagesView: View {
 
 }
 
-/// Animated stand-in shown in the gallery while an image is being generated.
-struct ImageGeneratingPlaceholder: View {
-    let accent: Color
-    private let start = Date()
+private struct StudioImagePreview: View {
+    let attachment: ChatImageAttachment
+    @State private var image: NSImage?
+    @State private var failed = false
 
     var body: some View {
-        TimelineView(.animation) { timeline in
-            let t = timeline.date.timeIntervalSince(start)
-            let sweep = CGFloat((t.truncatingRemainder(dividingBy: 1.8)) / 1.8)
-            let pulse = 0.5 + 0.5 * sin(t * 2.6)
-            VStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(accent.opacity(0.06 + 0.04 * pulse))
-                    GeometryReader { geo in
-                        LinearGradient(
-                            colors: [.clear, accent.opacity(0.28), .clear],
-                            startPoint: .leading, endPoint: .trailing
-                        )
-                        .frame(width: geo.size.width * 0.5)
-                        .offset(x: -geo.size.width * 0.5 + sweep * geo.size.width * 1.5)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                    VStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                            .orbFont(size: 28, weight: .medium)
-                            .foregroundStyle(accent)
-                            .scaleEffect(0.9 + 0.2 * pulse)
-                            .opacity(0.6 + 0.4 * pulse)
-                        Text("Generating…")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
-                    }
+        Group {
+            if let image {
+                Button {
+                    FullScreenImageViewer.shared.show(image)
+                } label: {
+                    Image(nsImage: image).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 550)
+                        .clipShape(RoundedRectangle(cornerRadius: ORBMetrics.radiusMD))
                 }
-                .aspectRatio(1, contentMode: .fit)
-                .overlay { RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.25 + 0.2 * pulse), lineWidth: 1) }
+                .buttonStyle(.plain).accessibilityLabel("Open image full screen").help("View full screen")
+            } else if failed {
+                Button("Retry preview") { Task { await load() } }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, minHeight: 160)
             }
-            .padding(12)
-            .background(.orbSurface(0.035), in: RoundedRectangle(cornerRadius: 14))
         }
-        .accessibilityLabel("Generating image")
+        .task(id: attachment.id) { await load() }
+    }
+
+    private func load() async {
+        failed = false
+        image = await AssistantImageLoader.load(attachment)
+        failed = image == nil
+    }
+}
+
+/// A single lightweight placeholder, even for overlapping batches.
+private struct ImageGeneratingPlaceholder: View {
+    let accent: Color
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "photo.on.rectangle.angled").font(ORBFont.title).foregroundStyle(accent)
+            Text("Waiting for the first image…").foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 240)
+        .background(accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
     }
 }

@@ -590,16 +590,16 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .allModels: return "square.grid.2x2"
-        case .favorites: return "star.fill"
+        case .favorites: return "star"
         case .newThisWeek: return "sparkles"
         case .agent: return "wand.and.stars"
-        case .chat: return "bubble.left.fill"
-        case .images: return "photo.fill"
-        case .video: return "video.fill"
-        case .files: return "folder.fill"
-        case .speech: return "speaker.wave.2.fill"
+        case .chat: return "bubble.left.and.bubble.right"
+        case .images: return "photo"
+        case .video: return "video"
+        case .files: return "folder"
+        case .speech: return "waveform"
         case .embeddings: return "chart.dots.scatter"
-        case .testSuite: return "checkmark.seal.fill"
+        case .testSuite: return "checkmark.seal"
         case .account: return "person.crop.circle.fill"
         }
     }
@@ -629,7 +629,10 @@ struct ContentView: View {
     @SceneStorage(ORBShell.sectionStorageKey) private var storedSection = ""
     @SceneStorage(ORBShell.sidebarHiddenStorageKey) private var sidebarHidden = false
     @State private var launchOverrideApplied = false
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
+    @SceneStorage(ORBShell.sidebarRailStorageKey) private var sidebarRail = false
+    @State private var focusedConversationSection: SidebarSection?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.orbForcesReducedMotion) private var forcedReduceMotion
     @State private var databaseFailure: DatabaseLaunchFailure?
     @State private var activeSheet: ShellSheet?
     @Environment(FocusManager.self) private var focusManager
@@ -663,10 +666,19 @@ struct ContentView: View {
         )
     }
 
-    private var sectionBinding: Binding<SidebarSection?> {
+    private var sidebarState: ShellSidebar {
+        get { ShellSidebar(hidden: sidebarHidden, rail: sidebarRail, focusedSection: focusedConversationSection) }
+        nonmutating set {
+            if sidebarHidden != newValue.hidden { sidebarHidden = newValue.hidden }
+            if sidebarRail != newValue.rail { sidebarRail = newValue.rail }
+            if focusedConversationSection != newValue.focusedSection { focusedConversationSection = newValue.focusedSection }
+        }
+    }
+
+    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
         Binding(
-            get: { selectedSection },
-            set: { if let new = $0 { select(new) } }
+            get: { sidebarState.mode == .expanded ? .all : .detailOnly },
+            set: { sidebarState.setNativeVisible($0 != .detailOnly) }
         )
     }
 
@@ -688,11 +700,13 @@ struct ContentView: View {
             }
         }
         .onChange(of: selectedSection, initial: true) { _, section in
+            sidebarState.navigate(to: section)
             StudioNotifier.shared.currentSection = section.rawValue
             // Menus (⌘F's Find target) act on the visible section.
             shell.currentSection = section
         }
         .onChange(of: appLock.isUnlocked, initial: true) { _, unlocked in
+            if !unlocked { focusedConversationSection = nil }
             guard unlocked, !showOnboarding else { return }
             showOnboarding = OnboardingGate.shouldPresent(
                 outcome: UserDefaultsOnboardingStore().outcome,
@@ -792,17 +806,35 @@ struct ContentView: View {
 
     // MARK: Shell
 
-    /// One NavigationSplitView for every section: the sidebar is never
-    /// rebuilt; only the detail changes. Browser sections lay out the model
-    /// list and model detail side by side inside the detail column.
+    /// Keep one native split view and its standard toolbar/menu toggle.
+    /// A compact rail in the detail container avoids the macOS sidebar's
+    /// minimum width without replacing or re-identifying the active detail.
     private var shellView: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
-            sidebar
+        NavigationSplitView(columnVisibility: columnVisibility) {
+            sidebar(compact: false)
+                .accessibilityHidden(sidebarState.mode != .expanded)
+                .navigationSplitViewColumnWidth(min: 196, ideal: 208, max: 250)
         } detail: {
-            detailContent
-                .navigationTitle(selectedSection.title)
+            HStack(spacing: 0) {
+                if sidebarState.mode == .rail {
+                    sidebar(compact: true)
+                        .frame(width: ORBMetrics.railWidth)
+                        .overlay(alignment: .trailing) { Rectangle().fill(ORBTheme.stroke).frame(width: 1) }
+                        .transition(.opacity)
+                }
+                detailContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(ORBTheme.surface)
+            }
+            .navigationTitle(selectedSection.title)
         }
         .navigationSplitViewStyle(.balanced)
+        .modifier(SidebarAccountHost())
+        .tint(ORBTheme.accent)
+        .onReceive(NotificationCenter.default.publisher(for: ORBShell.focusConversation)) { note in
+            guard let enabled = note.object as? Bool else { return }
+            sidebarState.focus(enabled, in: selectedSection)
+        }
         .orbToastHost(AppToasts.center)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -854,11 +886,7 @@ struct ContentView: View {
             if !launchOverrideApplied {
                 storedSection = selectedSection.rawValue
             }
-            columnVisibility = sidebarHidden ? .detailOnly : .all
             applyFilterEffects(for: selectedSection)
-        }
-        .onChange(of: columnVisibility) { _, visibility in
-            sidebarHidden = (visibility == .detailOnly)
         }
     }
 
@@ -919,7 +947,7 @@ struct ContentView: View {
         case .refreshModels:
             Task { await vm.refresh() }
         case .toggleSidebar:
-            columnVisibility = (columnVisibility == .detailOnly) ? .all : .detailOnly
+            sidebarState.setNativeVisible(sidebarState.mode != .expanded)
         case .openSettings:
             openSettings()
         case .showShortcuts:
@@ -1030,63 +1058,27 @@ struct ContentView: View {
 
     // MARK: Sidebar
 
-    private var sidebar: some View {
-        List(selection: sectionBinding) {
-            ForEach(SidebarGroup.allCases) { group in
-                Section(group.title) {
-                    ForEach(group.sections) { section in
-                        sidebarRow(section)
-                    }
-                }
-            }
-        }
-        .listStyle(.sidebar)
-        .tint(ORBTheme.accent)
-        .navigationSplitViewColumnWidth(min: 196, ideal: 208, max: 250)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            SidebarAccountChip()
-        }
-    }
-
-    private func sidebarRow(_ section: SidebarSection) -> some View {
-        Label {
-            HStack(spacing: 6) {
-                Text(section.title).lineLimit(1)
-                Spacer(minLength: 4)
-                activityBadge(for: section)
-            }
-        } icon: {
-            Image(systemName: section.icon)
-        }
-        .badge(sidebarCount(section))
-        .tag(section)
-        .help(sidebarHelp(section))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(section.title)
-        .accessibilityValue(SidebarAccessibility.value(count: sidebarCount(section), section: section))
+    private func sidebar(compact: Bool) -> some View {
+        ShellSidebarView(
+            compact: compact, selection: selectedSection, select: select,
+            toggleRail: {
+                let animation = ORBMotion.resolvedAnimation(.standard, system: reduceMotion, forced: forcedReduceMotion)
+                withAnimation(animation) { sidebarState.toggleRail() }
+            },
+            count: sidebarCount, approvalPending: approvalAttention.pendingCount(section: "Agent") > 0,
+            activity: activityBadge(for:)
+        )
     }
 
     @ViewBuilder
     private func activityBadge(for section: SidebarSection) -> some View {
         if section == .agent {
-            if approvalAttention.pendingCount(section: "Agent") > 0 {
-                Image(systemName: "exclamationmark.shield.fill")
-                    .foregroundStyle(ORBTheme.warning)
-                    .help("The agent is waiting for your approval")
-                    .accessibilityLabel("Waiting for your approval")
-            } else {
-                ChatActivityBadge(service: agentService, tint: .secondary)
-            }
+            ChatActivityBadge(service: agentService, tint: .secondary)
         } else if section == .chat {
             ChatActivityBadge(service: chatService, tint: .secondary)
         } else {
             SidebarActivityBadge(section: section, tint: .secondary)
         }
-    }
-
-    private func sidebarHelp(_ section: SidebarSection) -> String {
-        guard let digit = ShellShortcuts.digit(for: section) else { return section.title }
-        return "\(section.title) (⌘\(digit))"
     }
 
     private func sidebarCount(_ section: SidebarSection) -> Int {
@@ -1099,6 +1091,8 @@ struct ContentView: View {
     }
 
     // MARK: Model List Column
+
+    @AppStorage("orb.browser.rowDensity") private var rowDensity: AppearancePrefs.Density = .comfortable
 
     private var modelListColumn: some View {
         VStack(spacing: 0) {
@@ -1258,10 +1252,13 @@ struct ContentView: View {
                     .accessibilityLabel("Refreshing the catalog")
             }
             if let ts = vm.api.lastRefresh {
-                Text("Updated \(ts.formatted(.relative(presentation: .named)))")
-                    .font(ORBFont.caption)
-                    .foregroundStyle(.tertiary)
+                ViewThatFits(in: .horizontal) {
+                    Text(ts.formatted(.relative(presentation: .named))).font(ORBFont.caption).foregroundStyle(.secondary).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                .help("Updated \(ts.formatted())")
             }
+            BrowserDisplayMenu(density: $rowDensity, unit: $priceUnit)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
@@ -1271,7 +1268,7 @@ struct ContentView: View {
     private var modelList: some View {
         switch listState {
         case .skeleton:
-            SkeletonModelList()
+            SkeletonModelList(compact: rowDensity == .compact)
         case .error(let error):
             VStack(spacing: 12) {
                 Image(systemName: "wifi.exclamationmark")
@@ -1306,7 +1303,7 @@ struct ContentView: View {
         case .list:
             let favorites = vm.favoriteIds
             let comparing = Set(vm.compareIDs)
-            let anyComparing = !comparing.isEmpty
+            let compact = rowDensity == .compact
             let copied = vm.copiedModelId
             let selectedID = vm.selectedModel?.id
             let unit = priceUnit
@@ -1317,7 +1314,7 @@ struct ContentView: View {
                     facts: vm.rowFacts(for: model, unit: unit),
                     isFavorite: favorites.contains(model.id),
                     isComparing: comparing.contains(model.id),
-                    anyComparing: anyComparing,
+                    compact: compact,
                     isCopied: copied == model.id,
                     isSelected: selectedID == model.id,
                     actions: actions
@@ -1351,26 +1348,7 @@ struct ContentView: View {
         if let model = vm.selectedModel {
             ModelDetailView(model: model, viewModel: vm)
         } else {
-            VStack(spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(ORBTheme.accent.opacity(0.08))
-                        .frame(width: 84, height: 84)
-                    Image(systemName: "cpu")
-                        .orbFont(size: 34, weight: .light)
-                        .foregroundStyle(ORBTheme.accent)
-                }
-                Text("Select a model")
-                    .font(.title2.weight(.semibold))
-                Text(
-                    vm.api.catalog.isEmpty
-                        ? "Loading the OpenRouter catalog…"
-                        : "\(vm.listedCatalogCount) models from \(max(vm.providerOptions.count - 1, 0)) model authors"
-                )
-                .orbFont(size: 13)
-                .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            BrowserDiscoveryView(vm: vm)
         }
     }
 }

@@ -44,6 +44,11 @@ struct SpeechView: View {
     private let accent = ORBTheme.accent
     @StudioState("SpeechView.modelId") private var modelId = ""
 
+    @StudioState("SpeechView.transcriptionId") private var transcriptionId = ""
+    @StudioState("SpeechView.modelId.intent") private var speechIntent = StudioModelIntent()
+    @StudioState("SpeechView.transcriptionId.intent") private var transcriptionIntent = StudioModelIntent()
+    @StudioState("SpeechView.stage") private var stage: String? = nil
+
     var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -55,17 +60,29 @@ struct SpeechView: View {
                 footer
             } results: {
                 historyPane
+                    .safeAreaInset(edge: .top, spacing: 0) {
+                        if let stage {
+                            StudioRunStatus(isSaving ? "Saving to Library…" : stage, detail: "You can leave this page while ORB finishes.")
+                        }
+                    }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
-        .task { await discoverMode() }
+        .onChange(of: StudioHandoff.shared.pending?.id, initial: true) { _, _ in
+            if let id = StudioHandoff.shared.take(for: .speech) {
+                speechIntent.request(id)
+                mode = .tts
+            } else if let id = StudioHandoff.shared.take(for: .transcription) {
+                transcriptionIntent.request(id)
+                mode = .stt
+            }
+        }
+        .task(id: mode == .tts ? speechIntent.loadID : transcriptionIntent.loadID) { await discoverMode() }
         .onDisappear { playback.stop() }
-        .onChange(of: mode) { _, newMode in
-            modelId = ""
-            voice = ""
-            errorMessage = nil
-            Task { await discoverMode() }
+        .onChange(of: mode) { _, _ in playback.stop() }
+        .onChange(of: modelId) { _, _ in
+            if selectedSpeechModel?.supportedVoices?.contains(voice) != true { voice = "" }
         }
     }
 
@@ -80,13 +97,26 @@ struct SpeechView: View {
                     isApplicable: { SpeechPresetValues($0).mode == (mode == .tts ? "tts" : "stt") },
                     snapshot: {
                         StudioPreset.speechSettings(
-                            mode: mode == .tts ? "tts" : "stt", model: modelId, voice: voice,
+                            mode: mode == .tts ? "tts" : "stt", model: mode == .tts ? modelId : transcriptionId, voice: voice,
                             speed: speed, format: audioFormat, language: language,
                             transcriptionFormat: transcriptionFormat, timestamps: timestampMode)
                     },
                     apply: { preset in
                         let v = SpeechPresetValues(preset)
-                        if !v.model.isEmpty { modelId = v.model }
+                        if !v.model.isEmpty {
+                            let choices = mode == .tts ? speechModels : transcriptionModels
+                            guard choices.models.contains(where: { $0.id == v.model }) else {
+                                errorMessage = "This preset’s model isn’t available for \(mode.rawValue)."
+                                return
+                            }
+                            if mode == .tts {
+                                speechIntent.clear()
+                                modelId = v.model
+                            } else {
+                                transcriptionIntent.clear()
+                                transcriptionId = v.model
+                            }
+                        }
                         if mode == .tts {
                             voice = v.voice; speed = v.speed; audioFormat = v.format
                         } else {
@@ -113,9 +143,18 @@ struct SpeechView: View {
             PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
         }
         if mode == .tts {
+            if let pendingAudio, !isSaving && stage == nil {
+                StudioSaveRecovery(
+                    item: "audio", retry: { await savePendingAudio() },
+                    discard: {
+                        self.pendingAudio = nil
+                        errorMessage = nil
+                    })
+                Button("Export audio…") { exportPendingAudio(pendingAudio.data, mimeType: pendingAudio.mimeType) }
+            }
             StudioPrimaryButton(
-                title: "Synthesize", busyTitle: service.isWorking ? "Synthesizing…" : "Saving…",
-                isBusy: service.isWorking || isSaving,
+                title: "Synthesize", busyTitle: isSaving ? "Saving…" : stage,
+                isBusy: stage != nil || isSaving,
                 isEnabled: canSynthesize, accent: accent, action: synthesize
             )
             .keyboardShortcut(.return, modifiers: .command)
@@ -123,9 +162,17 @@ struct SpeechView: View {
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         } else {
+            if let pendingTranscript, !isSaving && stage == nil {
+                StudioSaveRecovery(
+                    item: "transcript", retry: { await saveTranscript(pendingTranscript) },
+                    discard: {
+                        self.pendingTranscript = nil
+                        errorMessage = nil
+                    })
+            }
             StudioPrimaryButton(
-                title: "Transcribe", busyTitle: service.isWorking ? "Transcribing…" : "Saving…",
-                isBusy: service.isWorking || isSaving,
+                title: "Transcribe", busyTitle: isSaving ? "Saving…" : stage,
+                isBusy: stage != nil || isSaving,
                 isEnabled: canTranscribe, accent: accent, action: transcribe
             )
             .keyboardShortcut(.return, modifiers: .command)
@@ -146,7 +193,11 @@ struct SpeechView: View {
     // MARK: TTS
 
     @ViewBuilder private var ttsControls: some View {
-        modelField(choices: speechModels)
+        StudioModelPicker(
+            selection: $modelId, intent: $speechIntent,
+            options: speechModels.models.map { .catalog($0, kind: .speech) },
+            loading: speechModels.isLoading, error: speechModels.error,
+            retry: { await discoverMode(force: true) })
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 StudioLabel("Text")
@@ -157,24 +208,27 @@ struct SpeechView: View {
             }
             StudioPromptEditor(
                 text: $text, placeholder: "Type what you want spoken…",
-                accessibilityLabel: "Speech text", height: 150)
+                accessibilityLabel: "Speech text", height: 198)
         }
-        StudioCard(title: "Voice") {
-            StudioGrid {
-                StudioField("Format") {
-                    Picker("Format", selection: $audioFormat) {
-                        Text("MP3").tag("mp3")
-                        Text("PCM (raw)").tag("pcm")
-                    }.labelsHidden()
-                }
-                if let model = selectedSpeechModel, let voices = model.supportedVoices, !voices.isEmpty {
-                    StudioField("Voice") {
-                        Picker("Voice", selection: $voice) {
-                            Text("Provider default").tag("")
-                            ForEach(voices, id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden()
-                    }
-                }
+        if let model = selectedSpeechModel, let voices = model.supportedVoices, !voices.isEmpty {
+            StudioField("Voice") {
+                Picker("Voice", selection: $voice) {
+                    Text("Provider default").tag("")
+                    ForEach(voices, id: \.self) { Text($0).tag($0) }
+                }.labelsHidden()
+            }
+        }
+        if selectedSpeechModel?.supportedVoices?.isEmpty != false,
+            CatalogCapability.voice(for: selectedSpeechModel) == .unknown
+        {
+            StudioNotice(text: "Voice support is unknown for this model; using provider default.")
+        }
+        StudioAdvanced(audioFormat.uppercased() + (selectedSpeechModel?.id.hasPrefix("openai/") == true ? String(format: " · %.2f× speed", speed) : "")) {
+            StudioField("Format") {
+                Picker("Format", selection: $audioFormat) {
+                    Text("MP3").tag("mp3")
+                    Text("PCM (raw)").tag("pcm")
+                }.labelsHidden()
             }
             if audioFormat == "pcm" {
                 StudioNotice(text: "Raw PCM has no header, so ORB can't play it. Export it to use in an audio editor.")
@@ -190,36 +244,29 @@ struct SpeechView: View {
                 }
             }
         }
-        if let pendingAudio {
-            HStack {
-                Text("Generated audio is not yet saved").foregroundStyle(.orange)
-                Button("Retry save") { Task { await savePendingAudio() } }
-                    .disabled(isSaving)
-                Button("Export…") {
-                    exportPendingAudio(pendingAudio.data, mimeType: pendingAudio.mimeType)
-                }
-            }.font(.caption)
-        }
-    }
-
-    private func modelField(choices: ModalityModelChoices) -> some View {
-        ModalityModelField(title: "MODEL", modelID: $modelId, choices: choices)
     }
 
     private var selectedSpeechModel: GenerateCatalogModel? {
         speechModels.models.first { $0.id == modelId }
     }
 
-    private func discoverMode() async {
+    private func discoverMode(force: Bool = false) async {
         let requestedMode = mode
         let choices = requestedMode == .tts ? speechModels : transcriptionModels
-        await choices.load(requestedMode == .tts ? "speech" : "transcription")
-        if mode == requestedMode && modelId.isEmpty { modelId = choices.preferredID(current: "") }
+        await choices.load(requestedMode == .tts ? "speech" : "transcription", force: force)
+        guard !Task.isCancelled, mode == requestedMode else { return }
+        let ids = choices.models.map(\.id)
+        if mode == .tts {
+            modelId = speechIntent.resolve(current: modelId, ids: ids)
+        } else {
+            transcriptionId = transcriptionIntent.resolve(current: transcriptionId, ids: ids)
+        }
     }
 
     private var canSynthesize: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !modelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && mode == .tts && !speechModels.isLoading && stage == nil && pendingAudio == nil
+            && speechIntent.permits(modelId, ids: speechModels.models.map(\.id))
             && !service.isWorking && !isSaving && KeychainManager.hasAPIKey
     }
 
@@ -234,7 +281,9 @@ struct SpeechView: View {
             ? trimmedVoice : nil
         request.responseFormat = audioFormat
         request.speed = selectedSpeechModel?.id.hasPrefix("openai/") == true && speed != 1.0 ? speed : nil
+        stage = "Synthesizing speech…"
         Task {
+            defer { stage = nil }
             do {
                 let (data, contentType) = try await service.synthesize(request)
                 let mime =
@@ -263,7 +312,9 @@ struct SpeechView: View {
     private var historyPane: some View {
         let items = history
         return Group {
-            if mode == .stt && !transcript.isEmpty || !items.isEmpty {
+            if stage != nil && items.isEmpty && (mode != .stt || transcript.isEmpty) {
+                Color.clear
+            } else if mode == .stt && !transcript.isEmpty || !items.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
                         if mode == .stt && !transcript.isEmpty { transcriptResult }
@@ -294,7 +345,7 @@ struct SpeechView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(creation.prompt ?? creation.modelID).font(.caption).lineLimit(2)
+                    Text(creation.prompt ?? creation.modelID).font(ORBFont.body).lineLimit(4).textSelection(.enabled)
                     Text("\(creation.modelID) · \(creation.createdAt.formatted(date: .abbreviated, time: .shortened))")
                         .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
                 }
@@ -305,6 +356,12 @@ struct SpeechView: View {
                 Button("Export…") { export(creation) }.font(.caption)
             }
             if creation.kind == .audio {
+                if let original = creation.prompt, !original.isEmpty {
+                    HStack {
+                        Button("Reuse text") { text = original }
+                        Button("Copy text") { AppToasts.copy(original, what: "Speech text") }
+                    }.buttonStyle(.link).font(ORBFont.caption)
+                }
                 if StudioAudioPlayback.canPlay(mimeType: creation.mimeType) {
                     StudioAudioPlayerBar(creation: creation, store: creations, playback: playback)
                 } else {
@@ -320,9 +377,25 @@ struct SpeechView: View {
     // MARK: STT
 
     @ViewBuilder private var sttControls: some View {
-        modelField(choices: transcriptionModels)
-        Text("Up to 100 MB. Files above 25 MB use base64 JSON upload; smaller files use multipart.").font(.caption2).foregroundStyle(.secondary)
-        StudioCard(title: "Options") {
+        StudioModelPicker(
+            selection: $transcriptionId, intent: $transcriptionIntent,
+            options: transcriptionModels.models.map { .catalog($0, kind: .transcription) },
+            loading: transcriptionModels.isLoading, error: transcriptionModels.error,
+            retry: { await discoverMode(force: true) })
+        VStack(spacing: 12) {
+            Image(systemName: "waveform").font(ORBFont.title).foregroundStyle(accent)
+            if let url = selectedAudioURL { Text(url.lastPathComponent).lineLimit(2).truncationMode(.middle) }
+            HStack {
+                Button(selectedAudioURL == nil ? "Choose audio…" : "Replace…", action: chooseAudio)
+                if selectedAudioURL != nil { Button("Clear") { selectedAudioURL = nil } }
+            }
+            Text("Or drop an audio file here · Up to 100 MB").font(ORBFont.caption).foregroundStyle(.secondary)
+        }
+        .padding(18).frame(maxWidth: .infinity)
+        .background(.orbSurface(0.035), in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).stroke(ORBTheme.stroke, style: StrokeStyle(lineWidth: 1, dash: [5, 4])) }
+        .studioFileDrop(kind: .audio, isTargeted: $audioDropTargeted) { selectedAudioURL = $0.first }
+        StudioAdvanced("\(language.isEmpty ? "Auto-detect language" : language) · \(transcriptionFormat)") {
             StudioField("Language (ISO-639-1, optional)") {
                 TextField("auto-detect", text: $language).textFieldStyle(.roundedBorder)
             }
@@ -343,29 +416,7 @@ struct SpeechView: View {
                     }
                 }
             }
-        }
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                Button(action: chooseAudio) {
-                    Label(selectedAudioURL?.lastPathComponent ?? "Choose Audio…", systemImage: "waveform")
-                }
-                .buttonStyle(StudioChipButtonStyle())
-                if selectedAudioURL != nil {
-                    Button("Clear") { selectedAudioURL = nil }
-                        .font(.caption).buttonStyle(.plain).foregroundStyle(.secondary)
-                }
-            }
-            Text("or drop an audio file here").font(.caption2).foregroundStyle(.tertiary)
-        }
-        .padding(4)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Drag-and-drop audio (STUDIO-14).
-        .studioFileDrop(kind: .audio, isTargeted: $audioDropTargeted) { selectedAudioURL = $0.first }
-        if let pendingTranscript {
-            HStack {
-                Text("Transcript available; local save failed.").foregroundStyle(.orange)
-                Button("Retry save") { Task { await saveTranscript(pendingTranscript) } }.disabled(isSaving)
-            }.font(.caption)
+            Text("Up to 100 MB. Files above 25 MB use base64 JSON upload; smaller files use multipart.").font(.caption2).foregroundStyle(.secondary)
         }
     }
 
@@ -376,7 +427,7 @@ struct SpeechView: View {
                 Button("Copy") { AppToasts.copy(transcript, what: "Transcript") }.font(.caption)
             }
             Text(transcript)
-                .orbFont(size: 12)
+                .font(ORBFont.body).lineSpacing(4)
                 .textSelection(.enabled)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -408,7 +459,8 @@ struct SpeechView: View {
     }
 
     private var canTranscribe: Bool {
-        selectedAudioURL != nil && !modelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        selectedAudioURL != nil && mode == .stt && !transcriptionModels.isLoading && stage == nil && pendingTranscript == nil
+            && transcriptionIntent.permits(transcriptionId, ids: transcriptionModels.models.map(\.id))
             && !service.isWorking && !isSaving && KeychainManager.hasAPIKey
     }
 
@@ -425,7 +477,13 @@ struct SpeechView: View {
     private func transcribe() {
         guard canTranscribe, let url = selectedAudioURL else { return }
         errorMessage = nil
+        let requestedModel = transcriptionId
+        let language = self.language
+        let transcriptionFormat = self.transcriptionFormat
+        let timestampMode = self.timestampMode
+        stage = "Reading audio…"
         Task {
+            defer { stage = nil }
             do {
                 try LocalFilePreflight.check(url, limit: LocalFilePreflight.maxTranscriptionBytes, purpose: "transcription")
                 // Read off the main actor (STUDIO-10).
@@ -433,8 +491,13 @@ struct SpeechView: View {
                 let mime =
                     (try? url.resourceValues(forKeys: [.contentTypeKey]).contentType?.preferredMIMEType)
                     ?? "audio/wav"
+                guard transcriptionModels.models.contains(where: { $0.id == requestedModel }) else {
+                    errorMessage = "This transcription model is no longer available."
+                    return
+                }
+                stage = "Transcribing audio…"
                 var request = TranscriptionRequest(
-                    model: modelId, filename: url.lastPathComponent,
+                    model: requestedModel, filename: url.lastPathComponent,
                     mimeType: mime, audioData: data
                 )
                 let trimmedLanguage = language.trimmingCharacters(in: .whitespacesAndNewlines)

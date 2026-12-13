@@ -17,6 +17,43 @@ struct ChatView: View {
     }
 }
 
+/// Keep the existing quick preference keys authoritative for sampling. The
+/// sheet edits this same projection, including whole-value writes on reset.
+@MainActor
+struct ChatSamplingSettings {
+    @Binding var advanced: GenerationSettings
+    @Binding var temperature: Double
+    @Binding var modelDefault: Bool
+    @Binding var maxTokens: Double
+
+    var quickTemperature: Binding<Double> {
+        Binding(
+            get: { temperature },
+            set: {
+                temperature = $0; modelDefault = false
+            })
+    }
+
+    var request: Binding<GenerationSettings> {
+        Binding(
+            get: {
+                var settings = advanced
+                settings.temperature = QuickSampling(temperature: modelDefault ? nil : temperature).requestTemperature
+                settings.maxTokens = maxTokens > 0 ? Int(exactly: maxTokens.rounded(.towardZero)) : nil
+                return settings
+            },
+            set: { settings in
+                // Turning temperature off preserves the last slider position.
+                if let value = settings.temperature, value != temperature { temperature = value }
+                let useDefault = settings.temperature == nil
+                if modelDefault != useDefault { modelDefault = useDefault }
+                let cap = Double(settings.maxTokens ?? 0)
+                if maxTokens != cap { maxTokens = cap }
+                advanced = settings
+            })
+    }
+}
+
 /// Chat's half of the conversation screen: temperature / max-token and
 /// advanced settings, the all-models picker, chat starters, file attachments
 /// sent as content parts, continue-after-truncation, and direct sends.
@@ -32,13 +69,13 @@ struct ChatConversationMode: ConversationScreenMode {
         sidebarSubtitle: "Direct model chat",
         sidebarIcon: "bubble.left.fill",
         newSessionLabel: "New Chat",
-        newSessionIcon: "bubble.left",
+        newSessionIcon: "square.and.pencil",
         rowIcon: "bubble.left",
         otherSessionStatus: "Generating in another session…",
         readyStatus: "OpenRouter ready",
         untitledTitle: "New Chat",
-        headerSubtitle: "Direct OpenRouter completion",
-        headerSubtitleIcon: "bolt.horizontal",
+        headerSubtitle: "Chat",
+        headerSubtitleIcon: "bubble.left",
         modelPickerHelp: "Choose a model (⌘L)",
         pickerDefaultLabel: "Chat",
         assistantName: "Assistant",
@@ -73,16 +110,13 @@ struct ChatConversationMode: ConversationScreenMode {
 
     var spec: ConversationModeSpec { Self.spec }
     private var accent: Color { Self.spec.accent }
-    private var settings: GenerationSettings { storedSettings.value }
-
-    /// Folds the two quick-access sliders into the full settings object so the
-    /// simple controls and the advanced panel stay in sync.
-    private var requestSettings: GenerationSettings {
-        var resolved = settings
-        resolved.temperature = QuickSampling(temperature: temperatureIsModelDefault ? nil : temperature).requestTemperature
-        resolved.maxTokens = maxTokens > 0 ? Int(maxTokens) : nil
-        return resolved
+    private var sampling: ChatSamplingSettings {
+        ChatSamplingSettings(
+            advanced: $storedSettings.value, temperature: $temperature,
+            modelDefault: $temperatureIsModelDefault, maxTokens: $maxTokens)
     }
+    private var requestBinding: Binding<GenerationSettings> { sampling.request }
+    private var requestSettings: GenerationSettings { requestBinding.wrappedValue }
 
     // MARK: - Header and settings
 
@@ -122,44 +156,36 @@ struct ChatConversationMode: ConversationScreenMode {
     }
 
     private var samplingSection: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let controls = sampling
+        let settings = requestSettings
+        return VStack(alignment: .leading, spacing: 7) {
             HStack {
                 Text("Temperature")
                 Spacer()
-                Text(QuickSampling(temperature: temperatureIsModelDefault ? nil : temperature).display)
+                Text(QuickSampling(temperature: settings.temperature).display)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
-            PresetPicker(
-                temperature: Binding(
-                    get: { temperature },
-                    set: {
-                        temperature = $0; temperatureIsModelDefault = false
-                    }), accent: accent)
-            Slider(
-                value: Binding(
-                    get: { temperature },
-                    set: {
-                        temperature = $0; temperatureIsModelDefault = false
-                    }), in: 0...2, step: 0.05
-            )
-            .disabled(temperatureIsModelDefault)
-            Toggle("Use model default (send no temperature)", isOn: $temperatureIsModelDefault)
+            PresetPicker(temperature: controls.quickTemperature, accent: accent)
+            Slider(value: controls.quickTemperature, in: 0...2, step: 0.05)
+                .disabled(controls.modelDefault)
+            Toggle("Use model default (send no temperature)", isOn: controls.$modelDefault)
                 .font(.caption)
             HStack {
                 Text("Max tokens")
                 Spacer()
-                Text(maxTokens == 0 ? "Auto" : "\(Int(maxTokens))")
+                Text(settings.maxTokens.map { String($0) } ?? "Auto")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
-            Slider(value: $maxTokens, in: 0...16384, step: 256)
+            Slider(value: controls.$maxTokens, in: 0...max(16_384, controls.maxTokens), step: 256)
         }
         .font(.subheadline)
     }
 
     private func allParametersSection(_ screen: ConversationScreenContext) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
+        let active = requestSettings.activeSummary
+        return VStack(alignment: .leading, spacing: 7) {
             Button {
                 screen.showSettings.wrappedValue = false
                 showAdvancedSettings = true
@@ -167,8 +193,8 @@ struct ChatConversationMode: ConversationScreenMode {
                 HStack {
                     Label("All Parameters", systemImage: "slider.horizontal.below.rectangle")
                     Spacer()
-                    if !settings.activeSummary.isEmpty {
-                        Text("\(settings.activeSummary.count)")
+                    if !active.isEmpty {
+                        Text("\(active.count)")
                             .font(.caption2.monospacedDigit())
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -178,8 +204,8 @@ struct ChatConversationMode: ConversationScreenMode {
                 }
             }
             .buttonStyle(.plain)
-            if !settings.activeSummary.isEmpty {
-                Text(settings.activeSummary.joined(separator: " · "))
+            if !active.isEmpty {
+                Text(active.joined(separator: " · "))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -195,7 +221,7 @@ struct ChatConversationMode: ConversationScreenMode {
     var settingsSheetIsPresented: Binding<Bool> { $showAdvancedSettings }
 
     func settingsSheet(_ screen: ConversationScreenContext) -> some View {
-        AdvancedSettingsView(accent: accent, settings: $storedSettings.value)
+        AdvancedSettingsView(accent: accent, settings: requestBinding)
     }
 
     func runBanner(_ screen: ConversationScreenContext) -> some View { EmptyView() }
@@ -222,8 +248,8 @@ struct ChatConversationMode: ConversationScreenMode {
     func welcome(_ screen: ConversationScreenContext) -> PlaygroundWelcome {
         PlaygroundWelcome(
             icon: "bubble.left.and.bubble.right.fill",
-            title: "Explore any model",
-            message: "Chat directly with any model in the OpenRouter catalog. Responses stream live with usage and cost tracking.",
+            title: "What’s on your mind?",
+            message: screen.currentModelId.isEmpty ? "Choose a model to start." : "Chat with \(shortModelName(screen.currentModelId))",
             pills: [],
             suggestions: ChatWelcomeStarter.allCases.map(\.suggestion),
             accent: accent
@@ -238,8 +264,7 @@ struct ChatConversationMode: ConversationScreenMode {
         case .openModelPicker:
             screen.openModelPicker()
         case .prompt(let prompt, let attach):
-            screen.messageText.wrappedValue = prompt
-            screen.focusComposer()
+            screen.insertStarter(prompt)
             if attach { chooseAttachments(screen) }
         }
     }
@@ -249,10 +274,10 @@ struct ChatConversationMode: ConversationScreenMode {
     @ViewBuilder
     func composerAccessories(_ screen: ConversationScreenContext) -> some View {
         if !attachmentDrafts.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(attachmentDrafts) { draft in
-                        AttachmentDraftChip(draft: draft) {
+                        ComposerFileChip(name: draft.filename, icon: draft.iconName, kind: draft.typeLabel) {
                             attachmentDrafts.removeAll { $0.id == draft.id }
                             refreshAttachmentWarnings()
                         }
@@ -281,7 +306,7 @@ struct ChatConversationMode: ConversationScreenMode {
 
         if showsContinueBanner(screen) {
             ContinueReplyBanner(
-                maxTokens: maxTokens > 0 ? Int(maxTokens) : nil, accent: accent,
+                maxTokens: requestSettings.maxTokens, accent: accent,
                 onContinue: { continueTruncatedReply(screen) })
         }
 
@@ -334,6 +359,7 @@ struct ChatConversationMode: ConversationScreenMode {
 
     /// Chat sends attachments alone; they are also what ↑-to-edit checks.
     var hasSendableAttachments: Bool { !attachmentDrafts.isEmpty }
+    var hasDraftAttachments: Bool { hasSendableAttachments || !(carriedParts?.isEmpty ?? true) }
 
     func contextGauge(_ screen: ConversationScreenContext) -> ContextGauge? {
         let length = screen.currentModel?.contextLength
@@ -380,10 +406,10 @@ struct ChatConversationMode: ConversationScreenMode {
         let sentText = screen.messageText.wrappedValue
         let prompt = sentText.trimmingCharacters(in: .whitespacesAndNewlines)
         let drafts = attachmentDrafts
-        let modelId = screen.currentModelId
+        let target = screen.sendTarget
+        let modelId = target.modelID
         let settings = requestSettings
         let carried = carriedParts ?? []
-        carriedParts = nil
         guard drafts.isEmpty else {
             // Build parts first (off-main); the draft is cleared only once the
             // attachments were read, so a failed read never loses the text.
@@ -392,16 +418,25 @@ struct ChatConversationMode: ConversationScreenMode {
                 defer { screen.isPreparingAttachments.wrappedValue = false }
                 do {
                     let wireParts = try await ChatAttachmentBuilder.buildParts(for: drafts)
+                    // A drop, a removed file, or switching history while the
+                    // files load must never send stale data into another chat.
+                    guard screen.sendTarget == target, !chatService.isStreaming,
+                        attachmentDrafts == drafts, (carriedParts ?? []) == carried
+                    else {
+                        chatService.lastError = "The session or attachments changed. Nothing was sent."
+                        return
+                    }
+                    carriedParts = nil
                     clearComposer(screen, ifUnchanged: sentText, drafts: drafts)
                     screen.pendingEdit.wrappedValue = nil
                     chatService.sendMessage(prompt, modelId: modelId, settings: settings, parts: carried + wireParts, replacing: edit)
                 } catch {
-                    if !carried.isEmpty, carriedParts == nil { carriedParts = carried }
                     chatService.lastError = "Could not read attachments: \(error.localizedDescription). Your message was kept."
                 }
             }
             return
         }
+        carriedParts = nil
         clearComposer(screen, ifUnchanged: sentText, drafts: drafts)
         screen.pendingEdit.wrappedValue = nil
         chatService.sendMessage(prompt, modelId: modelId, settings: settings, parts: carried.isEmpty ? nil : carried, replacing: edit)

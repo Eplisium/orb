@@ -6,19 +6,19 @@ import SwiftUI
 // returns nil under Reduce Motion so state changes become instant.
 
 package enum ORBMotion {
-    enum Token: CaseIterable, Sendable {
+    package enum Token: CaseIterable, Sendable {
         case quick, standard, slow
 
         var duration: Double {
             switch self {
-            case .quick: return 0.15
-            case .standard: return 0.25
-            case .slow: return 0.40
+            case .quick: return 0.12
+            case .standard: return 0.20
+            case .slow: return 0.32
             }
         }
 
         func animation(reduceMotion: Bool) -> Animation? {
-            reduceMotion ? nil : .easeInOut(duration: duration)
+            reduceMotion ? nil : .easeOut(duration: duration)
         }
     }
 
@@ -47,7 +47,7 @@ extension ORBMotion {
     static func reduces(system: Bool, forced: Bool) -> Bool { system || forced }
 
     /// The animation an `orbAnimation` modifier applies.
-    static func resolvedAnimation(_ token: Token, system: Bool, forced: Bool) -> Animation? {
+    package static func resolvedAnimation(_ token: Token, system: Bool, forced: Bool) -> Animation? {
         token.animation(reduceMotion: reduces(system: system, forced: forced))
     }
 }
@@ -65,7 +65,7 @@ private struct ORBAnimationModifier<V: Equatable>: ViewModifier {
 
 extension View {
     /// `.animation(_:value:)` using an ORB motion token that honours Reduce Motion.
-    func orbAnimation<V: Equatable>(_ token: ORBMotion.Token = .standard, value: V) -> some View {
+    package func orbAnimation<V: Equatable>(_ token: ORBMotion.Token = .standard, value: V) -> some View {
         modifier(ORBAnimationModifier(token: token, value: value))
     }
 }

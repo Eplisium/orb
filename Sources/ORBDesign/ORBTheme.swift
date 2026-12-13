@@ -58,18 +58,21 @@ package enum ORBTheme {
 
     // MARK: Semantic colour tokens (light/dark pairs in `ORBPalette`)
 
-    static let surfaceRaised = ORBPalette.surfaceRaised.color
-    static let surfaceSunken = ORBPalette.surfaceSunken.color
+    package static let surface = ORBPalette.surface.color
+    package static let surfaceRaised = ORBPalette.surfaceRaised.color
+    package static let surfaceSunken = ORBPalette.surfaceSunken.color
+    package static let navigation = ORBPalette.navigation.color
+    package static var selection: Color { accent.opacity(ORBPalette.selectionAlpha) }
     package static let textPrimary = ORBPalette.textPrimary.color
     package static let textSecondary = ORBPalette.textSecondary.color
-    static let textTertiary = ORBPalette.textTertiary.color
+    package static let textTertiary = ORBPalette.textTertiary.color
     package static let success = ORBPalette.success.color
     package static let warning = ORBPalette.warning.color
     package static let danger = ORBPalette.danger.color
     package static let info = ORBPalette.info.color
     /// Hairline borders; adapts via the primary label colour.
     package static let stroke = Color.primary.opacity(0.10)
-    static let strokeStrong = Color.primary.opacity(0.18)
+    package static let strokeStrong = Color.primary.opacity(0.18)
 
     // MARK: Status presentation
 

@@ -96,6 +96,7 @@ struct SuggestionCard: View {
     let suggestion: PlaygroundSuggestion
     let accent: Color
     let action: () -> Void
+    @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
@@ -108,7 +109,7 @@ struct SuggestionCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(suggestion.title)
-                        .orbFont(size: 12, weight: .semibold)
+                        .orbFont(size: 13, weight: .semibold)
                     Text(suggestion.subtitle)
                         .orbFont(size: 11)
                         .foregroundStyle(.secondary)
@@ -120,7 +121,7 @@ struct SuggestionCard: View {
             // Fills the row height so two cards side by side always match,
             // even when only one subtitle wraps.
             .frame(maxWidth: .infinity, minHeight: 64, maxHeight: .infinity, alignment: .topLeading)
-            .background(.orbSurface(0.032))
+            .background(hovering ? ORBTheme.accentSubtle : ORBTheme.surfaceRaised)
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(.orbSurface(0.06), lineWidth: 1)
@@ -129,6 +130,7 @@ struct SuggestionCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -164,6 +166,13 @@ struct PlaygroundWelcome: View {
     let suggestions: [PlaygroundSuggestion]
     let accent: Color
     let onPick: (PlaygroundSuggestion) -> Void
+    var history: (sessions: [ChatConversation], select: (ChatConversation) -> Void)? = nil
+
+    func recentSessions(_ sessions: [ChatConversation], select: @escaping (ChatConversation) -> Void) -> Self {
+        var welcome = self
+        welcome.history = (sessions, select)
+        return welcome
+    }
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -171,11 +180,11 @@ struct PlaygroundWelcome: View {
             content(showsHero: false)
             ScrollView { content(showsHero: false) }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
     }
 
     private func content(showsHero: Bool) -> some View {
-        VStack(spacing: 18) {
+        VStack(spacing: ORBMetrics.spacingMD) {
             if showsHero { hero }
 
             VStack(spacing: 8) {
@@ -193,7 +202,7 @@ struct PlaygroundWelcome: View {
             }
 
             if !pills.isEmpty {
-                HStack(spacing: 8) {
+                FlowLayout(spacing: ORBMetrics.spacingXS) {
                     ForEach(pills, id: \.title) { CapabilityPill(title: $0.title, icon: $0.icon) }
                 }
             }
@@ -209,28 +218,43 @@ struct PlaygroundWelcome: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .frame(maxWidth: 650)
+            .frame(maxWidth: 610)
+
+            if let history, !history.sessions.isEmpty {
+                HStack(spacing: ORBMetrics.spacingSM) {
+                    Text("Resume").foregroundStyle(.secondary).fixedSize()
+                    ForEach(history.sessions) { session in
+                        Button {
+                            history.select(session)
+                        } label: {
+                            Label(session.title, systemImage: "clock.arrow.circlepath")
+                                .lineLimit(1)
+                                .foregroundStyle(ORBTheme.accentLink)
+                                .frame(minHeight: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .privacySensitive()
+                        .accessibilityLabel("Resume \(session.title), \(shortModelName(session.modelId))")
+                        .help("\(session.title) · \(shortModelName(session.modelId))")
+                    }
+                }
+                .orbFont(size: 12, weight: .medium)
+                .frame(maxWidth: 610)
+            }
         }
-        .padding(.horizontal, 30)
-        .padding(.vertical, 20)
+        .padding(.horizontal, ORBMetrics.spacingLG)
+        .padding(.vertical, ORBMetrics.spacingMD)
         .frame(maxWidth: .infinity)
     }
 
     private var hero: some View {
-        ZStack {
-            Circle()
-                .fill(accent.opacity(0.10))
-                .frame(width: 84, height: 84)
-            Circle()
-                .stroke(accent.opacity(0.18), lineWidth: 1)
-                .frame(width: 66, height: 66)
-            Image(systemName: icon)
-                .orbFont(size: 28, weight: .medium)
-                .foregroundStyle(
-                    LinearGradient(colors: [accent, .blue], startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
-        }
-        .accessibilityHidden(true)
+        Image(systemName: icon)
+            .orbFont(size: 28, weight: .medium)
+            .foregroundStyle(accent)
+            .frame(width: 52, height: 52)
+            .background(ORBTheme.accentSubtle, in: Circle())
+            .accessibilityHidden(true)
     }
 
     /// Suggestions in rows of two, in order; a trailing odd one gets its own row.
@@ -296,6 +320,8 @@ struct ToolCallCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let toolCall: ToolCallDisplay
     let accent: Color
+    var isLive = false
+    var showsArgumentPreview = true
     @State private var isExpanded = false
 
     private var toolIcon: String {
@@ -336,8 +362,9 @@ struct ToolCallCard: View {
     }
 
     private var statusColor: Color {
+        if toolCall.isInterrupted { return .secondary }
         if toolCall.isError { return .red }
-        if toolCall.isExecuting { return accent }
+        if toolCall.isExecuting { return isLive ? accent : .secondary }
         if toolCall.result != nil { return .green }
         return .secondary
     }
@@ -355,16 +382,26 @@ struct ToolCallCard: View {
                         .background(statusColor.opacity(0.10))
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                     Text(toolCall.name)
-                        .orbFont(size: 11, weight: .semibold, design: .monospaced)
+                        .lineLimit(1).truncationMode(.middle)
+                        .orbFont(size: 12, weight: .semibold, design: .monospaced)
                         .foregroundStyle(.primary)
                         .layoutPriority(1)
-                    Text(subtitle)
-                        .orbFont(size: 11, design: .monospaced)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    if showsArgumentPreview || isExpanded {
+                        Text(verbatim: subtitle)
+                            .orbFont(size: 11, design: .monospaced)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .privacySensitive()
+                    } else {
+                        Text(toolCall.isInterrupted ? "Interrupted" : toolCall.isError ? "Failed" : "Completed")
+                            .orbFont(size: 11, weight: .medium)
+                            .foregroundStyle(toolCall.isError ? ORBTheme.danger : Color.secondary)
+                    }
                     Spacer(minLength: 8)
-                    if toolCall.isExecuting {
+                    if toolCall.isInterrupted || (toolCall.isExecuting && !isLive) {
+                        Image(systemName: "pause.circle")
+                    } else if toolCall.isExecuting {
                         ProgressView().controlSize(.mini)
                     } else if toolCall.result != nil {
                         Image(systemName: toolCall.isError ? "xmark.circle.fill" : "checkmark.circle.fill")
@@ -381,6 +418,7 @@ struct ToolCallCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
 
             if isExpanded {
                 Divider().padding(.horizontal, 8)
@@ -414,6 +452,20 @@ struct ToolCallCard: View {
                     .padding(.horizontal, 8)
                     .padding(.bottom, 8)
                 }
+                // A readable diff/command is not a substitute for the payload.
+                DisclosureGroup("Raw call") {
+                    VStack(alignment: .leading, spacing: ORBMetrics.spacingXS) {
+                        Text(verbatim: "\(toolCall.name) · \(toolCall.id)").textSelection(.enabled)
+                        CodeBlockView(
+                            language: toolCall.arguments == nil ? "argument summary" : "arguments",
+                            source: toolCall.arguments ?? toolCall.argumentsSummary, accent: accent)
+                        if let result = toolCall.result {
+                            CodeBlockView(language: toolCall.isError ? "error" : "output", source: result, accent: accent)
+                        }
+                    }
+                }
+                .orbFont(size: 12)
+                .padding(ORBMetrics.spacingXS)
             }
         }
         .background(.orbSurface(0.03), in: RoundedRectangle(cornerRadius: 9))
@@ -454,101 +506,6 @@ struct ToolCallCard: View {
     }
 }
 
-// MARK: - Tool Call Activity Group
-
-/// A collapsed, at-a-glance summary of every tool call an agent made, instead of
-/// a tall stack of individual cards. Shows live progress (running/done/failed
-/// counts) in the header and expands to the full card list on demand. This is
-/// what keeps a 20-tool run from turning into 20 full-height cards.
-struct ToolCallActivityGroup: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let toolCalls: [ToolCallDisplay]
-    let accent: Color
-    @State private var isExpanded = false
-
-    private var runningCount: Int { toolCalls.filter(\.isExecuting).count }
-    private var doneCount: Int { toolCalls.filter { $0.result != nil && !$0.isError }.count }
-    private var failedCount: Int { toolCalls.filter { $0.result != nil && $0.isError }.count }
-    private var summaryLabel: String {
-        if let running = toolCalls.last(where: { $0.isExecuting }) {
-            return "Running \(running.name)…"
-        }
-        if toolCalls.count == 1 { return toolCalls[0].name }
-        return "\(toolCalls.count) tool calls"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(ORBMotion.oneShot(.easeInOut(duration: 0.15), system: reduceMotion)) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 7) {
-                    if runningCount > 0 {
-                        ProgressView()
-                            .controlSize(.mini)
-                            .tint(accent)
-                    } else {
-                        Image(systemName: "wrench.and.screwdriver")
-                            .orbFont(size: 11, weight: .semibold)
-                            .foregroundStyle(accent)
-                    }
-                    Text(summaryLabel)
-                        .orbFont(size: 11, weight: .semibold)
-                    statusSummary
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.right")
-                        .orbFont(size: 11, weight: .semibold)
-                        .foregroundStyle(.tertiary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(toolCalls) { tc in
-                        ToolCallCard(toolCall: tc, accent: accent)
-                    }
-                }
-                .padding(.horizontal, 4)
-                .padding(.bottom, 4)
-            }
-        }
-        .background(.orbSurface(0.025))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(.orbSurface(0.06), lineWidth: 0.5)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    private var statusSummary: some View {
-        HStack(spacing: 6) {
-            if doneCount > 0 {
-                status("checkmark.circle.fill", "\(doneCount)", .green)
-            }
-            if failedCount > 0 {
-                status("xmark.circle.fill", "\(failedCount)", .red)
-            }
-            if runningCount > 1 {
-                status("circle.dashed", "\(runningCount)", accent)
-            }
-        }
-        .orbFont(size: 11, design: .monospaced)
-        .foregroundStyle(.secondary)
-    }
-
-    private func status(_ icon: String, _ text: String, _ color: Color) -> some View {
-        HStack(spacing: 2) {
-            Image(systemName: icon).foregroundStyle(color)
-            Text(text)
-        }
-    }
-}
-
 // MARK: - Message View
 
 struct PlaygroundMessageView: View, @MainActor Equatable {
@@ -586,12 +543,13 @@ struct PlaygroundMessageView: View, @MainActor Equatable {
 
     @State private var isHovering = false
     @State private var showCopyCheck = false
+    @FocusState private var actionsFocused: Bool
 
     private var isUser: Bool { message.role == "user" }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: ORBMetrics.spacingXS) {
+            HStack(spacing: ORBMetrics.spacingXS) {
                 Image(systemName: isUser ? "person.crop.circle" : "sparkle")
                     .orbFont(size: 13, weight: .medium)
                     .foregroundStyle(isUser ? Color.secondary : accent)
@@ -600,30 +558,30 @@ struct PlaygroundMessageView: View, @MainActor Equatable {
                     .foregroundStyle(isUser ? Color.secondary : Color.primary)
                 Text(MessageMetaFormat.timestamp(message.createdAt))
                     .orbFont(size: 11)
-                    .foregroundStyle(.tertiary)
-                    .opacity(isHovering ? 1 : 0)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                     .help(message.createdAt.formatted(date: .complete, time: .standard))
                 Spacer()
                 messageActions
-                    .opacity(isHovering || showCopyCheck ? 1 : 0)
+                    .focused($actionsFocused)
+                    .opacity(isHovering || showCopyCheck || actionsFocused ? 1 : 0)
                     .disabled(isStreaming)
             }
             messageBubble
             if !isUser, !isStreaming, let usage = message.usage, !usage.summary.isEmpty {
                 Text(usage.summary)
                     .orbFont(size: 11, design: .monospaced)
-                    .foregroundStyle(.tertiary)
-                    .opacity(isHovering ? 1 : 0.55)
+                    .foregroundStyle(.secondary)
                     .help(MessageMetaFormat.usageDetail(usage))
             }
         }
         .padding(.horizontal, isUser ? 18 : 0)
         .padding(.vertical, isUser ? 15 : 8)
         .background(
-            isUser ? Color.primary.opacity(0.045) : Color.clear,
+            isUser ? ORBTheme.surfaceSunken : Color.clear,
             in: RoundedRectangle(cornerRadius: 14)
         )
-        .frame(maxWidth: 780, alignment: .leading)
+        .frame(maxWidth: ConversationLayout.readingWidth, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .center)
         .onHover { isHovering = $0 }
         .contextMenu {
@@ -898,7 +856,7 @@ extension PlaygroundMessageView {
         VStack(alignment: .leading, spacing: 12) {
             if isUser {
                 Text(message.content)
-                    .orbFont(size: 14)
+                    .orbFont(size: 15)
                     .lineSpacing(5)
                     .textSelection(.enabled)
                 if let parts = message.parts, !parts.isEmpty {
@@ -942,20 +900,22 @@ extension PlaygroundMessageView {
 
     private func transcriptItems(_ segments: [MessageTranscriptSegment]) -> [TranscriptItem] {
         var items: [TranscriptItem] = []
+        let calls = Dictionary((message.toolCalls ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var burst: [ToolCallDisplay] = []
+        var burstID: UUID?
         for segment in segments {
             if segment.kind == .tool {
-                guard showToolCalls,
-                    let call = message.toolCalls?.first(where: { $0.id == segment.toolCallID })
-                else { continue }
-                if case .tools(let id, let calls)? = items.last {
-                    items[items.count - 1] = .tools(id: id, calls: calls + [call])
-                } else {
-                    items.append(.tools(id: segment.id, calls: [call]))
-                }
+                guard showToolCalls, let id = segment.toolCallID, let call = calls[id] else { continue }
+                if burst.isEmpty { burstID = segment.id }
+                burst.append(call)
             } else {
+                if let burstID { items.append(.tools(id: burstID, calls: burst)) }
+                burst = []
+                burstID = nil
                 items.append(.segment(segment))
             }
         }
+        if let burstID { items.append(.tools(id: burstID, calls: burst)) }
         return items
     }
 
@@ -981,7 +941,7 @@ extension PlaygroundMessageView {
                             content: segment.text, accent: accent,
                             showsCursor: isStreaming && !isReasoning && segment.id == segments.last?.id
                         )
-                        .orbFont(size: 14)
+                        .orbFont(size: 15)
                         .lineSpacing(6)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -989,11 +949,7 @@ extension PlaygroundMessageView {
                         EmptyView()
                     }
                 case .tools(_, let calls):
-                    if calls.count == 1 {
-                        ToolCallCard(toolCall: calls[0], accent: accent)
-                    } else {
-                        ToolCallActivityGroup(toolCalls: calls, accent: accent)
-                    }
+                    ToolCallActivityGroup(toolCalls: calls, accent: accent, isStreaming: isStreaming)
                 }
             }
         }

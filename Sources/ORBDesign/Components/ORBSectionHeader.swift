@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Small uppercase section label with an optional trailing accessory.
+/// Sentence-case section label with an optional trailing accessory.
 package struct ORBSectionHeader<Accessory: View>: View {
     let title: String
     @ViewBuilder var accessory: () -> Accessory
@@ -12,10 +12,9 @@ package struct ORBSectionHeader<Accessory: View>: View {
 
     package var body: some View {
         HStack {
-            Text(title.uppercased())
-                .font(ORBFont.caption.weight(.semibold))
-                .tracking(0.6)
-                .foregroundStyle(ORBTheme.textSecondary)
+            Text(title)
+                .orbFont(.headline)
+                .foregroundStyle(ORBTheme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             accessory()

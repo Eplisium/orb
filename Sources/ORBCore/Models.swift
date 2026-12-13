@@ -1013,6 +1013,8 @@ package struct ToolCallDisplay: Codable, Identifiable, Equatable, Hashable, Send
     package var result: String?
     package var isError: Bool
     package var isExecuting: Bool
+    /// Execution stopped before a final result. `result` may still hold live output.
+    package var isInterrupted: Bool
 
     package init(
         id: String,
@@ -1021,7 +1023,8 @@ package struct ToolCallDisplay: Codable, Identifiable, Equatable, Hashable, Send
         arguments: String? = nil,
         result: String? = nil,
         isError: Bool = false,
-        isExecuting: Bool = false
+        isExecuting: Bool = false,
+        isInterrupted: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -1030,10 +1033,11 @@ package struct ToolCallDisplay: Codable, Identifiable, Equatable, Hashable, Send
         self.result = result
         self.isError = isError
         self.isExecuting = isExecuting
+        self.isInterrupted = isInterrupted
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, arguments, result, isError, isExecuting
+        case id, name, arguments, result, isError, isExecuting, isInterrupted
         case argumentsSummary = "arguments_summary"
     }
 
@@ -1046,6 +1050,7 @@ package struct ToolCallDisplay: Codable, Identifiable, Equatable, Hashable, Send
         result = try container.decodeIfPresent(String.self, forKey: .result)
         isError = try container.decodeIfPresent(Bool.self, forKey: .isError) ?? false
         isExecuting = try container.decodeIfPresent(Bool.self, forKey: .isExecuting) ?? false
+        isInterrupted = try container.decodeIfPresent(Bool.self, forKey: .isInterrupted) ?? false
     }
 }
 

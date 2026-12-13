@@ -1,12 +1,6 @@
 import SwiftUI
 
-// MARK: - ORB metrics (plan 9.3)
-//
-// The numeric half of the design tokens: spacing scale, panel radii, and
-// type sizes. Pure values — no view state, no appearance lookups, so they
-// are trivially unit-testable. Existing views keep their current pixel
-// values; adopting these tokens view by view belongs to the supervised
-// shell session.
+// MARK: - Layout and type metrics
 
 package enum ORBMetrics {
     // MARK: Spacing scale (pt): 4, 8, 12, 16, 24, 32
@@ -32,13 +26,15 @@ package enum ORBMetrics {
     static let radiusScale: [CGFloat] = [radiusSM, radiusMD, radiusLG]
 
     /// Minimum interactive hit target.
-    static let minHitTarget: CGFloat = 28
+    package static let minHitTarget: CGFloat = 28
+    package static let navigationRowHeight: CGFloat = 32
+    package static let railWidth: CGFloat = 60
 
     // MARK: Corner radii (pt). Panels/cards stay in the documented 10–12
     // band; controls keep their native shape.
 
     /// Cards and grouped content surfaces.
-    package static let cardRadius: CGFloat = 10
+    package static let cardRadius: CGFloat = 12
     /// Panels and elevated sheets.
     static let panelRadius: CGFloat = 12
 

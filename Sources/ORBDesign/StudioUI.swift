@@ -111,9 +111,11 @@ package struct StudioPromptEditor: View {
     @Binding var text: String
     let placeholder: String
     let accessibilityLabel: String
-    var height: CGFloat = 112
+    var height: CGFloat = 164
+    @FocusState private var editing: Bool
+    @State private var expanded = false
 
-    package init(text: Binding<String>, placeholder: String, accessibilityLabel: String, height: CGFloat = 112) {
+    package init(text: Binding<String>, placeholder: String, accessibilityLabel: String, height: CGFloat = 164) {
         self._text = text
         self.placeholder = placeholder
         self.accessibilityLabel = accessibilityLabel
@@ -121,23 +123,207 @@ package struct StudioPromptEditor: View {
     }
 
     package var body: some View {
-        ZStack(alignment: .topLeading) {
-            TextEditor(text: $text)
-                .font(ORBFont.body)
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .accessibilityLabel(accessibilityLabel)
-            if text.isEmpty {
-                Text(placeholder)
-                    .font(ORBFont.body)
-                    .foregroundStyle(ORBTheme.textTertiary)
-                    .padding(.horizontal, 11).padding(.vertical, 14)
-                    .allowsHitTesting(false)
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $text)
+                    .font(ORBFont.body).lineSpacing(3)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .focused($editing)
+                    .accessibilityLabel(accessibilityLabel)
+                if text.isEmpty {
+                    Text(placeholder)
+                        .font(ORBFont.body).foregroundStyle(ORBTheme.textSecondary)
+                        .padding(.horizontal, 13).padding(.top, 10)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .frame(height: expanded ? height * 2 : height)
+            HStack {
+                Text("\(text.count.formatted()) characters").monospacedDigit()
+                Spacer()
+                Button {
+                    expanded.toggle()
+                    editing = true
+                } label: {
+                    Label(expanded ? "Collapse" : "Expand", systemImage: expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12).padding(.bottom, 10)
+            .font(ORBFont.caption).foregroundStyle(ORBTheme.textSecondary)
+        }
+        .background(ORBTheme.surfaceSunken, in: RoundedRectangle(cornerRadius: ORBMetrics.radiusMD))
+        .overlay {
+            RoundedRectangle(cornerRadius: ORBMetrics.radiusMD)
+                .stroke(editing ? ORBTheme.accent : ORBTheme.stroke, lineWidth: editing ? 1.5 : 1)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Show actual proportions without inventing unsupported ratios. Catalog tags
+/// remain untouched; "auto" means omit the parameter from the request.
+package struct StudioAspectPicker: View {
+    let options: [String]
+    @Binding var selection: String
+
+    package init(options: [String], selection: Binding<String>) {
+        var seen = Set<String>()
+        self.options = (["auto"] + options).filter { seen.insert($0).inserted }
+        self._selection = selection
+    }
+
+    nonisolated package static func ratio(_ value: String) -> Double? {
+        let parts = value.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2, let w = Double(parts[0]), let h = Double(parts[1]),
+            w > 0, h > 0, w.isFinite, h.isFinite, (w / h).isFinite, w / h > 0
+        else { return nil }
+        return w / h
+    }
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            StudioLabel("Aspect ratio")
+            if options.count == 1 {
+                Label("Model default", systemImage: "aspectratio").foregroundStyle(.secondary)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 6)], spacing: 6) {
+                    ForEach(options, id: \.self) { option in
+                        tile(option)
+                    }
+                }
             }
         }
-        .frame(height: height)
-        .background(ORBTheme.surfaceSunken, in: RoundedRectangle(cornerRadius: ORBMetrics.radiusMD))
+    }
+
+    private func tile(_ option: String) -> some View {
+        let chosen = selection == option
+        let title = option == "auto" ? "Auto" : option
+        return Button {
+            selection = option
+        } label: {
+            VStack(spacing: 5) {
+                Group {
+                    if let ratio = Self.ratio(option) {
+                        RoundedRectangle(cornerRadius: 3).stroke(lineWidth: 1.5)
+                            .aspectRatio(CGFloat(ratio), contentMode: .fit)
+                    } else {
+                        Image(systemName: "aspectratio")
+                    }
+                }
+                .frame(width: 26, height: 19)
+                Text(title).font(ORBFont.caption.monospacedDigit()).lineLimit(1)
+            }
+            .padding(.vertical, 8).frame(maxWidth: .infinity)
+            .background(chosen ? ORBTheme.accentSubtle : ORBTheme.surfaceSunken, in: RoundedRectangle(cornerRadius: 8))
+            .overlay { RoundedRectangle(cornerRadius: 8).stroke(chosen ? ORBTheme.accent : ORBTheme.stroke, lineWidth: chosen ? 2 : 0.5) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel("Aspect ratio: \(title)")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// A live framing guide for an empty studio, not a simulated model result.
+package struct StudioFramingGuide: View {
+    let aspect: String
+    let icon: String
+    let title: String
+    let hint: String
+    let example: (() -> Void)?
+
+    package init(aspect: String, icon: String, title: String, hint: String, example: (() -> Void)?) {
+        self.aspect = aspect
+        self.icon = icon
+        self.title = title
+        self.hint = hint
+        self.example = example
+    }
+
+    package var body: some View {
+        VStack(spacing: 14) {
+            let ratio = StudioAspectPicker.ratio(aspect)
+            RoundedRectangle(cornerRadius: 12)
+                .fill(ORBTheme.accentSubtle)
+                .aspectRatio(CGFloat(ratio ?? 1.5), contentMode: .fit)
+                .overlay {
+                    GeometryReader { proxy in
+                        Path { path in
+                            let size = proxy.size
+                            for i in 1...2 {
+                                let x = size.width * CGFloat(i) / 3
+                                let y = size.height * CGFloat(i) / 3
+                                path.move(to: CGPoint(x: x, y: 0))
+                                path.addLine(to: CGPoint(x: x, y: size.height))
+                                path.move(to: CGPoint(x: 0, y: y))
+                                path.addLine(to: CGPoint(x: size.width, y: y))
+                            }
+                        }.stroke(ORBTheme.stroke, lineWidth: 0.5)
+                    }
+                    Image(systemName: icon).font(ORBFont.title).foregroundStyle(ORBTheme.accentLink)
+                }
+                .overlay { RoundedRectangle(cornerRadius: 12).stroke(ORBTheme.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [6, 4])) }
+                .frame(maxWidth: 370, maxHeight: 245)
+                .accessibilityHidden(true)
+            Text(aspect == "auto" ? "Model default" : aspect).font(ORBFont.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(title).font(ORBFont.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Text(hint).font(ORBFont.body).foregroundStyle(.secondary).lineSpacing(3)
+                .multilineTextAlignment(.center).frame(maxWidth: 340)
+            if let example {
+                Button("Try an example prompt", action: example).buttonStyle(StudioChipButtonStyle())
+            }
+        }
+        .padding(28).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+package struct StudioAdvanced<Content: View>: View {
+    let summary: String
+    let content: Content
+    @State private var expanded = false
+
+    package init(_ summary: String, @ViewBuilder content: () -> Content) {
+        self.summary = summary
+        self.content = content()
+    }
+
+    package var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 12) { content }.padding(.top, 10)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Label("Advanced", systemImage: "slider.horizontal.3").font(ORBFont.body.weight(.medium))
+                if !expanded { Text(summary).font(ORBFont.caption).foregroundStyle(.secondary).lineLimit(2) }
+            }
+        }
+        .padding(12)
+        .background(ORBTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: ORBMetrics.radiusMD))
         .overlay { RoundedRectangle(cornerRadius: ORBMetrics.radiusMD).stroke(ORBTheme.stroke, lineWidth: 0.5) }
+    }
+}
+
+package struct StudioRunStatus: View {
+    let title: String
+    let detail: String
+
+    package init(_ title: String, detail: String) {
+        self.title = title
+        self.detail = detail
+    }
+
+    package var body: some View {
+        HStack(spacing: 12) {
+            ProgressView().controlSize(.small)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(ORBFont.body.weight(.semibold))
+                Text(detail).font(ORBFont.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(ORBTheme.accentSubtle)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -257,6 +443,7 @@ package struct StudioEmptyState: View {
                 .font(ORBFont.body).foregroundStyle(ORBTheme.textSecondary)
                 .multilineTextAlignment(.center).frame(maxWidth: 420)
         }
+        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
@@ -292,7 +479,6 @@ package struct StudioNotice: View {
 /// Errors belong at the top of `footer` (STUDIO-2), never at the end of the
 /// scrolling form where they can render below the fold.
 struct StudioControlColumn<Controls: View, Footer: View>: View {
-    static var width: CGFloat { 340 }
     @ViewBuilder var controls: Controls
     @ViewBuilder var footer: Footer
 
@@ -309,8 +495,7 @@ struct StudioControlColumn<Controls: View, Footer: View>: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             StudioPinnedFooter { footer }
         }
-        .frame(width: Self.width)
-        .background(.ultraThinMaterial.opacity(0.72))
+        .background(ORBTheme.surfaceRaised)
     }
 }
 
@@ -329,16 +514,19 @@ package struct StudioScaffold<Controls: View, Footer: View, Results: View>: View
     }
 
     package var body: some View {
-        HStack(spacing: 0) {
-            StudioControlColumn {
-                controls
-            } footer: {
-                footer
+        GeometryReader { proxy in
+            HStack(spacing: 0) {
+                StudioControlColumn {
+                    controls
+                } footer: {
+                    footer
+                }
+                .frame(width: min(396, max(310, proxy.size.width * 0.44)))
+                Rectangle().fill(ORBTheme.stroke).frame(width: 1)
+                results
+                    .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .windowBackgroundColor))
             }
-            Rectangle().fill(.orbSurface(0.07)).frame(width: 1)
-            results
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(nsColor: .windowBackgroundColor))
         }
     }
 }

@@ -4,6 +4,24 @@ All notable changes to ORB are listed here. The format is based on [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+- **Model browser:** Open a supported model directly in the image, video, speech, transcription, embedding or reranking workspace without submitting a request. Recognized authors use bundled marks with no network lookup.
+- **Workspace:** Collapse the main sidebar to an icon rail, hide Chat or Agent history independently, or use Focus to hide both. Reopen recent sessions from the welcome screen and expand grouped tool activity to inspect individual calls.
+- **Discovery:** Choose a list density, explore favorites, recent models and new releases, or start with a suggested comparison.
+- **Test Suite:** Search scenarios, switch between adaptive cards and a compact list, and compare recorded outcomes, latency, throughput and costs in charts.
+
+### Changed
+- **Navigation:** Grouped destinations into Discover, Workspace, Studio and Developer. Updated themes, selection indicators, conversation layouts and Agent access labels.
+- **Studios:** Search model choices, expand prompts, choose aspect ratios visually and reveal advanced options as needed. Improved generation status and recovery controls.
+- **Library and Settings:** Added date and format filtering, richer previews and quick actions. Clarified usage reporting and automatic masking of key drafts.
+
+### Fixed
+- **Chat and Agent:** Cancel pending attachment sends if the destination changes, and keep session search from taking focus again when history reopens. Restored tool activity distinguishes interrupted calls from completed ones.
+- **Chat settings:** Quick controls and advanced settings now agree on the temperature and token limit sent with a request, including after reset.
+- **Studios:** Exclude batch-only transcription choices, clear stale vectors and rankings before submitting a new request, and identify the model behind the results.
+- **Test Suite:** Switching scenarios in the comparison picker no longer forwards the previous scenario’s instructions.
+- **Pricing:** Keep flat image charges separate from per-token prices in provider rows and comparisons.
+
 ## [1.3.1] — 2026-12-12
 
 Fixes from the December 2026 backend audit.

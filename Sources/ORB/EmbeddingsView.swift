@@ -15,7 +15,8 @@ struct EmbeddingsView: View {
     @StudioState("EmbeddingsView.modelId") private var modelId = ""
     @StudioState("EmbeddingsView.rerankModelId") private var rerankModelId = ""
     @StudioState("EmbeddingsView.inputText") private var inputText = ""
-    @StudioState("EmbeddingsView.vectors") private var vectors: [(input: String, embedding: [Double])] = []
+    @StudioState("EmbeddingsView.vectorSource") private var vectorSource = ""
+    @StudioState("EmbeddingsView.rankingSource") private var rankingSource = ""
     @StudioState("EmbeddingsView.requestedDimensions") private var requestedDimensions = ""
     @StudioState("EmbeddingsView.inputType") private var inputType = ""
     @StudioState("EmbeddingsView.embedUsage") private var embedUsage: ImageGenUsage? = nil
@@ -43,6 +44,11 @@ struct EmbeddingsView: View {
 
     private let accent = ORBTheme.accent
 
+    @StudioState("EmbeddingsView.modelId.intent") private var embedIntent = StudioModelIntent()
+    @StudioState("EmbeddingsView.rerankModelId.intent") private var rerankIntent = StudioModelIntent()
+    @StudioState("EmbeddingsView.stage") private var stage: String? = nil
+    @StudioState("EmbeddingsView.ranking") private var ranking = false
+
     var body: some View {
         VStack(spacing: 0) {
             headerBar
@@ -53,17 +59,43 @@ struct EmbeddingsView: View {
             } footer: {
                 footer
             } results: {
-                if tool == .embed { embedResults } else { rerankResultsPane }
+                Group {
+                    if tool == .embed { embedResults } else { rerankResultsPane }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if tool == .embed, let stage {
+                        StudioRunStatus(isSaving ? "Saving vectors…" : stage, detail: "Results update when the batch is complete.")
+                    } else if tool == .rerank && ranking {
+                        StudioRunStatus("Ranking documents…", detail: "Comparing each document with your query.")
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
-        .task {
-            await embeddingModels.load("embeddings")
-            if modelId.isEmpty { modelId = embeddingModels.preferredID(current: "") }
-            await rerankModels.load("rerank")
-            if rerankModelId.isEmpty { rerankModelId = rerankModels.preferredID(current: "") }
+        .onChange(of: StudioHandoff.shared.pending?.id, initial: true) { _, _ in
+            if let id = StudioHandoff.shared.take(for: .embeddings) {
+                embedIntent.request(id)
+                tool = .embed
+            } else if let id = StudioHandoff.shared.take(for: .rerank) {
+                rerankIntent.request(id)
+                tool = .rerank
+            }
         }
+        .task(id: embedIntent.loadID) { await loadEmbeddings() }
+        .task(id: rerankIntent.loadID) { await loadRerank() }
+    }
+
+    private func loadEmbeddings(force: Bool = false) async {
+        await embeddingModels.load("embeddings", force: force)
+        guard !Task.isCancelled else { return }
+        modelId = embedIntent.resolve(current: modelId, ids: embeddingModels.models.map(\.id))
+    }
+
+    private func loadRerank(force: Bool = false) async {
+        await rerankModels.load("rerank", force: force)
+        guard !Task.isCancelled else { return }
+        rerankModelId = rerankIntent.resolve(current: rerankModelId, ids: rerankModels.models.map(\.id))
     }
 
     private var headerBar: some View {
@@ -81,9 +113,15 @@ struct EmbeddingsView: View {
                     },
                     apply: { preset in
                         let v = EmbeddingsPresetValues(preset)
-                        if !v.model.isEmpty { modelId = v.model }
+                        guard v.model.isEmpty || embeddingModels.models.contains(where: { $0.id == v.model }),
+                            v.rerankModel.isEmpty || rerankModels.models.contains(where: { $0.id == v.rerankModel })
+                        else {
+                            errorMessage = "A model in this preset is unavailable. Review the model selections."
+                            return
+                        }
+                        if !v.model.isEmpty { embedIntent.clear(); modelId = v.model }
                         requestedDimensions = v.dimensions; inputType = v.inputType
-                        if !v.rerankModel.isEmpty { rerankModelId = v.rerankModel }
+                        if !v.rerankModel.isEmpty { rerankIntent.clear(); rerankModelId = v.rerankModel }
                         topN = v.topN
                     })
             }
@@ -106,9 +144,17 @@ struct EmbeddingsView: View {
             PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
         }
         if tool == .embed {
+            if let pendingEmbedding, !isSaving && stage == nil {
+                StudioSaveRecovery(
+                    item: "vectors", retry: { await saveEmbedding(pendingEmbedding) },
+                    discard: {
+                        self.pendingEmbedding = nil
+                        errorMessage = nil
+                    })
+            }
             StudioPrimaryButton(
-                title: "Embed", busyTitle: service.isEmbedding ? "Embedding…" : "Saving…",
-                isBusy: service.isEmbedding || isSaving,
+                title: "Embed", busyTitle: isSaving ? "Saving…" : stage,
+                isBusy: stage != nil || isSaving,
                 isEnabled: canEmbed, accent: accent, action: embed
             )
             .keyboardShortcut(.return, modifiers: .command)
@@ -117,7 +163,7 @@ struct EmbeddingsView: View {
         } else {
             StudioPrimaryButton(
                 title: "Rerank", busyTitle: "Ranking…",
-                isBusy: service.isReranking,
+                isBusy: ranking,
                 isEnabled: canRerank, accent: accent, action: rerank
             )
             .keyboardShortcut(.return, modifiers: .command)
@@ -143,7 +189,11 @@ struct EmbeddingsView: View {
     // MARK: Embed
 
     @ViewBuilder private var embedControls: some View {
-        ModalityModelField(title: "MODEL", modelID: $modelId, choices: embeddingModels)
+        StudioModelPicker(
+            selection: $modelId, intent: $embedIntent,
+            options: embeddingModels.models.map { .catalog($0, kind: .embedding) },
+            loading: embeddingModels.isLoading, error: embeddingModels.error,
+            retry: { await loadEmbeddings(force: true) })
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 StudioLabel("Inputs to embed (one per line)")
@@ -154,27 +204,28 @@ struct EmbeddingsView: View {
             }
             StudioPromptEditor(
                 text: $inputText, placeholder: "One input per line…",
-                accessibilityLabel: "Embedding inputs", height: 120)
+                accessibilityLabel: "Embedding inputs", height: 200)
         }
-        StudioGrid {
-            StudioField("Dimensions (optional)") {
-                TextField("e.g. 1024", text: $requestedDimensions).textFieldStyle(.roundedBorder)
+        StudioAdvanced(
+            "\(requestedDimensions.isEmpty ? "Default dimensions" : "\(requestedDimensions) dimensions") · \(inputType.isEmpty ? "Auto input type" : inputType)"
+        ) {
+            StudioGrid {
+                StudioField("Dimensions (optional)") {
+                    TextField("e.g. 1024", text: $requestedDimensions).textFieldStyle(.roundedBorder)
+                }
+                StudioField("Input type") {
+                    Picker("Input type", selection: $inputType) {
+                        Text("Provider default").tag("")
+                        Text("Query").tag("query")
+                        Text("Document").tag("document")
+                    }.labelsHidden()
+                }
             }
-            StudioField("Input type") {
-                Picker("Input type", selection: $inputType) {
-                    Text("Provider default").tag("")
-                    Text("Query").tag("query")
-                    Text("Document").tag("document")
-                }.labelsHidden()
-            }
+            Text("Float vectors requested. Dimensions and input type depend on provider support.")
+                .font(.caption2).foregroundStyle(.secondary)
         }
-        Text("Float vectors requested. Dimensions and input type depend on provider support.")
-            .font(.caption2).foregroundStyle(.secondary)
-        if let pendingEmbedding {
-            HStack {
-                Text("Vectors available but local save failed.").foregroundStyle(.orange)
-                Button("Retry save") { Task { await saveEmbedding(pendingEmbedding) } }.disabled(isSaving)
-            }.font(.caption)
+        if !requestedDimensions.isEmpty && (Int(requestedDimensions) ?? 0) <= 0 {
+            StudioNotice(text: "Dimensions must be a positive whole number. Edit Advanced or clear the value.", tone: .warning)
         }
     }
 
@@ -185,14 +236,17 @@ struct EmbeddingsView: View {
     private var embedResults: some View {
         let recent = recentEmbeddings
         return Group {
-            if summary.rows.isEmpty && recent.isEmpty {
+            if stage != nil && summary.rows.isEmpty && recent.isEmpty {
+                Color.clear
+            } else if summary.rows.isEmpty && recent.isEmpty {
                 StudioEmptyState(
                     icon: "chart.dots.scatter", title: "No vectors yet",
                     message: "Enter two or more lines to compare them by cosine similarity.",
                     accent: accent)
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    LazyVStack(alignment: .leading, spacing: 16) {
+                        if !vectorSource.isEmpty { Text("Vectors · \(vectorSource)").font(ORBFont.headline) }
                         if let usage = embedUsage {
                             Text(
                                 "Usage: \(usage.promptTokens.map { "\($0) input tokens" } ?? "input tokens unavailable") · \(usage.totalTokens.map { "\($0) total tokens" } ?? "total tokens unavailable") · \(usage.cost.map { String(format: "$%.5f", $0) } ?? "cost unavailable")"
@@ -214,11 +268,15 @@ struct EmbeddingsView: View {
                             }
                         }
                         if !summary.rows.isEmpty {
-                            StudioSectionTitle("Vectors")
+                            HStack {
+                                StudioSectionTitle("\(summary.rows.count) vectors")
+                                Button("Restore inputs") { inputText = summary.rows.map(\.input).joined(separator: "\n") }
+                                    .buttonStyle(.link).font(ORBFont.caption)
+                            }
                             ForEach(summary.rows) { row in
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
-                                        Text("#\(row.id + 1) · \(row.input)").font(.caption.bold()).lineLimit(2)
+                                        Text("#\(row.id + 1) · \(row.input)").font(ORBFont.body.weight(.medium)).lineLimit(2)
                                         Spacer()
                                         Button("Copy Vector") { AppToasts.copy(row.json, what: "Vector") }
                                             .font(.caption).buttonStyle(.link)
@@ -227,9 +285,9 @@ struct EmbeddingsView: View {
                                         .font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
                                     Text(row.preview)
                                         .font(.caption.monospaced()).foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                                        .lineLimit(3).textSelection(.enabled)
                                 }
-                                .padding(10)
+                                .padding(12)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .background(.orbSurface(0.035), in: RoundedRectangle(cornerRadius: 10))
                             }
@@ -250,7 +308,7 @@ struct EmbeddingsView: View {
                                     Button("Reuse Inputs") {
                                         if let prompt = creation.prompt {
                                             inputText = prompt.components(separatedBy: " · ").joined(separator: "\n")
-                                            modelId = creation.modelID
+                                            embedIntent.request(creation.modelID)
                                         }
                                     }.font(.caption)
                                     CreationActionsMenu(creation: creation, store: creations, onError: { errorMessage = $0 })
@@ -268,29 +326,41 @@ struct EmbeddingsView: View {
     // MARK: Rerank
 
     @ViewBuilder private var rerankControls: some View {
-        ModalityModelField(title: "MODEL", modelID: $rerankModelId, choices: rerankModels)
+        StudioModelPicker(
+            selection: $rerankModelId, intent: $rerankIntent,
+            options: rerankModels.models.map { .catalog($0, kind: .rerank) },
+            loading: rerankModels.isLoading, error: rerankModels.error,
+            retry: { await loadRerank(force: true) })
         StudioField("Query") {
             TextField("Query", text: $rerankQuery).textFieldStyle(.roundedBorder)
         }
         StudioField("Documents (one per line)") {
             StudioPromptEditor(
                 text: $rerankDocs, placeholder: "One document per line…",
-                accessibilityLabel: "Rerank documents", height: 140)
+                accessibilityLabel: "Rerank documents", height: 190)
         }
-        StudioField("Top N (optional)") {
-            TextField("e.g. 3", text: $topN).textFieldStyle(.roundedBorder)
+        StudioAdvanced(topN.isEmpty ? "Return all results" : "Top \(topN) results") {
+            StudioField("Top N (optional)") {
+                TextField("e.g. 3", text: $topN).textFieldStyle(.roundedBorder)
+            }
+        }
+        if !topN.isEmpty && (Int(topN) ?? 0) <= 0 {
+            StudioNotice(text: "Top N must be a positive whole number. Edit Advanced or clear the value.", tone: .warning)
         }
     }
 
     private var rerankResultsPane: some View {
         Group {
-            if rerankResults.isEmpty {
+            if ranking && rerankResults.isEmpty {
+                Color.clear
+            } else if rerankResults.isEmpty {
                 StudioEmptyState(
                     icon: "list.number", title: "No ranking yet",
                     message: "Enter a query and documents, then Rerank.", accent: accent)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
+                        Text("Ranking · \(rankingSource)").font(ORBFont.headline)
                         if let rerankUsage {
                             Text(
                                 "Usage: \(rerankUsage.searchUnits.map { "\($0) search units" } ?? "search units unavailable") · \(rerankUsage.totalTokens.map { "\($0) tokens" } ?? "tokens unavailable") · \(rerankUsage.cost.map { String(format: "$%.5f", $0) } ?? "cost unavailable")"
@@ -298,7 +368,11 @@ struct EmbeddingsView: View {
                             .font(.caption).foregroundStyle(.secondary)
                         }
                         if let rerankProvider { Text("Provider: \(rerankProvider)").font(.caption).foregroundStyle(.secondary) }
-                        StudioSectionTitle("Ranking")
+                        HStack {
+                            StudioSectionTitle("Ranking")
+                            Button("Restore documents") { rerankDocs = rankedDocuments.joined(separator: "\n") }
+                                .buttonStyle(.link).font(ORBFont.caption)
+                        }
                         ForEach(rerankResults.sorted { ($0.relevanceScore ?? 0) > ($1.relevanceScore ?? 0) }, id: \.index) { item in
                             HStack(spacing: 8) {
                                 Text("#\(item.index + 1)").font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
@@ -308,8 +382,9 @@ struct EmbeddingsView: View {
                                 }
                                 if let document = item.document?.text ?? rankedDocument(index: item.index, in: rankedDocuments) {
                                     Text(document)
-                                        .font(.caption).textSelection(.enabled)
+                                        .font(ORBFont.body).textSelection(.enabled)
                                         .frame(maxWidth: .infinity, alignment: .leading)
+                                    Button("Copy") { AppToasts.copy(document, what: "Document") }.buttonStyle(.link)
                                 } else if item.document?.image != nil {
                                     Text("Image document (URL omitted)").font(.caption).foregroundStyle(.secondary)
                                 } else {
@@ -329,7 +404,8 @@ struct EmbeddingsView: View {
 
     private var canEmbed: Bool {
         !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !modelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && stage == nil && pendingEmbedding == nil && !embeddingModels.isLoading
+            && embedIntent.permits(modelId, ids: embeddingModels.models.map(\.id))
             && (requestedDimensions.isEmpty || (Int(requestedDimensions).map { $0 > 0 } ?? false))
             && !service.isEmbedding && !isSaving && KeychainManager.hasAPIKey
     }
@@ -338,31 +414,34 @@ struct EmbeddingsView: View {
     private var canRerank: Bool {
         !rerankQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !rerankDocs.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !rerankModelId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !ranking && !rerankModels.isLoading
+            && rerankIntent.permits(rerankModelId, ids: rerankModels.models.map(\.id))
             && (topN.isEmpty || (Int(topN).map { $0 > 0 } ?? false))
             && !service.isReranking && KeychainManager.hasAPIKey
     }
 
     private func embed() {
         guard canEmbed else { return }
-        errorMessage = nil
-        let model = modelId.trimmingCharacters(in: .whitespacesAndNewlines)
-        let inputs = inputText.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        vectors = []
         summary = .empty
         embedUsage = nil
-        pendingEmbedding = nil
+        vectorSource = ""
+        errorMessage = nil
+        let model = modelId
+        let inputs = embedInputs
+        var request = EmbeddingRequest(model: model, input: inputs)
+        request.dimensions = Int(requestedDimensions)
+        request.inputType = inputType.isEmpty ? nil : inputType
+        request.encodingFormat = "float"
+        stage = "Embedding \(inputs.count) inputs…"
         Task {
+            defer { stage = nil }
             do {
-                var request = EmbeddingRequest(model: model, input: inputs)
-                request.dimensions = Int(requestedDimensions)
-                request.inputType = inputType.isEmpty ? nil : inputType
-                request.encodingFormat = "float"
                 let response = try await service.embed(request)
                 let ordered = try orderedEmbeddingVectors(response.data, inputCount: inputs.count)
-                vectors = zip(inputs, ordered).map { (input: $0.0, embedding: $0.1) }
+                let vectors = zip(inputs, ordered).map { (input: $0.0, embedding: $0.1) }
+                stage = "Computing vector statistics…"
                 summary = await EmbeddingResultSummary.compute(vectors)
+                vectorSource = model
                 embedUsage = response.usage
                 promptHistory.record(inputs.joined(separator: "\n"))
                 promptHistoryRevision += 1
@@ -391,25 +470,27 @@ struct EmbeddingsView: View {
 
     private func rerank() {
         guard canRerank else { return }
+        rankedDocuments = []
+        rerankResults = []
+        rerankProvider = nil
+        rerankUsage = nil
+        rankingSource = ""
         errorMessage = nil
         let docs = rerankDocs.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        let model = rerankModelId.trimmingCharacters(in: .whitespacesAndNewlines)
-        let query = rerankQuery
-        rerankResults = []
-        rerankUsage = nil
-        rerankProvider = nil
+        let model = rerankModelId
+        let request = RerankRequest(model: model, query: rerankQuery, documents: docs, topN: Int(topN))
+        ranking = true
         Task {
+            defer { ranking = false }
             do {
-                let response = try await service.rerank(
-                    RerankRequest(
-                        model: model, query: query, documents: docs, topN: Int(topN)
-                    ))
+                let response = try await service.rerank(request)
+                rankingSource = model
                 rankedDocuments = docs
                 rerankResults = response.results
                 rerankUsage = response.usage
                 rerankProvider = response.provider
             } catch is CancellationError {
-                // Leave prior ranking alone on cancellation.
+                // No new ranking was delivered.
             } catch {
                 await MainActor.run { errorMessage = error.localizedDescription }
             }
@@ -451,7 +532,7 @@ struct EmbeddingSimilarityHeatMap: View {
 
     var body: some View {
         let n = matrix.count
-        let side: CGFloat = n > 10 ? 26 : 40
+        let side: CGFloat = n > 10 ? 30 : 52
         ScrollView(.horizontal) {
             Grid(horizontalSpacing: 2, verticalSpacing: 2) {
                 GridRow {

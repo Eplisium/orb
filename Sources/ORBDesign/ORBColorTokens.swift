@@ -69,15 +69,18 @@ extension Color {
 /// Raw palette values. `ORBTheme` exposes these as `Color`s; tests assert
 /// contrast directly on the RGB data.
 package enum ORBPalette {
-    // Surfaces
-    static let surface = ORBColorPair(light: .init(0.97, 0.97, 0.98), dark: .init(0.11, 0.11, 0.12))
-    static let surfaceRaised = ORBColorPair(light: .init(1, 1, 1), dark: .init(0.16, 0.16, 0.18))
-    static let surfaceSunken = ORBColorPair(light: .init(0.95, 0.95, 0.96), dark: .init(0.08, 0.08, 0.09))
+    // A cool paper canvas in Aqua, with graphite rather than black in Dark Aqua.
+    // Use luminance steps instead of shadows to separate the layers at night.
+    static let surfaceSunken = ORBColorPair(light: .init(0.95, 0.95, 0.97), dark: .init(0.064, 0.065, 0.082))
+    static let navigation = ORBColorPair(light: .init(0.96, 0.96, 0.985), dark: .init(0.09, 0.09, 0.115))
+    static let surface = ORBColorPair(light: .init(0.976, 0.977, 0.987), dark: .init(0.107, 0.109, 0.133))
+    static let surfaceRaised = ORBColorPair(light: .init(1, 1, 1), dark: .init(0.147, 0.148, 0.178))
+    static let selectionAlpha = 0.10
 
     // Text
-    static let textPrimary = ORBColorPair(light: .init(0.07, 0.07, 0.08), dark: .init(0.96, 0.96, 0.97))
-    static let textSecondary = ORBColorPair(light: .init(0.33, 0.33, 0.36), dark: .init(0.70, 0.70, 0.73))
-    package static let textTertiary = ORBColorPair(light: .init(0.40, 0.40, 0.43), dark: .init(0.62, 0.62, 0.65))
+    static let textPrimary = ORBColorPair(light: .init(0.105, 0.105, 0.145), dark: .init(0.962, 0.962, 0.985))
+    static let textSecondary = ORBColorPair(light: .init(0.313, 0.315, 0.38), dark: .init(0.735, 0.735, 0.795))
+    package static let textTertiary = ORBColorPair(light: .init(0.39, 0.39, 0.455), dark: .init(0.635, 0.635, 0.70))
 
     // Status (usable as text on surfaces and as the tint of a pill)
     static let success = ORBColorPair(light: .init(0.05, 0.42, 0.20), dark: .init(0.40, 0.85, 0.55))
@@ -97,7 +100,9 @@ package enum ORBPalette {
     static let minimumTextContrast = 4.5
 
     static let textPairs: [(name: String, foreground: ORBColorPair, background: ORBColorPair)] = {
-        let surfaces: [(String, ORBColorPair)] = [("surface", surface), ("surfaceRaised", surfaceRaised), ("surfaceSunken", surfaceSunken)]
+        let surfaces: [(String, ORBColorPair)] = [
+            ("surface", surface), ("surfaceRaised", surfaceRaised), ("surfaceSunken", surfaceSunken), ("navigation", navigation),
+        ]
         let texts: [(String, ORBColorPair)] = [("textPrimary", textPrimary), ("textSecondary", textSecondary), ("textTertiary", textTertiary)]
         let statuses: [(String, ORBColorPair)] = [("success", success), ("warning", warning), ("danger", danger), ("info", info)]
         var pairs: [(String, ORBColorPair, ORBColorPair)] = []
@@ -128,7 +133,7 @@ package enum AccentChoice: String, CaseIterable, Identifiable, Sendable {
     var palette: ORBColorPair {
         switch self {
         // Light purple is the original ORB accent.
-        case .purple: return .init(light: .init(0.45, 0.36, 0.82), dark: .init(0.68, 0.60, 1.00))
+        case .purple: return .init(light: .init(0.45, 0.36, 0.82), dark: .init(0.718, 0.653, 1.00))
         case .blue: return .init(light: .init(0.05, 0.38, 0.85), dark: .init(0.40, 0.65, 1.00))
         case .teal: return .init(light: .init(0.00, 0.45, 0.48), dark: .init(0.30, 0.80, 0.80))
         case .green: return .init(light: .init(0.08, 0.48, 0.25), dark: .init(0.40, 0.82, 0.50))

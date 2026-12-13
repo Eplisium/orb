@@ -55,7 +55,9 @@ enum CatalogCapability: Equatable {
                 loadTask = nil
             }
             do {
-                models = try await catalog.fetch(outputModalities: [modality])
+                // The general catalog includes :batch transcription variants.
+                // None of the interactive studios submits a batch job.
+                models = try await catalog.fetch(outputModalities: [modality]).filter { !$0.id.hasSuffix(":batch") }
                 loadedModality = modality
                 freshness.markLoaded(at: clock())
             } catch is CancellationError {} catch {
@@ -108,27 +110,29 @@ struct ModalityModelField: View {
                     }
                 }
                 .labelsHidden()
+                .accessibilityLabel(title)
             }
             if showsManual || choices.models.isEmpty {
                 TextField("Model ID (manual fallback)", text: $modelID)
                     .textFieldStyle(.roundedBorder)
-                    .orbFont(size: 12, design: .monospaced)
+                    .orbFont(.footnote, design: .monospaced)
+                    .accessibilityLabel("\(title), manual model ID")
             } else {
                 HStack(spacing: 6) {
-                    Text(modelID).orbFont(size: 11, design: .monospaced)
-                        .foregroundStyle(.tertiary).lineLimit(1).truncationMode(.middle)
+                    Text(modelID).orbFont(.caption, design: .monospaced)
+                        .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(modelID)
                     Spacer(minLength: 0)
                     Button("Enter ID manually") { showsManual = true }
-                        .buttonStyle(.plain).orbFont(size: 11).foregroundStyle(.secondary)
+                        .buttonStyle(.link).orbFont(.caption)
                 }
             }
             if let status = choices.status {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(status).font(.caption2).foregroundStyle(choices.error == nil ? Color.secondary : Color.orange)
+                    Text(status).orbFont(.caption).foregroundStyle(choices.error == nil ? ORBTheme.textSecondary : ORBTheme.warning)
                         .fixedSize(horizontal: false, vertical: true)
                     if choices.error != nil {
                         Button("Retry") { Task { await choices.retry() } }
-                            .buttonStyle(.link).font(.caption2)
+                            .buttonStyle(.link).orbFont(.caption)
                     }
                 }
             }

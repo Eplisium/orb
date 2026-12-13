@@ -7,6 +7,16 @@ import Testing
 @Suite("Modality catalog lifecycle", .serialized)
 @MainActor
 struct ModalityCatalogLifecycleTests {
+    @Test("Real-time studio choices exclude batch-only variants from the general catalog")
+    func noBatchVariants() async {
+        let transport = MockMediaTransport(responses: [
+            .json(#"{"data":[{"id":"example/stt:batch","name":"Batch"},{"id":"example/stt","name":"Live"}]}"#)
+        ])
+        let choices = ModalityModelChoices(catalog: GenerateModelCatalog(transport: transport))
+        await choices.load("transcription")
+        #expect(choices.models.map(\.id) == ["example/stt"])
+    }
+
     @Test("Failed refresh preserves models and a subsequent load retries")
     func failureCanRetry() async {
         let transport = MockMediaTransport(responses: [

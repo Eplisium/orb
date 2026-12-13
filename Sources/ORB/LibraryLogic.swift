@@ -42,13 +42,16 @@ struct LibraryQuery: Equatable {
     var text = ""
     var kinds: Set<SavedCreation.Kind> = []
     var sort: Sort = .newest
+    var period: HistoryRange = .allTime
 
-    var isFiltering: Bool { !kinds.isEmpty || !text.trimmingCharacters(in: .whitespaces).isEmpty }
+    var isFiltering: Bool { period != .allTime || !kinds.isEmpty || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    func apply(to items: [SavedCreation]) -> [SavedCreation] {
+    func apply(to items: [SavedCreation], now: Date = Date(), calendar: Calendar = .current) -> [SavedCreation] {
+        let since = period.start(now: now, calendar: calendar)
         let words = text.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         let filtered = items.filter { item in
-            (kinds.isEmpty || kinds.contains(item.kind)) && matches(item, words)
+            if let since, item.createdAt < since { return false }
+            return (kinds.isEmpty || kinds.contains(item.kind)) && matches(item, words)
         }
         switch sort {
         case .newest: return filtered.sorted { $0.createdAt > $1.createdAt }
@@ -63,7 +66,8 @@ struct LibraryQuery: Equatable {
 
     private func matches(_ item: SavedCreation, _ words: [String]) -> Bool {
         guard !words.isEmpty else { return true }
-        let haystack = ((item.prompt ?? "") + " " + item.modelID + " " + item.kind.title).lowercased()
+        let fields = [item.prompt ?? "", item.modelID, item.kind.title, item.mimeType, "#" + CreationIdentity.variantTag(for: item)]
+        let haystack = fields.joined(separator: " ").lowercased()
         return words.allSatisfy { haystack.contains($0) }
     }
 
@@ -76,12 +80,13 @@ struct LibraryQuery: Equatable {
         guard isFiltering else { return "\(total) \(noun)" }
         var parts = ["\(shown) of \(total) \(noun)"]
         if !kinds.isEmpty { parts.append(kinds.map(\.title).sorted().joined(separator: ", ")) }
-        let t = text.trimmingCharacters(in: .whitespaces)
+        if period != .allTime { parts.append(period.rawValue) }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty { parts.append("“\(t)”") }
         return parts.joined(separator: " · ")
     }
 
-    mutating func clear() { text = ""; kinds = [] }
+    mutating func clear() { text = ""; kinds = []; period = .allTime }
 }
 
 struct LibrarySelection: Equatable {
@@ -256,11 +261,15 @@ enum LibraryPreview {
         visible.first { selection.contains($0.id) }
     }
 
-    /// Space previews the anchor (the item just clicked) when it is selected,
-    /// otherwise the first selected item in visible order.
+    /// Prefer the anchor, but don't let raw PCM block the rest of a selection.
+    /// If nothing can open, keep the target for the export-only explanation.
     static func target(selection: Set<UUID>, anchor: UUID?, visible: [SavedCreation]) -> SavedCreation? {
-        if let anchor, selection.contains(anchor), let hit = visible.first(where: { $0.id == anchor }) { return hit }
-        return target(selection: selection, visible: visible)
+        let selectedAnchor = anchor.flatMap { id in
+            selection.contains(id) ? visible.first(where: { $0.id == id }) : nil
+        }
+        guard let first = selectedAnchor ?? target(selection: selection, visible: visible) else { return nil }
+        guard selection.count > 1, !canQuickLook(first) else { return first }
+        return visible.first { selection.contains($0.id) && canQuickLook($0) } ?? first
     }
 
     /// Columns of the adaptive Library grid at a given content width.

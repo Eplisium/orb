@@ -51,6 +51,7 @@ There are no third-party dependencies. The app uses only Apple frameworks: Swift
 ### App shell
 
 - `ORBApp.swift` is the `@main` entry point. It creates the window and command menus.
+- `SidebarGroup` defines both destination order and numbered navigation. `ShellSidebarView` renders the same sections as an expanded sidebar or compact rail, sharing `SidebarAccountHost`. `ShellSidebar` keeps the saved visibility and rail preferences separate from the temporary conversation focus override. `ConversationScreen` owns history collapse and notifies the shell when entering or leaving focus. `ToolTimeline` groups display records only; execution and approval decisions stay in their existing services.
 - `App/` holds the shell model, `AppRouter` (route identity and transitions), `CommandPalette`, `OnboardingView` (key entry or PKCE sign-in), `AppLock`/`LockScreenView` (Touch ID or password via `LAContext`), and `SettingsScene`.
 - The `ORBDesign` module holds color, typography, metric, and motion tokens plus shared components (`ORBCard`, `ORBChip`, `ORBToast`, …).
 
@@ -75,6 +76,9 @@ There are no third-party dependencies. The app uses only Apple frameworks: Swift
 - `MessageTranscript` stores the presentation-only order of reasoning, text, and tool segments. It is kept separate from the wire `content` and `reasoning_details`.
 
 ### Generate studio and media
+
+- `StudioHandoff` maps explicit catalog endpoints to six studio tasks. Only older catalog entries without route data use the output modality as a hint. `ORBApp` routes the request through the existing `ShellController`; the destination consumes its exact model ID once. Locking or leaving the destination discards an outstanding selection. Navigation does not submit a job. The four studios cover images, video, speech/transcription and embedding/rerank respectively.
+- `ProviderMark` maps known author slugs to bundled Simple Icons SVGs, not remote URLs. SwiftPM packages `ProviderMarks` in `ORB_ORB.bundle`; the signed app looks under `Contents/Resources` and falls back to text for unknown authors. `scripts/verify_bundle.sh` compares the packaged assets and notice against source.
 
 - `MediaServices` has clients for images, video, audio, files, and embeddings/rerank. Image/Video services and Speech/transcription/embedding/rerank `ModalityModelChoices` own shared discovery tasks; departing view cancellation does not strand replacement callers. `MediaEndpointURL` validates every polling URL against `https://openrouter.ai/api/…` before attaching credentials.
 - `Jobs/JobController` (with its record types in `ORBCore/Jobs/JobRecord`) keeps a durable record of each video job before polling starts, so jobs can resume after relaunch without being submitted (and paid for) again. Controller queries use checked single-statement reads of core and media fields; failed preparation/iteration or invalid persisted identities block mutations and surface `lastPersistenceError`, rather than treating partial data as empty fields or a missing job. Core and media fields commit together in one checked upsert, including checked parameter bindings; this is not a durable retry queue for failed submissions.

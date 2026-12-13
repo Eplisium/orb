@@ -59,6 +59,23 @@ struct ConversationModeSpec {
     let offersFind: Bool
 }
 
+/// A draft may change while files are being read off the main actor. Never
+/// hand the prepared contents to a different session, model or edit.
+struct PreparedMessageTarget: Equatable {
+    let conversationID: UUID?
+    let activeModelID: String?
+    let modelID: String
+    let editID: UUID?
+
+    init(activeConversation: ChatConversation?, modelID: String, editID: UUID?) {
+        conversationID = activeConversation?.id
+        // New Session may reuse an empty conversation before the picker updates.
+        activeModelID = activeConversation?.modelId
+        self.modelID = modelID
+        self.editID = editID
+    }
+}
+
 /// What a mode can see and change on the shared screen.
 @MainActor
 struct ConversationScreenContext {
@@ -80,7 +97,17 @@ struct ConversationScreenContext {
     var currentModel: ModelInfo? { viewModel.api.models.first { $0.id == currentModelId } }
     var activeEdit: (edit: ChatService.ConversationEdit, replacedCount: Int)? { activeEditProvider() }
 
+    var sendTarget: PreparedMessageTarget {
+        PreparedMessageTarget(activeConversation: chatService.activeConversation, modelID: currentModelId, editID: pendingEdit.wrappedValue?.messageID)
+    }
+
     func focusComposer() { composerFocus.wrappedValue = true }
+
+    func insertStarter(_ text: String) {
+        let draft = messageText.wrappedValue
+        messageText.wrappedValue = draft.isEmpty ? text : text + "\n\n" + draft
+        focusComposer()
+    }
 }
 
 /// The mode-specific half of the conversation screen. Conformers are
@@ -100,7 +127,7 @@ protocol ConversationScreenMode: DynamicProperty {
     var spec: ConversationModeSpec { get }
 
     // MARK: Views
-    /// Header items between the title and the usage meter.
+    /// Header items between the title and the session actions.
     @ViewBuilder func headerAccessories(_ screen: ConversationScreenContext) -> HeaderAccessories
     /// Inspector content under the "<Mode> Settings" title.
     @ViewBuilder func settingsSections(_ screen: ConversationScreenContext) -> SettingsSections
@@ -127,6 +154,8 @@ protocol ConversationScreenMode: DynamicProperty {
     func runningStatus(_ chatService: ChatService) -> String
     /// True when attachments alone make a sendable message.
     var hasSendableAttachments: Bool { get }
+    /// Includes attachments that cannot be sent without text (Agent).
+    var hasDraftAttachments: Bool { get }
     func contextGauge(_ screen: ConversationScreenContext) -> ContextGauge?
     /// Sends the composer content (slash commands and the key/canSend guard
     /// already handled). `edit` is the edit being sent, if any.
@@ -191,13 +220,5 @@ struct RequireCommandToSendToggle: View {
         Toggle("Require ⌘↩ to send", isOn: $isOn)
             .font(.caption)
             .help("When on, Return inserts a new line and ⌘↩ sends.")
-    }
-}
-
-extension View {
-    /// `.help` only when there is text, so a mode without a tooltip keeps none.
-    @ViewBuilder
-    func optionalHelp(_ text: String?) -> some View {
-        if let text { help(text) } else { self }
     }
 }

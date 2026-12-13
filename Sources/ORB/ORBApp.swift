@@ -24,6 +24,20 @@ struct ORBApp: App {
                 .environment(focusManager)
                 .environment(shell)
                 .environment(environment)
+                .onChange(of: StudioHandoff.shared.pending?.id) { _, id in
+                    guard id != nil else { return }
+                    if AppLock.shared.isUnlocked {
+                        StudioHandoff.shared.route(using: shell)
+                    } else {
+                        StudioHandoff.shared.discardUnlessEntering(nil)
+                    }
+                }
+                .onChange(of: shell.currentSection) { _, section in
+                    StudioHandoff.shared.discardUnlessEntering(section)
+                }
+                .onChange(of: AppLock.shared.isUnlocked) { _, unlocked in
+                    if !unlocked { StudioHandoff.shared.discardUnlessEntering(nil) }
+                }
                 .frame(
                     minWidth: ORBShell.minimumWindowSize.width,
                     minHeight: ORBShell.minimumWindowSize.height

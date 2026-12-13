@@ -32,13 +32,13 @@ struct AgentConversationMode: ConversationScreenMode {
         sidebarSubtitle: "Tool-using agent",
         sidebarIcon: "wand.and.stars",
         newSessionLabel: "New Agent Session",
-        newSessionIcon: "wand.and.stars",
+        newSessionIcon: "square.and.pencil",
         rowIcon: "cpu",
         otherSessionStatus: "Agent working in another session",
         readyStatus: "Native agent ready",
         untitledTitle: "New Agent Session",
-        headerSubtitle: "Powered by ORB functions",
-        headerSubtitleIcon: "command",
+        headerSubtitle: "Agent",
+        headerSubtitleIcon: "wand.and.stars",
         modelPickerHelp: nil,
         pickerDefaultLabel: "Agent",
         assistantName: "OpenRouter Agent",
@@ -104,14 +104,23 @@ struct AgentConversationMode: ConversationScreenMode {
             }
             Button("Full Computer Access — host-wide tools") { showFullAccessConfirmation = true }
         } label: {
-            HeaderPill(
-                title: AgentAccessCopy.compactTitle(displayed), systemImage: "shield",
-                tint: displayed?.mode == .fullComputerAccess ? .orange : .gray)
+            let full = displayed?.mode == .fullComputerAccess
+            let bypass = full && displayed?.opMode == true
+            Label(AgentAccessCopy.indicator(displayed), systemImage: bypass ? "exclamationmark.shield.fill" : "shield")
+                .orbFont(size: 12, weight: .semibold)
+                .foregroundStyle(full ? ORBTheme.warning : ORBTheme.textPrimary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, ORBMetrics.spacingXS)
+                .padding(.vertical, ORBMetrics.spacingXXS)
+                .background(.orbSurface(0.06), in: RoundedRectangle(cornerRadius: ORBMetrics.radiusSM))
         }
         .menuStyle(.borderlessButton)
-        .frame(maxWidth: 90)
+        .frame(maxWidth: 204, alignment: .trailing)
         .fixedSize(horizontal: false, vertical: true)
+        .layoutPriority(2)
         .accessibilityLabel(AgentAccessCopy.displayTitle(displayed))
+        .accessibilityValue(AgentAccessCopy.indicator(displayed))
         .help(AgentAccessCopy.displayHelp(displayed))
         .disabled(screen.chatService.isStreaming || screen.isPreparingAttachments.wrappedValue)
         .confirmationDialog("Enable Full Computer Access?", isPresented: $showFullAccessConfirmation) {
@@ -129,7 +138,12 @@ struct AgentConversationMode: ConversationScreenMode {
 
     @ViewBuilder
     func settingsSections(_ screen: ConversationScreenContext) -> some View {
-        workspaceSection(screen)
+        let snapshot = displayedAccess(screen)
+        VStack(alignment: .leading, spacing: ORBMetrics.spacingXXS) {
+            Label(AgentAccessCopy.indicator(snapshot), systemImage: "shield").font(.headline)
+            Text(AgentAccessCopy.displayHelp(snapshot)).font(.caption).foregroundStyle(.secondary)
+        }
+        if let snapshot, snapshot.mode != .webOnly { workspaceSection(screen) }
         RequireCommandToSendToggle(isOn: screen.requireCommandToSend)
         Divider()
         samplingSection
@@ -221,7 +235,7 @@ struct AgentConversationMode: ConversationScreenMode {
                 .clipShape(RoundedRectangle(cornerRadius: 7))
             }
             .buttonStyle(.plain)
-            Text("Connect Model Context Protocol servers to add tools.")
+            Text("MCP tools are available only with Full Computer Access.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -243,7 +257,7 @@ struct AgentConversationMode: ConversationScreenMode {
             AgentRunStatusStrip(
                 messages: conversation.messages,
                 startedAt: context.startedAt,
-                phaseText: chatService.runState.phase.agentStatusText,
+                phaseText: chatService.activityLabel.isEmpty ? chatService.runState.phase.agentStatusText : chatService.activityLabel,
                 cancel: { chatService.stopStreaming() }
             )
         }
@@ -300,14 +314,13 @@ struct AgentConversationMode: ConversationScreenMode {
         let mode = displayedAccess(screen)?.mode
         return PlaygroundWelcome(
             icon: "wand.and.stars.inverse",
-            title: "What should we accomplish?",
+            title: "What should we work on?",
             message: AgentAccessCopy.welcomeMessage(mode),
             pills: AgentAccessCopy.welcomePills(mode),
             suggestions: suggestions(mode),
             accent: accent
         ) { suggestion in
-            screen.messageText.wrappedValue = suggestion.prompt
-            screen.focusComposer()
+            screen.insertStarter(suggestion.prompt)
         }
     }
 
@@ -316,11 +329,18 @@ struct AgentConversationMode: ConversationScreenMode {
             title: "Research deeply", subtitle: "Browse, compare, and cite sources", icon: "globe.americas.fill",
             prompt: "Research a topic for me thoroughly, compare credible sources, and give me a cited brief.")
         guard let mode else { return [] }
-        guard mode != .webOnly else { return [research] }
+        guard mode != .webOnly else {
+            return [
+                research,
+                .init(
+                    title: "Compare options", subtitle: "Check costs and trade-offs", icon: "list.bullet.rectangle",
+                    prompt: "Compare the following options using current sources. Show costs, limitations, and who each suits best: "),
+            ]
+        }
         var items: [PlaygroundSuggestion] = [
             .init(
                 title: "Organize my files", subtitle: "Inspect a folder and propose changes", icon: "folder.badge.gearshape",
-                prompt: "Help me organize the files in my current workspace. Inspect first, then propose and carry out a safe cleanup."),
+                prompt: "Help me organize the files in my current workspace. Inspect first and propose a cleanup plan without changing anything."),
             research,
         ]
         if mode == .fullComputerAccess {
@@ -341,7 +361,7 @@ struct AgentConversationMode: ConversationScreenMode {
     @ViewBuilder
     func composerAccessories(_ screen: ConversationScreenContext) -> some View {
         if !attachments.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     ForEach(attachments, id: \.self) { file in
                         attachmentChip(file, screen)
@@ -370,43 +390,34 @@ struct AgentConversationMode: ConversationScreenMode {
     }
 
     private func attachmentChip(_ file: URL, _ screen: ConversationScreenContext) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: "doc")
-            Text(file.lastPathComponent).lineLimit(1)
-            Button {
-                attachments.removeAll { $0 == file }
-                refreshAttachmentDiagnostics(screen)
-            } label: {
-                Image(systemName: "xmark")
-                    .orbFont(size: 11, weight: .bold)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove attachment")
+        ComposerFileChip(name: file.lastPathComponent, icon: "doc.text", kind: "Text") {
+            attachments.removeAll { $0 == file }
+            refreshAttachmentDiagnostics(screen)
         }
-        .orbFont(size: 11, weight: .medium)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(accent.opacity(0.10))
-        .clipShape(Capsule())
     }
 
+    @ViewBuilder
     func composerTools(_ screen: ConversationScreenContext) -> some View {
-        Button {
-            _ = chooseWorkspace()
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "folder")
-                Text(abbreviatedWorkspace(displayedAccess(screen)?.workspace))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 120, alignment: .leading)
+        if let snapshot = displayedAccess(screen), snapshot.mode != .webOnly {
+            Button {
+                _ = chooseWorkspace()
+            } label: {
+                ViewThatFits(in: .horizontal) {
+                    Label(abbreviatedWorkspace(snapshot.workspace), systemImage: "folder")
+                        .lineLimit(1).truncationMode(.middle).frame(maxWidth: 120)
+                    Image(systemName: "folder").frame(width: 28)
+                }
+                .frame(minHeight: 28)
+                .orbFont(size: 12, weight: .medium)
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
-            .orbFont(size: 11, weight: .medium)
-            .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
+            .disabled(screen.chatService.isStreaming || screen.isPreparingAttachments.wrappedValue)
+            .accessibilityLabel("Choose workspace")
+            .accessibilityValue(abbreviatedWorkspace(snapshot.workspace))
+            .help(snapshot.workspace.isEmpty ? "Choose a workspace" : snapshot.workspace)
         }
-        .buttonStyle(.plain)
-        .disabled(screen.chatService.isStreaming || screen.isPreparingAttachments.wrappedValue)
-        .help(displayedAccess(screen)?.workspace ?? "Running workspace unavailable")
     }
 
     func composerFootnote() -> (text: String, color: Color) {
@@ -432,7 +443,11 @@ struct AgentConversationMode: ConversationScreenMode {
     }
 
     func placeholder(currentModelId: String) -> String {
-        "Ask the native agent to build, research, organize, or operate your Mac…"
+        switch accessMode {
+        case .webOnly: "Ask the agent to research or plan…"
+        case .workspaceFiles: "Describe a task for this workspace…"
+        case .fullComputerAccess: "Describe a task for the agent…"
+        }
     }
 
     func runningStatus(_ chatService: ChatService) -> String {
@@ -441,6 +456,7 @@ struct AgentConversationMode: ConversationScreenMode {
 
     /// Agent attachments ride along with a prompt; they never send alone.
     var hasSendableAttachments: Bool { false }
+    var hasDraftAttachments: Bool { !attachments.isEmpty }
 
     func contextGauge(_ screen: ConversationScreenContext) -> ContextGauge? {
         let length = screen.currentModel?.contextLength
@@ -458,8 +474,8 @@ struct AgentConversationMode: ConversationScreenMode {
         let sentText = screen.messageText.wrappedValue
         let basePrompt = sentText.trimmingCharacters(in: .whitespacesAndNewlines)
         let sentAttachments = attachments
-        let modelId = screen.currentModelId
-        let conversationID = chatService.activeConversation?.id
+        let target = screen.sendTarget
+        let modelId = target.modelID
         let mode = accessMode
         let workspace = effectiveWorkspace(mode: mode)
         guard mode != .workspaceFiles || AgentAccessSelection.isValidWorkspace(workspace) else {
@@ -487,8 +503,8 @@ struct AgentConversationMode: ConversationScreenMode {
                 }
                 prompt += result.promptSuffix
             }
-            guard chatService.activeConversation?.id == conversationID, !chatService.isStreaming else {
-                chatService.lastError = "The session changed or another run started while preparing the message. Your draft was kept."
+            guard screen.sendTarget == target, attachments == sentAttachments, !chatService.isStreaming else {
+                chatService.lastError = "The session or attachments changed while preparing the message. Nothing was sent."
                 return
             }
             guard access.mode != .workspaceFiles || AgentAccessSelection.isValidWorkspace(access.workspace) else {
@@ -659,6 +675,15 @@ enum AgentAccessSelection {
 
 /// What each access level really allows, so the copy matches `ToolPolicy`.
 enum AgentAccessCopy {
+    /// Never imply OP grants computer control outside Full Computer Access.
+    static func indicator(_ snapshot: AgentAccessSelection.Snapshot?) -> String {
+        guard let snapshot else { return "Access unavailable" }
+        if snapshot.mode == .fullComputerAccess {
+            return snapshot.opMode ? "Full Access · No approvals" : "Full Access · Prompts on"
+        }
+        return title(snapshot.mode) + (snapshot.opMode ? " · OP inactive" : "")
+    }
+
     static func compactTitle(_ snapshot: AgentAccessSelection.Snapshot?) -> String {
         guard let snapshot else { return "Unknown" }
         let label: String

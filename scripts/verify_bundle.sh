@@ -43,6 +43,15 @@ if [ ! -x "$APP/Contents/MacOS/$executable" ]; then
     status=1
 fi
 
+# Don't let a dev checkout's SwiftPM bundle mask a missing release asset.
+marks="$APP/Contents/Resources/ORB_ORB.bundle/Contents/Resources/ProviderMarks"
+for asset in "$PROJECT_DIR/Sources/ORB/ProviderMarks/"*.svg "$PROJECT_DIR/Sources/ORB/ProviderMarks/NOTICE.md"; do
+    if ! cmp -s "$asset" "$marks/$(basename "$asset")"; then
+        echo "error: missing or stale provider resource $(basename "$asset")" >&2
+        status=1
+    fi
+done
+
 codesign --verify --deep --strict "$APP"
 
 if [ -n "$DSYM" ]; then

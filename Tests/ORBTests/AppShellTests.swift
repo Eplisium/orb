@@ -117,12 +117,52 @@ struct PaletteIndexTests {
 
 @Suite("Phase 2 shell: sections, shortcuts, restore")
 struct ShellShortcutsTests {
-    @Test("Sidebar groups are Browse / Create / Evaluate in the planned order")
+    @Test("Sidebar groups preserve the Go menu's shortcut order")
     func groups() {
-        #expect(SidebarGroup.allCases.map(\.title) == ["Browse", "Create", "Evaluate"])
-        #expect(SidebarGroup.browse.sections == [.allModels, .favorites, .newThisWeek])
-        #expect(SidebarGroup.create.sections == [.chat, .agent, .images, .video, .speech, .files, .embeddings])
-        #expect(SidebarGroup.evaluate.sections == [.testSuite])
+        #expect(SidebarGroup.allCases.map(\.title) == ["Discover", "Workspace", "Studio", "Developer"])
+        #expect(SidebarGroup.discover.sections == [.allModels, .favorites, .newThisWeek])
+        #expect(SidebarGroup.workspace.sections == [.chat, .agent])
+        #expect(SidebarGroup.studio.sections == [.images, .video, .speech, .files])
+        #expect(SidebarGroup.developer.sections == [.embeddings, .testSuite])
+    }
+
+    @Test("Focus is temporary, including after repeated notifications and a destination change")
+    func focusRestoration() {
+        for mode in ShellSidebar.Mode.allCases {
+            var sidebar = ShellSidebar(hidden: mode == .hidden, rail: mode == .rail)
+            #expect(sidebar.mode == mode)
+            sidebar.focus(true, in: .chat)
+            sidebar.focus(true, in: .chat)
+            #expect(sidebar.mode == .hidden)
+            sidebar.setNativeVisible(false)
+            sidebar.focus(false, in: .chat)
+            #expect(sidebar.mode == mode)
+            sidebar.focus(true, in: .agent)
+            sidebar.navigate(to: .chat)
+            #expect(sidebar.mode == mode)
+            sidebar.focus(true, in: .chat)
+            sidebar.navigate(to: .images)
+            sidebar.focus(true, in: .images)
+            #expect(sidebar.mode == mode)
+        }
+    }
+
+    @Test("The native toggle can still hide and show the full sidebar independently of the rail")
+    func nativeToggle() {
+        var sidebar = ShellSidebar(hidden: false, rail: false)
+        sidebar.setNativeVisible(false)
+        #expect(sidebar.mode == .hidden)
+        sidebar.setNativeVisible(true)
+        #expect(sidebar.mode == .expanded)
+        sidebar.toggleRail()
+        #expect(sidebar.mode == .rail)
+        sidebar.setNativeVisible(false)
+        #expect(sidebar.mode == .rail)
+        sidebar.setNativeVisible(true)
+        #expect(sidebar.mode == .expanded)
+        sidebar.toggleRail()
+        sidebar.toggleRail()
+        #expect(sidebar.mode == .expanded)
     }
 
     @Test("Every section except Account appears exactly once in the sidebar")

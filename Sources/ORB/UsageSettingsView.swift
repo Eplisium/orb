@@ -3,6 +3,49 @@ import ORBCore
 import ORBDesign
 import SwiftUI
 
+/// Shared local calendar windows for creation history and usage.
+enum HistoryRange: String, CaseIterable, Identifiable {
+    case today = "Today"
+    case week = "7 Days"
+    case month = "30 Days"
+    case allTime = "All Time"
+    var id: String { rawValue }
+    /// Calendar days the range covers, today included; nil for all time.
+    var days: Int? {
+        switch self {
+        case .today: return 1
+        case .week: return 7
+        case .month: return 30
+        case .allTime: return nil
+        }
+    }
+
+    /// Start of the first calendar day in the range, so the totals, the
+    /// day list and the chart all cover the same days.
+    func start(now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        days.map { UsageSeries.windowStart(days: $0, endingAt: now, calendar: calendar) }
+    }
+}
+
+/// A missing provider price is not a free request. Shares are of reported spend only.
+struct UsageSpend {
+    let cost: Double
+    let requests: Int
+    let unpriced: Int
+
+    private var hasPrice: Bool { requests > unpriced && cost.isFinite && cost >= 0 }
+
+    var label: String {
+        guard hasPrice else { return ORBMoney.unknown }
+        return (unpriced > 0 ? "≥ " : "") + ORBMoney.format(cost)
+    }
+
+    func share(of total: Double) -> Int? {
+        guard hasPrice, total.isFinite, total > 0 else { return nil }
+        return Int((min(cost / total, 1) * 100).rounded())
+    }
+}
+
 /// Settings → Usage & Credits: saved spend, requests, and tokens from the local ledger,
 /// plus observable pending-write failures and an explicit retry action.
 struct UsageSettingsView: View {
@@ -15,30 +58,12 @@ struct UsageSettingsView: View {
     @State private var firstDate: Date?
     @State private var hoveredDay: Date?
 
+    @State private var expanded: Set<String> = []
+    @State private var asOf = Date()
+
     let accent: Color
 
-    enum Range: String, CaseIterable, Identifiable {
-        case today = "Today"
-        case week = "7 Days"
-        case month = "30 Days"
-        case allTime = "All Time"
-        var id: String { rawValue }
-        /// Calendar days the range covers, today included; nil for all time.
-        var days: Int? {
-            switch self {
-            case .today: return 1
-            case .week: return 7
-            case .month: return 30
-            case .allTime: return nil
-            }
-        }
-
-        /// Start of the first calendar day in the range, so the totals, the
-        /// day list and the chart all cover the same days.
-        func start(now: Date = Date(), calendar: Calendar = .current) -> Date? {
-            days.map { UsageSeries.windowStart(days: $0, endingAt: now, calendar: calendar) }
-        }
-    }
+    typealias Range = HistoryRange
 
     private var totalCost: Double { features.reduce(0) { $0 + $1.cost } }
     private var totalRequests: Int { features.reduce(0) { $0 + $1.requests } }
@@ -47,23 +72,25 @@ struct UsageSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .top) {
-                SettingsSectionHeader(
-                    Self.title, symbol: "internaldrive",
-                    subtitle: Self.subtitle(firstDate: firstDate))
-                Picker("Range", selection: $range) {
-                    ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).frame(width: 300).labelsHidden()
+            SettingsSectionHeader(
+                Self.title, symbol: "internaldrive",
+                subtitle: Self.subtitle(firstDate: firstDate))
+            Picker("Local usage range", selection: $range) {
+                ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
             }
+            .pickerStyle(.segmented).labelsHidden()
+            .accessibilityLabel("Local usage range")
 
-            HStack(spacing: 12) {
-                stat("Spend · \(range.rawValue.lowercased())", Self.money(totalCost), icon: "dollarsign.circle.fill")
-                stat("Requests", totalRequests.formatted(), icon: "arrow.up.arrow.down.circle.fill")
-                stat("Tokens", Self.compact(totalTokens), icon: "text.word.spacing")
-                stat(
-                    "Top feature", features.first(where: { $0.cost > 0 })?.key ?? features.max { $0.requests < $1.requests }?.key ?? "—",
-                    icon: "star.circle.fill")
+            if !features.isEmpty {
+                let spend = UsageSpend(cost: totalCost, requests: totalRequests, unpriced: unpriced)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 144), spacing: ORBMetrics.spacingXS)], spacing: ORBMetrics.spacingXS) {
+                    CreditCard(title: "Reported spend", value: spend.label, icon: "dollarsign.circle", color: accent)
+                    CreditCard(title: "Requests", value: totalRequests.formatted(), icon: "arrow.left.arrow.right", color: accent)
+                    CreditCard(title: "Tokens", value: Self.compact(totalTokens), icon: "text.word.spacing", color: accent)
+                    CreditCard(
+                        title: totalCost > 0 ? "Top feature · spend" : "Top feature · requests",
+                        value: features.first?.key ?? ORBMoney.unknown, icon: "star", color: accent)
+                }
             }
 
             if let warning = ledger.persistenceWarning {
@@ -71,7 +98,7 @@ struct UsageSettingsView: View {
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
                         .orbFont(.footnote).foregroundStyle(ORBTheme.warning)
                     if let error = ledger.persistenceError {
-                        Text(error).font(.caption).foregroundStyle(.secondary)
+                        Text(error).orbFont(.caption).foregroundStyle(.secondary)
                     }
                     Button("Retry saving usage") { ledger.retryPendingEvents() }
                         .buttonStyle(.bordered)
@@ -79,24 +106,28 @@ struct UsageSettingsView: View {
             }
 
             if unpriced > 0 {
-                Text(
-                    "\(unpriced) request\(unpriced == 1 ? "" : "s") had no cost reported by the provider (for example speech audio), so real spend may be higher than shown."
+                SettingsNotice(
+                    kind: .warning,
+                    message:
+                        "No price reported for \(unpriced) of \(totalRequests) requests. Totals, charts and shares include reported costs only. A dash means unknown; ≥ marks partial spend."
                 )
-                .orbFont(.caption).foregroundStyle(ORBTheme.warning)
             }
 
-            if !features.isEmpty { charts }
-
             if features.isEmpty {
-                Text("No saved usage in this range yet. Only successfully saved requests appear in these totals.")
-                    .font(.callout).foregroundStyle(.secondary).padding(.vertical, 24)
+                SettingsNotice(kind: .info, message: "No saved requests in this range. Only requests ORB saves on this Mac appear here.")
+                if range != .allTime { Button("Show All Time") { range = .allTime } }
             } else {
+                if totalCost > 0 { charts }
                 section("By app feature", features, showShare: true)
                 section("By model", models, showShare: true)
                 section(range == .allTime ? "By month" : "By day", range == .allTime ? months : days, showShare: false)
             }
         }
-        .task(id: range) { reload() }
+        .onChange(of: range, initial: true) { _, _ in
+            expanded.removeAll()
+            reload()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in reload() }
         .onChange(of: ledger.revision) { _, _ in reload() }
     }
 
@@ -105,24 +136,28 @@ struct UsageSettingsView: View {
 
     @ViewBuilder
     private var charts: some View {
-        let series = UsageSeries.daily(days, days: chartDays, endingAt: Date())
+        let series = UsageSeries.daily(days, days: chartDays, endingAt: asOf)
         let slices = UsageSeries.topModels(models, limit: 5)
+        let prices = Dictionary(
+            uniqueKeysWithValues: days.map { day in
+                (day.key, UsageSpend(cost: day.cost, requests: day.requests, unpriced: day.unpricedRequests).label)
+            })
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(UsageSeries.chartTitle(days: chartDays, range: range == .allTime ? .allTime : .bounded))
-                        .font(.caption.bold()).foregroundStyle(.secondary)
+                        .orbFont(.caption, weight: .semibold).foregroundStyle(.secondary)
                     Spacer()
                     if let hovered = hoverPoint(in: series), let date = hovered.date {
-                        Text("\(UsageSeries.shortDate(date)): \(Self.money(hovered.cost))")
-                            .font(.caption.monospacedDigit()).foregroundStyle(.primary)
+                        Text("\(UsageSeries.shortDate(date)): \(prices[hovered.label] ?? Self.money(hovered.cost))")
+                            .orbFont(.caption).monospacedDigit().foregroundStyle(.primary)
                     }
                 }
                 Chart(series.filter { $0.date != nil }) { point in
-                    BarMark(x: .value("Day", point.date ?? Date(), unit: .day), y: .value("Spend", point.cost))
+                    BarMark(x: .value("Day", point.date ?? asOf, unit: .day), y: .value("Spend", point.cost))
                         .foregroundStyle(accent.opacity(hoveredDay == nil || isHovered(point) ? 1 : 0.45))
                         .accessibilityLabel(point.date.map { UsageSeries.shortDate($0) } ?? point.label)
-                        .accessibilityValue(Self.money(point.cost))
+                        .accessibilityValue(prices[point.label] ?? Self.money(point.cost))
                 }
                 .chartXAxis {
                     AxisMarks(values: .stride(by: .day, count: UsageSeries.axisStride(days: chartDays))) { _ in
@@ -137,15 +172,16 @@ struct UsageSettingsView: View {
                 }
                 .chartXSelection(value: $hoveredDay)
                 .frame(height: 130)
+                .accessibilityLabel(UsageSeries.accessibilitySummary(series))
                 .help("Hover a bar to see that day's spend")
             }
             if !slices.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("SPEND BY MODEL").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text("SPEND BY MODEL").orbFont(.caption, weight: .semibold).foregroundStyle(.secondary)
                     Chart(slices) { slice in
                         BarMark(x: .value("Spend", slice.cost), y: .value("Model", slice.label))
                             .foregroundStyle(accent.opacity(0.75))
-                            .annotation(position: .trailing) { Text(Self.money(slice.cost)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary) }
+                            .annotation(position: .trailing) { Text(Self.money(slice.cost)).orbFont(.caption).monospacedDigit().foregroundStyle(.secondary) }
                     }
                     .frame(height: CGFloat(slices.count) * 26 + 10)
                     .accessibilityLabel("Spend by model")
@@ -153,8 +189,8 @@ struct UsageSettingsView: View {
                 }
             }
         }
-        .padding(14)
-        .background(.orbSurface(0.03), in: RoundedRectangle(cornerRadius: 12))
+        .padding(ORBMetrics.spacingMD)
+        .background(.orbSurface(0.03), in: RoundedRectangle(cornerRadius: ORBMetrics.cardRadius))
     }
 
     private func isHovered(_ point: UsagePoint) -> Bool {
@@ -168,56 +204,59 @@ struct UsageSettingsView: View {
     }
 
     private func reload() {
-        let since = range.start()
+        hoveredDay = nil
+        asOf = Date()
+        let since = range.start(now: asOf)
         features = ledger.buckets(.feature, since: since)
         models = ledger.buckets(.model, since: since)
-        days = ledger.buckets(.day, since: since)
-        months = ledger.buckets(.month, since: since)
+        days = ledger.buckets(.day, since: since ?? UsageSeries.windowStart(days: chartDays, endingAt: asOf))
+        months = range == .allTime ? ledger.buckets(.month, since: since) : []
         firstDate = ledger.firstEventDate
     }
 
-    private func stat(_ title: String, _ value: String, icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: icon).font(.caption).foregroundStyle(.secondary)
-            Text(value).orbFont(size: 20, weight: .semibold, design: .rounded).lineLimit(1).minimumScaleFactor(0.6)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(.orbSurface(0.04), in: RoundedRectangle(cornerRadius: 10))
-    }
-
     private func section(_ title: String, _ rows: [UsageBucket], showShare: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title.uppercased()).font(.caption.bold()).foregroundStyle(.secondary)
-            let maxCost = rows.map(\.cost).max() ?? 0
-            let maxRequests = rows.map(\.requests).max() ?? 1
-            ForEach(rows.prefix(showShare ? 12 : 60)) { row in
-                let weight = maxCost > 0 ? row.cost / maxCost : Double(row.requests) / Double(max(maxRequests, 1))
-                VStack(alignment: .leading, spacing: 3) {
+        let limit = showShare ? 12 : 14
+        let isExpanded = expanded.contains(title)
+        let maxCost = rows.map(\.cost).max() ?? 0
+        let maxRequests = max(rows.map(\.requests).max() ?? 0, 1)
+        let total = totalCost
+        return ORBCard {
+            HStack {
+                SettingsSubheading(title)
+                Spacer()
+                Text(maxCost > 0 ? "Reported spend" : "Request volume").orbFont(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(rows.prefix(isExpanded ? rows.count : limit)) { row in
+                let weight = maxCost > 0 ? row.cost / maxCost : Double(row.requests) / Double(maxRequests)
+                let spend = UsageSpend(cost: row.cost, requests: row.requests, unpriced: row.unpricedRequests)
+                VStack(alignment: .leading, spacing: ORBMetrics.spacingXXS) {
                     HStack {
-                        Text(row.key).orbFont(size: 12, weight: .medium).lineLimit(1).truncationMode(.middle)
-                        Spacer()
+                        Text(row.key).orbFont(.footnote, weight: .medium).lineLimit(1).truncationMode(.middle).help(row.key)
+                        Spacer(minLength: ORBMetrics.spacingXXS)
                         Text("\(row.requests) req · \(Self.compact(row.tokens)) tok")
-                            .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                        Text(Self.money(row.cost))
-                            .orbFont(size: 12, weight: .semibold).monospacedDigit().frame(minWidth: 70, alignment: .trailing)
-                        if showShare, totalCost > 0 {
-                            Text("\(Int((row.cost / totalCost * 100).rounded()))%")
-                                .font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(width: 34, alignment: .trailing)
+                            .orbFont(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            .accessibilityLabel("\(row.requests) requests, \(row.tokens) tokens")
+                        Text(spend.label).orbFont(.footnote, weight: .semibold).monospacedDigit()
+                            .frame(minWidth: 76, alignment: .trailing)
+                            .accessibilityLabel(spend.label == ORBMoney.unknown ? "Price not reported" : spend.label)
+                        if showShare, total > 0 {
+                            Text(spend.share(of: total).map { "\($0)%" } ?? ORBMoney.unknown)
+                                .orbFont(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 38, alignment: .trailing)
                         }
                     }
-                    GeometryReader { geo in
-                        Capsule().fill(accent.opacity(0.7))
-                            .frame(width: max(3, geo.size.width * weight), height: 4)
-                    }.frame(height: 4)
+                    ProgressView(value: weight.isFinite ? min(max(weight, 0), 1) : 0)
+                        .progressViewStyle(.linear).tint(accent).controlSize(.small).accessibilityHidden(true)
                 }
+                .accessibilityElement(children: .combine)
             }
-            if showShare, rows.count > 12 {
-                Text("+ \(rows.count - 12) more").font(.caption2).foregroundStyle(.tertiary)
+            if rows.count > limit {
+                Button(isExpanded ? "Show fewer" : "Show all \(rows.count)") {
+                    if isExpanded { expanded.remove(title) } else { expanded.insert(title) }
+                }
+                .buttonStyle(.link)
+                .accessibilityHint(title)
             }
         }
-        .padding(14)
-        .background(.orbSurface(0.03), in: RoundedRectangle(cornerRadius: 12))
     }
 
     /// Ledger spend is never negative; the shared formatter keeps every

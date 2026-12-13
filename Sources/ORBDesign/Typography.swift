@@ -34,7 +34,13 @@ package enum ORBFont {
             }
         }
 
-        var weight: Font.Weight { self == .headline ? .semibold : .regular }
+        var weight: Font.Weight {
+            switch self {
+            case .title: return .bold
+            case .headline, .title3, .title2: return .semibold
+            case .caption, .footnote, .body: return .regular
+            }
+        }
 
         var font: Font { Font.system(textStyle).weight(weight) }
 

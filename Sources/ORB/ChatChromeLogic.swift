@@ -20,6 +20,14 @@ extension ChatConversation {
 }
 
 enum ConversationListModel {
+    /// Local navigation only. Never turn a transcript, attachment or tool
+    /// result into a prompt, and never suggest an empty session.
+    static func recentStarters(_ sessions: [ChatConversation], mode: PlaygroundMode, excluding activeID: UUID?) -> [UUID] {
+        sessions.filter { $0.mode == mode && $0.id != activeID && !$0.messages.isEmpty }
+            .sorted { $0.lastActivity > $1.lastActivity }
+            .prefix(2).map(\.id)
+    }
+
     struct Section: Identifiable, Equatable {
         let title: String
         let items: [ChatConversation]

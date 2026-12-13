@@ -40,39 +40,13 @@ struct ConversationSidebarHeader: View {
     var onToggleSelecting: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(
-                        LinearGradient(
-                            colors: [accent, .blue],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                Image(systemName: icon)
-                    .orbFont(size: 13, weight: .bold)
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 30, height: 30)
-
-            // One line each at every width: the 224pt sidebar leaves the
-            // text column ~90pt beside Select and New, and a wrapped
-            // subtitle made the header two rows tall at 960 (V-7). The full
-            // subtitle stays in the tooltip.
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .orbFont(size: 14, weight: .semibold)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .orbFont(size: 11, weight: .medium)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .help("\(title) — \(subtitle)")
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 4)
+        HStack(spacing: ORBMetrics.spacingXS) {
+            Label("\(title) history", systemImage: icon)
+                .orbFont(size: 13, weight: .semibold)
+                .lineLimit(1)
+                .help(subtitle)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
             if let onToggleSelecting {
                 Button(isSelecting ? "Done" : "Select") {
                     onToggleSelecting()
@@ -84,23 +58,11 @@ struct ConversationSidebarHeader: View {
                 .disabled(!canSelect && !isSelecting)
                 .help(isSelecting ? "Exit selection mode" : "Select multiple sessions")
             }
-            Menu {
-                Button {
-                    onNew()
-                } label: {
-                    Label(newLabel, systemImage: newIcon)
-                }
-            } label: {
-                Image(systemName: "square.and.pencil")
-                    .orbFont(size: 13, weight: .semibold)
-            }
-            .buttonStyle(.plain)
-            .help("New session")
-            .disabled(disabled)
+            ConversationControl(newLabel, icon: newIcon, action: onNew)
+                .disabled(disabled)
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
+        .padding(.horizontal, ORBMetrics.spacingSM)
+        .padding(.vertical, ORBMetrics.spacingXS)
     }
 }
 
@@ -157,21 +119,16 @@ struct ConversationRow: View {
                     Image(systemName: "bubble.left")
                 }
                 .orbFont(size: 11, weight: .medium)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .help("\(conversation.title)\n\(conversation.modelId) · \(conversation.messages.count) messages")
-            .background((isSelecting ? isChecked : isSelected) ? accent.opacity(0.14) : Color.primary.opacity(0.025))
-            .overlay {
-                RoundedRectangle(cornerRadius: 9)
-                    .stroke((isSelecting ? isChecked : isSelected) ? accent.opacity(0.34) : Color.primary.opacity(0.04), lineWidth: 1)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 9))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ORBNavigationStyle(selected: isSelecting ? isChecked : isSelected))
+        .accessibilityValue(isRunning ? "Running" : shortModelName(conversation.modelId))
         .contextMenu {
             if let onTogglePin {
                 Button(action: onTogglePin) {

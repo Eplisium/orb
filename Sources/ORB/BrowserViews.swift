@@ -57,100 +57,103 @@ struct BrowserFiltersPopover: View {
                     .disabled(!vm.filters.isActive)
             }
 
-            ORBSectionHeader("Capabilities")
-            FlowLayout(spacing: 6) {
-                ForEach(ModelCapability.allCases) { capability in
-                    let on = vm.filters.capabilities.contains(capability)
-                    Button {
-                        if on { vm.filters.capabilities.remove(capability) } else { vm.filters.capabilities.insert(capability) }
-                    } label: {
-                        Label(capability.title, systemImage: capability.icon)
-                            .font(ORBFont.caption)
-                            .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(on ? ORBTheme.accent.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
-                            .foregroundStyle(on ? ORBTheme.accentLink : Color.primary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .help("\(on ? "Stop requiring" : "Require") \(capability.title)")
-                }
-            }
-
-            ORBSectionHeader("Max input price")
-            Picker("Max input price", selection: $vm.filters.maxInputPrice) {
-                Text("Any").tag(Double?.none)
-                ForEach(BrowserFilterState.priceSteps, id: \.self) { step in
-                    Text("≤ \(BrowserFormat.price(step)) / 1M").tag(Double?.some(step))
-                }
-            }
-            .labelsHidden()
-
-            ORBSectionHeader("Max output price")
-            Picker("Max output price", selection: $vm.filters.maxOutputPrice) {
-                Text("Any").tag(Double?.none)
-                ForEach(BrowserFilterState.outputPriceSteps, id: \.self) { step in
-                    Text("≤ \(BrowserFormat.price(step)) / 1M").tag(Double?.some(step))
-                }
-            }
-            .labelsHidden()
-
-            ORBSectionHeader("Min context")
-            Picker("Min context", selection: $vm.filters.minContext) {
-                Text("Any").tag(Int?.none)
-                ForEach(BrowserFilterState.contextSteps, id: \.self) { step in
-                    Text("≥ \(BrowserFormat.context(step))").tag(Int?.some(step))
-                }
-            }
-            .labelsHidden()
-
-            ORBSectionHeader("Required parameters")
-            FlowLayout(spacing: 6) {
-                ForEach(BrowserFilterState.filterableParameters, id: \.self) { parameter in
-                    let on = vm.filters.requiredParameters.contains(parameter)
-                    Button {
-                        if on { vm.filters.requiredParameters.remove(parameter) } else { vm.filters.requiredParameters.insert(parameter) }
-                    } label: {
-                        Text(parameter)
-                            .orbFont(size: 11, design: .monospaced)
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .background(on ? ORBTheme.accent.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
-                            .foregroundStyle(on ? ORBTheme.accentLink : Color.primary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .help("\(on ? "Stop requiring" : "Require") the \(parameter) request parameter")
-                }
-            }
-
-            Toggle("Hide expired models", isOn: $vm.filters.hideExpired)
-                .toggleStyle(.checkbox).font(ORBFont.footnote)
-            Toggle("Hide aliases (~…-latest)", isOn: $vm.filters.hideAliases)
-                .toggleStyle(.checkbox).font(ORBFont.footnote)
-            Toggle("Show Batch API variants (:batch)", isOn: $vm.filters.showBatchVariants)
-                .toggleStyle(.checkbox).font(ORBFont.footnote)
-                .help("Batch-only copies of models, run through /api/v1/batches. They can't chat, so they're hidden by default.")
-
-            ORBSectionHeader("Providers")
-            TextField("Find a provider", text: $providerSearch)
-                .textFieldStyle(.roundedBorder)
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(providers, id: \.self) { provider in
-                        Toggle(
-                            provider,
-                            isOn: Binding(
-                                get: { vm.filters.providers.contains(provider) },
-                                set: { on in
-                                    if on { vm.filters.providers.insert(provider) } else { vm.filters.providers.remove(provider) }
-                                }
+                VStack(alignment: .leading, spacing: ORBMetrics.spacingSM) {
+                    ORBSectionHeader("Capabilities")
+                    FlowLayout(spacing: 6) {
+                        ForEach(ModelCapability.allCases) { capability in
+                            let on = vm.filters.capabilities.contains(capability)
+                            Button {
+                                if on { vm.filters.capabilities.remove(capability) } else { vm.filters.capabilities.insert(capability) }
+                            } label: {
+                                Label(capability.title, systemImage: capability.icon)
+                                    .font(ORBFont.caption)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
+                                    .background(on ? ORBTheme.accent.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
+                                    .foregroundStyle(on ? ORBTheme.accentLink : Color.primary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .help("\(on ? "Stop requiring" : "Require") \(capability.title)")
+                        }
+                    }
+
+                    ORBSectionHeader("Max input price")
+                    Picker("Max input price", selection: $vm.filters.maxInputPrice) {
+                        Text("Any").tag(Double?.none)
+                        ForEach(BrowserFilterState.priceSteps, id: \.self) { step in
+                            Text("≤ \(BrowserFormat.price(step)) / 1M").tag(Double?.some(step))
+                        }
+                    }
+                    .labelsHidden()
+
+                    ORBSectionHeader("Max output price")
+                    Picker("Max output price", selection: $vm.filters.maxOutputPrice) {
+                        Text("Any").tag(Double?.none)
+                        ForEach(BrowserFilterState.outputPriceSteps, id: \.self) { step in
+                            Text("≤ \(BrowserFormat.price(step)) / 1M").tag(Double?.some(step))
+                        }
+                    }
+                    .labelsHidden()
+
+                    ORBSectionHeader("Min context")
+                    Picker("Min context", selection: $vm.filters.minContext) {
+                        Text("Any").tag(Int?.none)
+                        ForEach(BrowserFilterState.contextSteps, id: \.self) { step in
+                            Text("≥ \(BrowserFormat.context(step))").tag(Int?.some(step))
+                        }
+                    }
+                    .labelsHidden()
+
+                    ORBSectionHeader("Required parameters")
+                    FlowLayout(spacing: 6) {
+                        ForEach(BrowserFilterState.filterableParameters, id: \.self) { parameter in
+                            let on = vm.filters.requiredParameters.contains(parameter)
+                            Button {
+                                if on { vm.filters.requiredParameters.remove(parameter) } else { vm.filters.requiredParameters.insert(parameter) }
+                            } label: {
+                                Text(parameter)
+                                    .orbFont(size: 11, design: .monospaced)
+                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                    .background(on ? ORBTheme.accent.opacity(0.18) : Color.primary.opacity(0.08), in: Capsule())
+                                    .foregroundStyle(on ? ORBTheme.accentLink : Color.primary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                            .help("\(on ? "Stop requiring" : "Require") the \(parameter) request parameter")
+                        }
+                    }
+
+                    Toggle("Hide expired models", isOn: $vm.filters.hideExpired)
+                        .toggleStyle(.checkbox).font(ORBFont.footnote)
+                    Toggle("Hide aliases (~…-latest)", isOn: $vm.filters.hideAliases)
+                        .toggleStyle(.checkbox).font(ORBFont.footnote)
+                    Toggle("Show Batch API variants (:batch)", isOn: $vm.filters.showBatchVariants)
+                        .toggleStyle(.checkbox).font(ORBFont.footnote)
+                        .help("Batch-only copies of models, run through /api/v1/batches. They can't chat, so they're hidden by default.")
+
+                    ORBSectionHeader("Providers")
+                    TextField("Find a provider", text: $providerSearch)
+                        .textFieldStyle(.roundedBorder)
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(providers, id: \.self) { provider in
+                            Toggle(
+                                provider,
+                                isOn: Binding(
+                                    get: { vm.filters.providers.contains(provider) },
+                                    set: { on in
+                                        if on { vm.filters.providers.insert(provider) } else { vm.filters.providers.remove(provider) }
+                                    }
+                                )
                             )
-                        )
-                        .toggleStyle(.checkbox)
-                        .font(ORBFont.footnote)
+                            .toggleStyle(.checkbox)
+                            .font(ORBFont.footnote)
+                        }
                     }
                 }
+                .padding(.trailing, ORBMetrics.spacingXS)
             }
-            .frame(height: 130)
+            .frame(height: 420)
         }
         .padding(ORBMetrics.spacingMD)
         .frame(width: 340)
@@ -211,11 +214,42 @@ struct OfflineBanner: View {
     }
 }
 
+struct BrowserDisplayMenu: View {
+    @Binding var density: AppearancePrefs.Density
+    @Binding var unit: PriceUnit
+
+    var body: some View {
+        Menu {
+            Section("List density") {
+                Picker("List density", selection: $density) {
+                    ForEach(AppearancePrefs.Density.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
+            Section("Token prices") {
+                Picker("Token prices", selection: $unit) {
+                    ForEach(PriceUnit.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+            }
+        } label: {
+            Label("\(density.title) · $/\(unit.suffix)", systemImage: "list.bullet")
+                .font(ORBFont.caption)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("List density and prices. Compact prices show input/output in USD per \(unit.suffix) tokens.")
+        .accessibilityLabel("List density and token prices")
+        .accessibilityValue("\(density.title), \(unit.title)")
+    }
+}
+
 struct SkeletonModelList: View {
+    let compact: Bool
     var body: some View {
         VStack(spacing: 0) {
             ForEach(0..<9, id: \.self) { _ in
-                ORBSkeletonRow(lines: 3).padding(.horizontal, 14)
+                ORBSkeletonRow(lines: compact ? 2 : 3).padding(.horizontal, 14)
             }
             Spacer(minLength: 0)
         }
@@ -267,32 +301,94 @@ struct NoResultsView: View {
     }
 }
 
-/// Bar shown under the list while models are selected for comparison.
+/// Keep an entry point visible even when no model has been checked yet.
 struct CompareBar: View {
     @Bindable var vm: BrowserViewModel
     let open: () -> Void
 
     var body: some View {
-        if !vm.compareIDs.isEmpty {
-            VStack(spacing: 2) {
-                Divider()
-                HStack {
-                    Text("\(vm.compareIDs.count) selected").font(ORBFont.footnote)
-                    if let notice = vm.compareLimitNotice {
-                        Text(notice).font(ORBFont.caption).foregroundStyle(ORBTheme.warning)
+        let count = vm.compareIDs.count
+        VStack(alignment: .leading, spacing: ORBMetrics.spacingXXS) {
+            Divider()
+            HStack(spacing: ORBMetrics.spacingXS) {
+                if count == 0 {
+                    Label("Check rows to compare", systemImage: "checkmark.square")
+                        .font(ORBFont.footnote).foregroundStyle(.secondary)
+                } else {
+                    Menu {
+                        ForEach(vm.compareModels) { model in
+                            Button("Remove \(model.name)") { vm.removeFromCompare(model.id) }
+                        }
+                    } label: {
+                        Text("\(count) of \(TestBatchSelection.maximumModels) selected").monospacedDigit()
                     }
-                    Spacer()
-                    Button("Clear") { vm.clearCompare() }
-                    Button("Compare") { open() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(ORBTheme.accent)
-                        .disabled(vm.compareIDs.count < 2)
-                        .help(vm.compareIDs.count < 2 ? "Select at least two models" : "Compare side by side")
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .help("Review or remove selected models")
+                    Button("Clear") { vm.clearCompare() }.buttonStyle(.link)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 6)
+                Spacer(minLength: 0)
+                Button(action: open) {
+                    Label(count < 2 ? "Compare…" : "Compare", systemImage: "rectangle.split.2x1")
+                }
+                .buttonStyle(.borderedProminent).tint(ORBTheme.accent)
+                .disabled(vm.api.catalog.isEmpty)
+                .help("Choose models and compare side by side (⌃⌘C)")
             }
-            .background(.bar)
+            .padding(.horizontal, ORBMetrics.spacingSM).padding(.vertical, 6)
+            if let notice = vm.compareLimitNotice {
+                Text(notice).font(ORBFont.caption).foregroundStyle(ORBTheme.warning)
+                    .padding(.horizontal, ORBMetrics.spacingSM).padding(.bottom, ORBMetrics.spacingXS)
+            }
         }
+        .background(.bar)
+    }
+}
+
+/// Search the catalog independently of the list's current filters; adding
+/// a model should neither change those filters nor clear the detail pane.
+private struct ComparisonPicker: View {
+    let vm: BrowserViewModel
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    private var choices: [ModelInfo] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return vm.api.catalog.filter { model in
+            vm.filters.listsBatchVariant(model) && !vm.isComparing(model.id)
+                && (term.isEmpty || model.id.localizedCaseInsensitiveContains(term) || model.name.localizedCaseInsensitiveContains(term))
+        }
+    }
+
+    var body: some View {
+        let models = choices
+        VStack(spacing: ORBMetrics.spacingXS) {
+            TextField("Find a model by name or ID", text: $query).textFieldStyle(.roundedBorder)
+            if models.isEmpty {
+                Text("No more matching models").foregroundStyle(.secondary).frame(maxHeight: .infinity)
+            } else {
+                List(models) { model in
+                    Button {
+                        if !vm.isComparing(model.id) { vm.toggleCompare(model.id) }
+                        dismiss()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(model.displayTitle).lineLimit(1)
+                                Text(model.id).font(ORBFont.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: "plus.circle").foregroundStyle(ORBTheme.accentLink)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add \(model.name) to comparison")
+                }
+                .listStyle(.plain)
+            }
+        }
+        .padding(ORBMetrics.spacingSM)
+        .frame(width: 340, height: 320)
     }
 }
 
@@ -303,6 +399,7 @@ struct ComparePanel: View {
     let onTestSuite: ([String]) -> Void
     let onClose: () -> Void
     @AppStorage(PriceUnit.defaultsKey) private var priceUnit: PriceUnit = .perMillion
+    @State private var showPicker = false
     @State private var endpointResults: [String: Result<[ModelEndpoint], EndpointLoadError>] = [:]
 
     private var columns: [ComparisonColumn] {
@@ -322,9 +419,18 @@ struct ComparePanel: View {
     var body: some View {
         let cols = columns
         let best = ComparisonColumn.highlights(cols)
+        let testIDs = CompareHandoff.batchIDs(from: vm.compareIDs, catalog: vm.api.models)
         VStack(alignment: .leading, spacing: ORBMetrics.spacingSM) {
             HStack {
                 Text("Compare models").font(ORBFont.title3.weight(.semibold))
+                Button {
+                    showPicker = true
+                } label: {
+                    Label("Add Model", systemImage: "plus")
+                }
+                .disabled(!vm.canAddToCompare || vm.api.catalog.isEmpty)
+                .popover(isPresented: $showPicker) { ComparisonPicker(vm: vm) }
+                .help(vm.canAddToCompare ? "Search the catalog" : "Remove a model to add another")
                 Spacer()
                 Menu {
                     Button("Copy as Markdown") { AppToasts.copy(ComparisonColumn.markdown(cols), what: "Comparison") }
@@ -335,14 +441,15 @@ struct ComparePanel: View {
                 .fixedSize()
                 .disabled(cols.isEmpty)
                 .help("Copy this comparison as a Markdown table or CSV")
-                Button("Run in Test Suite") { onTestSuite(vm.compareIDs) }
-                    .help("Open Test Suite → Compare Models with these selected")
+                Button("Run in Test Suite") { onTestSuite(testIDs) }
+                    .disabled(testIDs.count < 2)
+                    .help(testIDs.count < 2 ? "Choose at least two models supported by Test Suite" : "Compare the supported models in Test Suite")
                 Button("Done", action: onClose).keyboardShortcut(.cancelAction)
             }
             if cols.isEmpty {
                 ORBEmptyState(
                     title: "Nothing to compare", systemImage: "rectangle.split.3x1",
-                    message: "Add models with the checkbox on each row.",
+                    message: "Choose Add Model above or check rows in the browser.",
                     actionTitle: nil, action: nil)
             } else {
                 ScrollView([.horizontal, .vertical]) {
@@ -431,7 +538,7 @@ struct ComparePanel: View {
             Text(title).font(ORBFont.footnote).foregroundStyle(.secondary).frame(width: 110, alignment: .leading)
             ForEach(cols) { col in
                 HStack(spacing: 4) {
-                    Text(value(col)).font(ORBFont.footnote).textSelection(.enabled)
+                    Text(value(col)).font(ORBFont.footnote).monospacedDigit().textSelection(.enabled)
                         .lineLimit(title == "Parameters" || title == "Other pricing" ? 8 : 2)
                     if highlight == col.id {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(ORBTheme.success)

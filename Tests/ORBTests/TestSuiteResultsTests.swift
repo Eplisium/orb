@@ -18,6 +18,13 @@ private func result(
 
 @Suite("Phase 6: test verdicts")
 struct TestVerdictPresentationTests {
+    @Test("Compare picker does not send another scenario's instructions")
+    func scenarioIsolation() {
+        #expect(TestBatchLaunchPlan.instructions("draft", from: "one", for: "one") == "draft")
+        #expect(TestBatchLaunchPlan.instructions("draft", from: "one", for: "two").isEmpty)
+        #expect(TestBatchLaunchPlan.instructions("draft", from: nil, for: "two").isEmpty)
+    }
+
     @Test("Verdict derives from success and the unverified marker")
     @MainActor
     func verdict() {
@@ -153,5 +160,96 @@ struct TestResultsTableFormattingTests {
         let flexible = TestResultsTable.Field.allCases.filter { $0.fixedWidth == nil }
         #expect(Set(flexible) == [.scenario, .model])
         #expect((TestResultsTable.Field.verdict.fixedWidth ?? 0) >= 96)
+    }
+}
+
+@Suite("Test Suite library and measured comparisons")
+struct TestDashboardTests {
+    @Test("Search combines words across fields, includes custom tests and respects category")
+    func search() {
+        let custom = CustomTest(id: "draft", title: "Résumé", category: .apiDesign, userPrompt: "Inspect an envelope", mode: .textResponse)
+        let catalog = TestScenarioLibrary(custom: [custom])
+        let id = custom.toScenario().id
+        #expect(catalog.filtered(category: nil, query: "  ").count == TestCatalog.availableScenarios.count + 1)
+        #expect(catalog.filtered(category: .apiDesign, query: "RÉSUMÉ  text envelope").map(\.id) == [id])
+        #expect(catalog.filtered(category: .gameDevelopment, query: "Résumé").isEmpty)
+        #expect(catalog.filtered(category: nil, query: "custom api résumé").map(\.id) == [id])
+    }
+
+    @Test("An incomplete run is not a success or an ungraded answer; a failed assertion is not a partial run")
+    func outcomes() {
+        let cancelled = result("a", success: false, message: "Cancelled by user")
+        let truncated = result("b", success: false, message: "Response truncated or tool budget exhausted.")
+        let stopped = result("c", success: false, message: "Stopped at spend ceiling.")
+        let failed = result("d", success: false, message: "Incorrect JSON")
+        let review = result("e", success: false, message: TestRunner.unverifiedMessage)
+        let rows = [cancelled, truncated, stopped, failed, review, result("f")]
+        #expect(rows.map(TestRunOutcome.of) == [.cancelled, .partial, .partial, .failed, .unverified, .passed])
+        #expect(TestVerdictKind.of(truncated) == .failed)
+        #expect(TestRerunPlanner.needsRerun(stopped))
+        #expect(TestModelMetrics.grouped(rows).first?.counts[.partial] == 2)
+    }
+
+    @Test("Performance medians use independent measured samples, while spend includes stopped attempts")
+    func samples() throws {
+        var a = result("a", cost: 0.25, latency: 100)
+        a.tokensPerSec = 20; a.ttftMs = 0
+        var b = result("b", success: false, message: TestRunner.unverifiedMessage, latency: 200)
+        b.tokensPerSec = 30; b.ttftMs = 50
+        var c = result("c", success: false, message: "Cancelled by user", cost: 0.5, latency: 50)
+        c.tokensPerSec = 600
+        let d = result("d", latency: 0)
+        let metrics = try #require(TestModelMetrics.grouped([a, b, c, d]).first)
+        #expect(metrics.runs == 4)
+        #expect(metrics.latency.value == 150 && metrics.latency.samples == 2)
+        #expect(metrics.firstToken.value == 25 && metrics.firstToken.samples == 2)
+        #expect(metrics.throughput.value == 25 && metrics.throughput.samples == 2)
+        #expect(metrics.spend.value == 0.75 && metrics.spend.samples == 2)
+    }
+
+    @Test("No measured values means no chart values, not zero; models with the same short name remain separate")
+    func unavailable() throws {
+        var a = result("a", model: "a/same", cost: .nan, latency: -1)
+        a.tokensPerSec = .infinity; a.ttftMs = -2
+        var b = result("b", model: "a/same", cost: -1, latency: 0)
+        b.tokensPerSec = 0
+        let models = TestModelMetrics.grouped([result("a", model: "b/same"), a, b])
+        #expect(models.map(\.id) == ["a/same", "b/same"])
+        let first = try #require(models.first)
+        #expect(first.latency.value == nil && first.firstToken.value == nil)
+        #expect(first.throughput.value == nil && first.spend.value == nil)
+        #expect(TestResultsTable.totalCost([a, b]).text == "—")
+        #expect(TestResultsTable.ttftText(-2) == "—")
+        #expect(TestResultsTable.costText(0.000001) != "$0.0000")
+    }
+
+    @Test("Matrix compares at least two measured passes per metric and ignores superseded attempts")
+    func highlights() {
+        let a = result("x", model: "a", cost: 1, latency: 500)
+        let b = result("x", model: "b", cost: 0, latency: 300)
+        let old = result("x", model: "c", cost: 0.1, latency: 10)
+        let newest = result("x", model: "c", success: false, cost: 0.2, latency: 20, at: 2)
+        let highlights = ScenarioComparison.Highlights(rows: [a, b, old, newest], scenarioID: "x")
+        #expect(highlights.cells["c"]?.id == newest.id)
+        #expect(highlights.latencyMs == 300)
+        #expect(highlights.cost == nil)
+        let priced = ScenarioComparison.Highlights(rows: [a, b, old], scenarioID: "x")
+        #expect(priced.cost == 0.1)
+    }
+
+    @Test("Invalid automatic checks are flagged before paying for a run; blank checks are optional")
+    func expectations() {
+        var draft = CustomTestDraft()
+        draft.title = "Probe"; draft.userPrompt = "Answer"
+        draft.expectationKind = .regex; draft.expectationValue = "("
+        #expect(!draft.canSave && draft.expectationError != nil)
+        draft.expectationValue = "[A-Z]+"
+        #expect(draft.canSave)
+        draft.expectationKind = .exactJSON
+        #expect(!draft.canSave)
+        draft.expectationValue = "42"
+        #expect(draft.canSave)
+        draft.expectationValue = "  "
+        #expect(draft.canSave && draft.makeTest().expectation == nil)
     }
 }

@@ -29,9 +29,14 @@ enum ConversationLayout {
         sessionSidebarWidth + dividerWidth + mainColumnMinWidth + inspectorIdealWidth
     }
 
-    /// Whether the session sidebar is shown. It always is while the inspector
-    /// is closed, and before the screen has been measured (width 0).
-    static func showsSessionSidebar(screenWidth: CGFloat, inspectorPresented: Bool) -> Bool {
+    static let readingWidth: CGFloat = 744
+
+    /// Focus and the inspector are temporary overrides, never changes to the
+    /// saved history preference. Keep this independent of the shell's nav.
+    static func showsSessionSidebar(
+        screenWidth: CGFloat, inspectorPresented: Bool, collapsed: Bool = false, focused: Bool = false
+    ) -> Bool {
+        guard !collapsed, !focused else { return false }
         guard inspectorPresented, screenWidth > 0 else { return true }
         return screenWidth >= sessionSidebarWithInspectorMinWidth
     }

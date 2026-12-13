@@ -33,9 +33,16 @@
 | **Test Suite** | |
 | ![Test Suite with project tasks and text probes](docs/images/testsuite.png) | |
 
+## Workspace
+
+Use the double chevron next to ORB to switch between the full sidebar and an icon rail. **Discover** contains the catalog, favorites and new releases. **Workspace** holds Chat and Agent; use the history button to hide sessions or the diagonal arrows to focus on the conversation. **Studio** groups Images, Video, Speech and Files (including the local Library). **Developer** contains Embeddings and Test Suite. `⌘K` opens the command palette in any section.
+
+In the browser, choose compact or comfortable rows and add models to a comparison. The studios have searchable model choices and expandable options. Test Suite can show a compact scenario list or cards; its charts distinguish measured values from unavailable data. The screenshots above show the previous release.
+
 ## Features
 
 - **Browse every OpenRouter model.** Search the public catalog, filter by modality and capability, sort by price, context, release date, or benchmark scores, and compare models side by side. Each model shows pricing, supported parameters, benchmarks, and its per-provider endpoints (uptime, quantization, and latency and throughput where OpenRouter reports them). Favorites and notes stay on your Mac. No API key needed.
+- **Go straight from a model to its studio.** In model details, choose Create Image, Create Video, Create Speech, Transcribe Audio, Create Embeddings or Rerank Documents where supported. Review the model and options before submitting. Opening a studio never starts a paid request. Catalog author marks are [bundled locally](Sources/ORB/ProviderMarks/NOTICE.md).
 - **Chat with any model.** Responses stream as rendered Markdown with code, tables, and reasoning shown inline. Attach images and files, tune temperature, reasoning effort, and provider routing, and watch tokens, cost, and context use live. Sessions can be searched, pinned, branched, and exported.
 - **Run a native agent.** ORB drives its own tool loop against OpenRouter: web search and fetch, file tools, shell commands, AppleScript, screenshots, and mouse and keyboard control. Choose Web Only, Workspace Files, or Full Computer Access; available tools depend on the mode, and tool calls appear in the transcript.
 - **Connect MCP servers.** Add local stdio Model Context Protocol servers or remote ones over Streamable HTTP, or import a standard `mcpServers` JSON file (local and remote entries). Their tools, resources, and prompts become available to the Agent. Secret environment variables and remote bearer tokens can be stored in the Keychain.
@@ -128,6 +135,7 @@ The test suite runs offline. It never reads your Keychain, never calls OpenRoute
 |---|---|---|
 | `RUN_OPENROUTER_INTEGRATION=1` | Live agent round trip | Uses your saved key and **spends credits** |
 | `ORB_STREAM_SNAPSHOT_DIR=<dir>` | Streaming presentation snapshots | Writes PNGs |
+| `ORB_WORKSPACE_SNAPSHOT_DIR=<dir>` | `swift test --filter WorkspaceSnapshotTests` on a local Mac | Writes light/dark model detail, Chat and Agent views using offline fixtures |
 | `ORB_REASONING_SNAPSHOT=<file.png>` | Reasoning layout snapshot | Writes a PNG |
 | `NODE_BINARY=<path>` | MCP live tests | Only needed if `node` isn't in a standard location |
 

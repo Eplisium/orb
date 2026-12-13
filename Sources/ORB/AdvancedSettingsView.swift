@@ -23,32 +23,49 @@ struct AdvancedSettingsView: View {
     @State private var fallbackEntry = ""
     @State private var schemaDraft = JSONSchemaDraft()
 
+    private enum ParameterGroup: String, CaseIterable {
+        case sampling = "Sampling"
+        case penalty = "Repetition Control"
+        case reasoning = "Reasoning"
+        case routing = "Provider Routing"
+        case output = "Output Shape"
+        case identity = "Identity & Routing Extras"
+        case extras = "Extras"
+    }
+
+    @State private var confirmReset = false
+
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    samplingSection
-                    Divider()
-                    penaltySection
-                    Divider()
-                    reasoningSection
-                    Divider()
-                    routingSection
-                    Divider()
-                    outputSection
-                    Divider()
-                    identitySection
-                    Divider()
-                    extrasSection
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                header(proxy)
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: ORBMetrics.spacingMD) {
+                        ForEach(ParameterGroup.allCases, id: \.self) { group in
+                            ORBCard { controls(for: group) }.id(group)
+                        }
+                    }
+                    .padding(ORBMetrics.spacingMD)
                 }
-                .padding(20)
+                Divider()
+                footer
             }
-            Divider()
-            footer
         }
         .frame(width: 560, height: 640)
+        .confirmationDialog("Reset request parameters?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Reset to Defaults", role: .destructive) {
+                settings = .default
+                schemaDraft = JSONSchemaDraft()
+                stopEntry = ""
+                orderEntry = ""
+                ignoreEntry = ""
+                fallbackEntry = ""
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This resets temperature and max tokens in Chat, and clears custom routing, price caps, other request overrides and unfinished edits.")
+        }
         .onAppear {
             // Show the schema that is actually stored, not the example.
             if let stored = JSONSchemaDraft(stored: settings.responseFormat) { schemaDraft = stored }
@@ -62,30 +79,53 @@ struct AdvancedSettingsView: View {
         }
     }
 
-    private var header: some View {
-        HStack {
-            Label("Request Parameters", systemImage: "slider.horizontal.3")
-                .font(.headline)
-            Spacer()
-            if !settings.activeSummary.isEmpty {
-                Text("\(settings.activeSummary.count) active")
-                    .font(.caption)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(accent.opacity(0.18), in: Capsule())
-            }
+    @ViewBuilder private func controls(for group: ParameterGroup) -> some View {
+        switch group {
+        case .sampling: samplingSection
+        case .penalty: penaltySection
+        case .reasoning: reasoningSection
+        case .routing: routingSection
+        case .output: outputSection
+        case .identity: identitySection
+        case .extras: extrasSection
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
+    }
+
+    private func header(_ proxy: ScrollViewProxy) -> some View {
+        let active = settings.activeSummary
+        return HStack(spacing: ORBMetrics.spacingSM) {
+            VStack(alignment: .leading, spacing: ORBMetrics.spacingXXS) {
+                Label("Request Parameters", systemImage: "slider.horizontal.3")
+                    .orbFont(.title3, weight: .semibold).accessibilityAddTraits(.isHeader)
+                Text("Leave optional controls off to use provider defaults.")
+                    .orbFont(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            if !active.isEmpty {
+                Text("\(active.count) active")
+                    .orbFont(.caption, weight: .medium).monospacedDigit()
+                    .padding(.horizontal, ORBMetrics.spacingXS)
+                    .padding(.vertical, ORBMetrics.spacingXXS)
+                    .background(accent.opacity(ORBPalette.subtleFillAlpha), in: Capsule())
+                    .help(active.joined(separator: ", "))
+                    .accessibilityValue(active.joined(separator: ", "))
+            }
+            Menu("Jump to") {
+                ForEach(ParameterGroup.allCases, id: \.self) { group in
+                    Button(group.rawValue) { proxy.scrollTo(group, anchor: .top) }
+                }
+            }
+            .fixedSize().accessibilityLabel("Jump to request parameter group")
+        }
+        .padding(ORBMetrics.spacingMD)
     }
 
     private var footer: some View {
         HStack {
-            Button("Reset to Defaults") { settings = .default }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+            Button("Reset to Defaults…") { confirmReset = true }
             Spacer()
             Button("Done") { dismiss() }
+                .buttonStyle(.borderedProminent).tint(accent)
                 .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, 20)
@@ -96,7 +136,7 @@ struct AdvancedSettingsView: View {
 
     private var samplingSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Sampling", "dial.medium")
+            sectionTitle(.sampling, "dial.medium")
             optionalSlider(
                 "Temperature", value: $settings.temperature, range: 0...2, step: 0.05,
                 help: "Higher values increase variety. 0 is deterministic.")
@@ -123,7 +163,7 @@ struct AdvancedSettingsView: View {
 
     private var penaltySection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Repetition Control", "repeat")
+            sectionTitle(.penalty, "repeat")
             optionalSlider(
                 "Frequency Penalty", value: $settings.frequencyPenalty, range: -2...2, step: 0.05,
                 help: "Penalizes tokens by how often they already appear.")
@@ -145,7 +185,7 @@ struct AdvancedSettingsView: View {
 
     private var reasoningSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Reasoning", "brain")
+            sectionTitle(.reasoning, "brain")
             Picker(
                 "Effort",
                 selection: Binding(
@@ -177,7 +217,7 @@ struct AdvancedSettingsView: View {
 
     private var routingSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Provider Routing", "point.3.connected.trianglepath.dotted")
+            sectionTitle(.routing, "point.3.connected.trianglepath.dotted")
             Picker("Optimize for", selection: $settings.provider.sort) {
                 ForEach(ProviderSettings.Sort.allCases) { sort in
                     Text(sort.label).tag(sort)
@@ -212,7 +252,7 @@ struct AdvancedSettingsView: View {
 
     private var extrasSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Extras", "sparkles")
+            sectionTitle(.extras, "sparkles")
             Toggle("Enable web search", isOn: $settings.webSearch)
                 .help("Adds OpenRouter's web plugin so the model can search online.")
             if settings.webSearch {
@@ -249,9 +289,9 @@ struct AdvancedSettingsView: View {
 
     private var outputSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Output Shape", "text.badge.checkmark")
+            sectionTitle(.output, "text.badge.checkmark")
             VStack(alignment: .leading, spacing: 6) {
-                Text("Response format").font(.callout)
+                Text("Response format").orbFont(.footnote)
                 Picker("Response format", selection: responseFormatSelection) {
                     Text("Model default").tag(0)
                     Text("JSON object").tag(1)
@@ -260,15 +300,16 @@ struct AdvancedSettingsView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 Text("JSON object requires the prompt to ask for JSON. JSON Schema needs a supporting model.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .orbFont(.caption).foregroundStyle(.secondary)
             }
             if responseFormatSelection.wrappedValue == 2 {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Schema name").font(.callout)
+                    Text("Schema name").orbFont(.footnote)
                     TextField("e.g. answer", text: $schemaDraft.name)
                         .textFieldStyle(.roundedBorder)
-                    Text("JSON Schema (object)").font(.callout)
+                    Text("JSON Schema (object)").orbFont(.footnote)
                     TextEditor(text: $schemaDraft.text)
+                        .accessibilityLabel("JSON Schema")
                         .orbFont(size: 11, design: .monospaced)
                         .frame(minHeight: 90)
                         .overlay {
@@ -287,7 +328,6 @@ struct AdvancedSettingsView: View {
                 range: 1...1_000_000, step: 256,
                 help: "New-style completion cap. Leave off unless the model needs it.")
             VStack(alignment: .leading, spacing: 6) {
-                Text("Service tier").font(.callout)
                 Picker("Service tier", selection: $settings.serviceTier) {
                     Text("Provider default").tag(ServiceTier?.none)
                     ForEach(ServiceTier.allCases) { tier in
@@ -295,59 +335,59 @@ struct AdvancedSettingsView: View {
                     }
                 }
                 Text("Priority costs more; flex trades speed for price.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .orbFont(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Output modalities").font(.callout)
+                Text("Output modalities").orbFont(.footnote)
                 Toggle("Request image output", isOn: modalityBinding(.image))
                     .help("Ask image-capable models to return pictures alongside text.")
                 Toggle("Request audio output", isOn: modalityBinding(.audio))
                     .help("Ask audio-capable models to return speech alongside text.")
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Image config").font(.callout)
+                Text("Image config").orbFont(.footnote)
                 TextField("Aspect ratio (e.g. 16:9, optional)", text: imageAspectBinding)
                     .textFieldStyle(.roundedBorder)
                 TextField("Quality (e.g. high, optional)", text: imageQualityBinding)
                     .textFieldStyle(.roundedBorder)
                 Text("Only sent for image-output models when filled in.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .orbFont(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
     private var identitySection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            sectionTitle("Identity & Routing Extras", "person.badge.key")
+            sectionTitle(.identity, "person.badge.key")
             VStack(alignment: .leading, spacing: 6) {
-                Text("End-user ID (optional)").font(.callout)
+                Text("End-user ID (optional)").orbFont(.footnote)
                 TextField("Stable ID for abuse isolation", text: endUserBinding)
                     .textFieldStyle(.roundedBorder)
                 Text("Hashed upstream; never sent to providers verbatim.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .orbFont(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Session ID (optional)").font(.callout)
+                Text("Session ID (optional)").orbFont(.footnote)
                 TextField("Groups related requests; sticky routing key", text: sessionBinding)
                     .textFieldStyle(.roundedBorder)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Max price caps (USD, optional)").font(.callout)
+                Text("Max price caps (USD, optional)").orbFont(.footnote)
                 optionalPriceStepper("Prompt $/1M tokens", value: $settings.provider.maxPromptPrice)
                 optionalPriceStepper("Completion $/1M tokens", value: $settings.provider.maxCompletionPrice)
                 optionalPriceStepper("Per image", value: $settings.provider.maxImagePrice)
                 optionalPriceStepper("Per audio unit", value: $settings.provider.maxAudioPrice)
                 optionalPriceStepper("Per request", value: $settings.provider.maxRequestPrice)
                 Text("Requests fail rather than route above these caps.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .orbFont(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text("Extra plugins").font(.callout)
+                Text("Extra plugins").orbFont(.footnote)
                 ForEach(ExtraPlugin.Kind.allCases) { kind in
                     Toggle(kind.label, isOn: extraPluginBinding(kind))
                 }
                 Text("File parser helps PDF-heavy chats; moderation and healing run server-side.")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .orbFont(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -444,7 +484,7 @@ struct AdvancedSettingsView: View {
                     set: { value.wrappedValue = $0 ? (value.wrappedValue ?? 5.0) : nil }
                 )
             ) {
-                Text(title).font(.callout)
+                Text(title).orbFont(.footnote)
             }
             .toggleStyle(.checkbox)
             Spacer()
@@ -459,17 +499,17 @@ struct AdvancedSettingsView: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 90)
             } else {
-                Text("no cap").font(.caption).foregroundStyle(.secondary)
+                Text("no cap").orbFont(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
     // MARK: Reusable controls
 
-    private func sectionTitle(_ text: String, _ icon: String) -> some View {
-        Label(text, systemImage: icon)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(accent)
+    private func sectionTitle(_ group: ParameterGroup, _ icon: String) -> some View {
+        Label(group.rawValue, systemImage: icon)
+            .orbFont(.headline)
+            .accessibilityAddTraits(.isHeader)
     }
 
     /// A slider that can also be "off", meaning the parameter is omitted and
@@ -489,12 +529,12 @@ struct AdvancedSettingsView: View {
                         set: { value.wrappedValue = $0 ? (value.wrappedValue ?? defaultValue(in: range)) : nil }
                     )
                 ) {
-                    Text(title).font(.callout)
+                    Text(title).orbFont(.footnote)
                 }
                 .toggleStyle(.checkbox)
                 Spacer()
                 Text(value.wrappedValue.map { String(format: "%.2f", $0) } ?? "provider default")
-                    .font(.caption.monospacedDigit())
+                    .orbFont(.footnote).monospacedDigit()
                     .foregroundStyle(value.wrappedValue == nil ? .secondary : .primary)
             }
             if let current = value.wrappedValue {
@@ -503,9 +543,9 @@ struct AdvancedSettingsView: View {
                     in: range,
                     step: step
                 )
-                .tint(accent)
+                .tint(accent).accessibilityLabel(title)
             }
-            Text(help).font(.caption2).foregroundStyle(.secondary)
+            Text(help).orbFont(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -524,7 +564,7 @@ struct AdvancedSettingsView: View {
                         set: { value.wrappedValue = $0 ? (value.wrappedValue ?? range.lowerBound) : nil }
                     )
                 ) {
-                    Text(title).font(.callout)
+                    Text(title).orbFont(.footnote)
                 }
                 .toggleStyle(.checkbox)
                 Spacer()
@@ -534,14 +574,14 @@ struct AdvancedSettingsView: View {
                         in: range,
                         step: step
                     ) {
-                        Text("\(current)").font(.caption.monospacedDigit())
+                        Text("\(current)").orbFont(.footnote).monospacedDigit()
                     }
-                    .fixedSize()
+                    .fixedSize().accessibilityLabel(title).accessibilityValue(current.formatted())
                 } else {
-                    Text("provider default").font(.caption).foregroundStyle(.secondary)
+                    Text("provider default").orbFont(.caption).foregroundStyle(.secondary)
                 }
             }
-            Text(help).font(.caption2).foregroundStyle(.secondary)
+            Text(help).orbFont(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -554,9 +594,10 @@ struct AdvancedSettingsView: View {
         placeholder: String
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.callout)
+            Text(title).orbFont(.footnote)
             HStack(spacing: 6) {
                 TextField(placeholder, text: entry)
+                    .accessibilityLabel(title)
                     .textFieldStyle(.roundedBorder)
                     .onSubmit { commit(entry: entry, into: items) }
                 Button("Add") { commit(entry: entry, into: items) }
@@ -567,7 +608,7 @@ struct AdvancedSettingsView: View {
                     items.wrappedValue.removeAll { $0 == item }
                 }
             }
-            Text(help).font(.caption2).foregroundStyle(.secondary)
+            Text(help).orbFont(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -658,35 +699,23 @@ private struct FlowChips: View {
     let onRemove: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(rows(), id: \.self) { row in
-                HStack(spacing: 6) {
-                    ForEach(row, id: \.self) { item in
-                        HStack(spacing: 4) {
-                            Text(item).font(.caption)
-                            Button {
-                                onRemove(item)
-                            } label: {
-                                Image(systemName: "xmark.circle.fill").font(.caption2)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Remove \(item)")
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(accent.opacity(0.15), in: Capsule())
+        FlowLayout(spacing: ORBMetrics.spacingXS) {
+            ForEach(items, id: \.self) { item in
+                HStack(spacing: ORBMetrics.spacingXXS) {
+                    Text(item).orbFont(.footnote).lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: 360, alignment: .leading).help(item)
+                    Button {
+                        onRemove(item)
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").orbFont(.footnote)
                     }
-                    Spacer(minLength: 0)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove \(item)")
                 }
+                .padding(.horizontal, ORBMetrics.spacingXS)
+                .padding(.vertical, ORBMetrics.spacingXXS)
+                .background(accent.opacity(ORBPalette.subtleFillAlpha), in: Capsule())
             }
-        }
-    }
-
-    /// Naive fixed-count chunking. Chips here are short slugs, so this reads
-    /// well without the cost of a full layout pass.
-    private func rows() -> [[String]] {
-        stride(from: 0, to: items.count, by: 3).map {
-            Array(items[$0..<min($0 + 3, items.count)])
         }
     }
 }

@@ -17,29 +17,59 @@ enum ORBShell {
     static let startSectionDefaultsKey = "orb.startSection"
     static let sectionStorageKey = "orb.shell.section"
     static let sidebarHiddenStorageKey = "orb.shell.sidebarHidden"
+    static let sidebarRailStorageKey = "orb.shell.sidebarRail"
+    static let focusConversation = Notification.Name("ORB.focusConversation")
 }
 
-/// Sidebar groups in display order. Account is intentionally absent: it
-/// lives in the Settings scene and the sidebar footer chip.
+/// Sidebar groups in display order. Keep the order stable for ⌘1…9.
+/// Account lives in the footer and the Settings scene.
 enum SidebarGroup: String, CaseIterable, Identifiable {
-    case browse, create, evaluate
+    case discover, workspace, studio, developer
 
     var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .browse: return "Browse"
-        case .create: return "Create"
-        case .evaluate: return "Evaluate"
-        }
-    }
+    var title: String { rawValue.capitalized }
 
     var sections: [SidebarSection] {
         switch self {
-        case .browse: return [.allModels, .favorites, .newThisWeek]
-        case .create: return [.chat, .agent, .images, .video, .speech, .files, .embeddings]
-        case .evaluate: return [.testSuite]
+        case .discover: return [.allModels, .favorites, .newThisWeek]
+        case .workspace: return [.chat, .agent]
+        case .studio: return [.images, .video, .speech, .files]
+        case .developer: return [.embeddings, .testSuite]
         }
+    }
+}
+
+/// Only the two preferences belong in scene storage. Focus masks them rather
+/// than overwriting them, even if the split view echoes a visibility change.
+struct ShellSidebar {
+    enum Mode: CaseIterable { case expanded, rail, hidden }
+
+    var hidden: Bool
+    var rail: Bool
+    var focusedSection: SidebarSection?
+
+    var mode: Mode {
+        if focusedSection != nil || hidden { return .hidden }
+        return rail ? .rail : .expanded
+    }
+
+    mutating func focus(_ enabled: Bool, in section: SidebarSection) {
+        focusedSection = enabled && (section == .chat || section == .agent) ? section : nil
+    }
+
+    mutating func navigate(to section: SidebarSection) {
+        if focusedSection != section { focusedSection = nil }
+    }
+
+    mutating func setNativeVisible(_ visible: Bool) {
+        guard focusedSection == nil, visible != (mode == .expanded) else { return }
+        hidden = !visible
+        rail = false
+    }
+
+    mutating func toggleRail() {
+        guard mode != .hidden else { return }
+        rail.toggle()
     }
 }
 

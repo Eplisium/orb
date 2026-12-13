@@ -14,7 +14,7 @@ import Synchronization
 /// One list shared by the Filters popover and the row's icon strip so the two
 /// can never drift apart.
 enum ModelCapability: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-    case tools, reasoning, imageInput, imageOutput, videoInput, audio, fileInput, embeddings, free
+    case tools, reasoning, imageInput, imageOutput, videoInput, videoOutput, audio, fileInput, embeddings, free
 
     var id: String { rawValue }
 
@@ -25,6 +25,7 @@ enum ModelCapability: String, CaseIterable, Codable, Hashable, Identifiable, Sen
         case .imageInput: return "Image input"
         case .imageOutput: return "Image output"
         case .videoInput: return "Video input"
+        case .videoOutput: return "Video output"
         case .audio: return "Audio"
         case .fileInput: return "File input"
         case .embeddings: return "Embeddings"
@@ -39,6 +40,7 @@ enum ModelCapability: String, CaseIterable, Codable, Hashable, Identifiable, Sen
         case .imageInput: return "photo"
         case .imageOutput: return "paintbrush"
         case .videoInput: return "video"
+        case .videoOutput: return "film"
         case .audio: return "waveform"
         case .fileInput: return "doc"
         case .embeddings: return "chart.dots.scatter"
@@ -53,6 +55,7 @@ enum ModelCapability: String, CaseIterable, Codable, Hashable, Identifiable, Sen
         case .imageInput: return model.supportsImages
         case .imageOutput: return model.supportsImageOutput
         case .videoInput: return model.supportsVideoInput
+        case .videoOutput: return model.outputModalities.contains("video")
         case .audio: return model.supportsAudioInput || model.supportsAudioOutput
         case .fileInput: return model.supportsFileInput
         case .embeddings: return model.isEmbeddingModel
@@ -61,7 +64,45 @@ enum ModelCapability: String, CaseIterable, Codable, Hashable, Identifiable, Sen
     }
 }
 
+struct BrowserPrice: Identifiable {
+    let title: String
+    let value: String
+    var id: String { title }
+}
+
 extension ModelInfo {
+    /// Some image generators list zero text rates and a flat charge in
+    /// `image`. Don't multiply that charge by a million on other surfaces.
+    var browserImageCharge: String? { isFree ? nil : flatImageCharge(pricing) }
+
+    func flatImageCharge(_ pricing: Pricing?) -> String? {
+        guard supportsImageOutput,
+            (PriceDisplay.perToken(pricing?.prompt) ?? 0) == 0,
+            (PriceDisplay.perToken(pricing?.completion) ?? 0) == 0,
+            (PriceDisplay.perToken(pricing?.imageOutput) ?? 0) == 0
+        else { return nil }
+        return PriceDisplay.flat(pricing?.image)
+    }
+
+    func browserPriceLines(unit: PriceUnit) -> [BrowserPrice] {
+        browserPriceLines(pricing: pricing, unit: unit)
+    }
+
+    func browserPriceLines(pricing: Pricing?, unit: PriceUnit) -> [BrowserPrice] {
+        var additional = pricing
+        var prices: [BrowserPrice] = []
+        if let amount = flatImageCharge(pricing) {
+            prices.append(BrowserPrice(title: "Per image", value: amount))
+            additional?.image = nil
+        }
+        prices += (additional?.extraLines(unit: unit) ?? []).map { BrowserPrice(title: $0.title, value: $0.value) }
+        return prices
+    }
+
+    var browserCapabilities: [ModelCapability] {
+        ModelCapability.allCases.filter { $0 != .free && $0.matches(self) }
+    }
+
     /// Input price in USD per 1M tokens including a genuine zero. nil when
     /// the catalog gives no usable number (variable / negative sentinel).
     var inputPricePer1MIncludingFree: Double? {
@@ -340,6 +381,7 @@ struct ComparisonColumn: Identifiable, Equatable {
     let maxOutput: String
     let inputModalities: String
     let outputModalities: String
+    let capabilities: String
     let latency: String
     let throughput: String
     let intelligence: String
@@ -372,13 +414,15 @@ struct ComparisonColumn: Identifiable, Equatable {
             outputPrice: priceText(model.pricing?.completion, free: free),
             cachePrice: cache.map { PriceDisplay.text(perToken: $0, unit: unit) } ?? missing,
             pricingTiers: model.pricing.map { p in
-                (p.tierLines(unit: unit) + p.extraLines(unit: unit).filter { $0.title != "Cache read" })
-                    .map { "\($0.title): \($0.value)" }.joined(separator: "\n")
+                let tiers = p.tierLines(unit: unit).map { "\($0.title): \($0.value)" }
+                let extras = model.browserPriceLines(unit: unit).filter { $0.title != "Cache read" }.map { "\($0.title): \($0.value)" }
+                return (tiers + extras).joined(separator: "\n")
             }.flatMap(\.nonEmpty) ?? missing,
             context: model.contextLength.flatMap { $0 > 0 ? BrowserFormat.context($0) : nil } ?? "N/A",
             maxOutput: maxOut.map(BrowserFormat.context) ?? missing,
             inputModalities: model.inputModalities.joined(separator: ", "),
             outputModalities: model.outputModalities.joined(separator: ", "),
+            capabilities: model.browserCapabilities.map(\.title).joined(separator: ", ").nonEmpty ?? missing,
             latency: latencies.min().map(EndpointPerformance.milliseconds) ?? missing,
             throughput: throughputs.max().map(EndpointPerformance.tokensPerSecond) ?? missing,
             intelligence: intelligence.map { String(format: "%.1f", $0) } ?? missing,
@@ -426,6 +470,7 @@ struct ComparisonColumn: Identifiable, Equatable {
         ("Knowledge cutoff", { $0.knowledgeCutoff }),
         ("Inputs", { $0.inputModalities }),
         ("Outputs", { $0.outputModalities }),
+        ("Capabilities", { $0.capabilities }),
         ("Latency", { $0.latency }),
         ("Throughput", { $0.throughput }),
         ("Parameters", { $0.parameters }),
@@ -593,7 +638,9 @@ struct ModelRowFacts: Equatable {
         let compactPrice: String
         if model.isFree {
             price = "Free"; compactPrice = "Free"
-        } else if let input = PriceDisplay.perToken(model.pricing?.prompt), input > 0 {
+        } else if let input = PriceDisplay.perToken(model.pricing?.prompt),
+            input > 0 || (PriceDisplay.perToken(model.pricing?.completion) ?? 0) > 0
+        {
             let output =
                 PriceDisplay.perToken(model.pricing?.completion)
                 .map { PriceDisplay.amount(perToken: $0, unit: unit) } ?? ComparisonColumn.missing
@@ -601,10 +648,7 @@ struct ModelRowFacts: Equatable {
             let inputText = PriceDisplay.amount(perToken: input, unit: unit)
             price = "\(inputText) in · \(output) out\(suffix)"
             compactPrice = "\(inputText)/\(output)"
-        } else if let perImage = PriceDisplay.perToken(model.pricing?.image), perImage > 0,
-            model.outputModalities.contains("image")
-        {
-            let amount = PriceDisplay.flat(model.pricing?.image) ?? "—"
+        } else if let amount = model.browserImageCharge {
             price = "\(amount) per image"; compactPrice = "\(amount)/img"
         } else if let imageToken = PriceDisplay.perToken(model.pricing?.imageOutput), imageToken > 0 {
             let suffix = unit == .perMillion ? "" : " /1K"
@@ -617,8 +661,7 @@ struct ModelRowFacts: Equatable {
             price = "Variable price"; compactPrice = "Varies"
         }
 
-        let badges = ModelCapability.allCases
-            .filter { $0 != .free && $0.matches(model) }
+        let badges = model.browserCapabilities
             .map { Badge(icon: $0.icon, name: $0.title) }
 
         return ModelRowFacts(

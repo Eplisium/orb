@@ -5,6 +5,73 @@ import ORBCore
 //
 // Pure functions so each rule is unit-testable without the view.
 
+/// The saved verdict stays unchanged for CSV, reruns and experiment compatibility.
+/// Break out explicit runner stops for display. A response or project path by
+/// itself doesn't establish completion, or distinguish a failed check from a stop.
+enum TestRunOutcome: String, CaseIterable {
+    case passed = "Passed"
+    case unverified = "Unverified"
+    case failed = "Failed"
+    case partial = "Partial"
+    case cancelled = "Cancelled"
+
+    static func of(_ row: TestRunResult) -> Self {
+        switch TestVerdictKind.of(row) {
+        case .passed: return .passed
+        case .unverified: return .unverified
+        case .failed:
+            if TestResultsTable.isCancelled(row) { return .cancelled }
+            if row.errorMessage == "Response truncated or tool budget exhausted."
+                || row.errorMessage == TestRunner.RunStopReason.spendCeiling.resultMessage
+                || row.errorMessage == TestRunner.RunStopReason.unknownCost.resultMessage
+            {
+                return .partial
+            }
+            return .failed
+        }
+    }
+
+    var supportsTimingComparison: Bool { self == .passed || self == .unverified }
+}
+
+/// One row per full model ID. Timing samples need not overlap: old rows and
+/// agent runs lack stream measurements. Never estimate speed from wall time.
+struct TestModelMetrics: Identifiable {
+    struct Measurement {
+        let value: Double?
+        let samples: Int
+
+        init(_ values: [Double], sum: Bool = false) {
+            let aggregate = sum ? values.reduce(0, +) : ModelLeaderboard.median(values)
+            value = values.isEmpty || !aggregate.isFinite ? nil : aggregate
+            samples = values.count
+        }
+    }
+
+    let id: String
+    let runs: Int
+    let counts: [TestRunOutcome: Int]
+    let latency: Measurement
+    let firstToken: Measurement
+    let throughput: Measurement
+    let spend: Measurement
+
+    static func grouped(_ rows: [TestRunResult]) -> [Self] {
+        Dictionary(grouping: rows, by: \.modelId).map { model, group in
+            let completed = group.filter { TestRunOutcome.of($0).supportsTimingComparison }
+            return Self(
+                id: model, runs: group.count,
+                counts: group.reduce(into: [:]) { $0[TestRunOutcome.of($1), default: 0] += 1 },
+                latency: Measurement(completed.compactMap { $0.latencyMs > 0 ? Double($0.latencyMs) : nil }),
+                firstToken: Measurement(completed.compactMap { $0.ttftMs.flatMap { $0 >= 0 ? Double($0) : nil } }),
+                throughput: Measurement(completed.compactMap { $0.tokensPerSec.flatMap(positive) }),
+                spend: Measurement(group.compactMap { positive($0.cost) }, sum: true))
+        }.sorted { $0.id < $1.id }
+    }
+
+    static func positive(_ value: Double) -> Double? { value.isFinite && value > 0 ? value : nil }
+}
+
 enum TestResultsCSV {
     static let header = [
         "id", "timestamp", "scenario_id", "scenario_title", "category", "model_id",
@@ -22,14 +89,14 @@ enum TestResultsCSV {
         let columns = includeResponses ? header + ["response"] : header
         var lines = [columns.map(field).joined(separator: ",")]
         for r in rows {
-            let cost = r.cost > 0 ? String(format: "%.6f", r.cost) : ""
+            let cost = TestModelMetrics.positive(r.cost).map { String(format: "%.6f", $0) } ?? ""
             var values: [String] = [
                 r.id.uuidString, iso.string(from: r.timestamp), r.scenarioId, safeText(r.scenarioTitle),
                 r.category.rawValue, safeText(r.modelId), TestVerdictKind.of(r).rawValue, cost,
-                String(r.latencyMs), String(r.promptTokens), String(r.completionTokens),
+                r.latencyMs > 0 ? String(r.latencyMs) : "", String(r.promptTokens), String(r.completionTokens),
                 String(r.totalTokens), safeText(r.errorMessage ?? ""), safeText(r.outputPath ?? ""),
-                r.ttftMs.map(String.init) ?? "",
-                r.tokensPerSec.map { String(format: "%.2f", $0) } ?? "",
+                r.ttftMs.flatMap { $0 >= 0 ? String($0) : nil } ?? "",
+                r.tokensPerSec.flatMap(TestModelMetrics.positive).map { String(format: "%.2f", $0) } ?? "",
             ]
             if includeResponses { values.append(safeText(r.response)) }
             lines.append(values.map(field).joined(separator: ","))
@@ -162,9 +229,10 @@ enum ModelLeaderboard {
         for (model, items) in grouped {
             let passed = items.filter { $0.verdict == ExperimentVerdict.passed.rawValue }.count
             let unverified = items.filter { $0.verdict == ExperimentVerdict.unverified.rawValue }.count
-            let latencies: [Double] = items.map(\.latencySeconds)
-            let knownCost: Double = items.compactMap(\.knownCost).reduce(0, +)
-            let unknownCostRuns = items.filter { $0.knownCost == nil }.count
+            let latencies = items.compactMap { TestModelMetrics.positive($0.latencySeconds) }
+            let costs = items.compactMap(\.knownCost).filter { $0.isFinite && $0 >= 0 }
+            let knownCost = costs.reduce(0, +)
+            let unknownCostRuns = items.count - costs.count
             rows.append(
                 ModelLeaderboardRow(
                     modelID: model, runs: items.count, passed: passed, unverified: unverified,
@@ -186,14 +254,16 @@ enum ModelLeaderboard {
         let wa = wilsonLowerBound(passed: a.passed, runs: a.runs), wb = wilsonLowerBound(passed: b.passed, runs: b.runs)
         if wa != wb { return wa > wb }
         if a.runs != b.runs { return a.runs > b.runs }
-        if a.medianLatency != b.medianLatency { return a.medianLatency < b.medianLatency }
+        if a.medianLatency != b.medianLatency {
+            return b.medianLatency == 0 || (a.medianLatency > 0 && a.medianLatency < b.medianLatency)
+        }
         return a.modelID < b.modelID
     }
 
     static func median(_ values: [Double]) -> Double {
         guard !values.isEmpty else { return 0 }
         let s = values.sorted()
-        return s.count % 2 == 1 ? s[s.count / 2] : (s[s.count / 2 - 1] + s[s.count / 2]) / 2
+        return s.count % 2 == 1 ? s[s.count / 2] : s[s.count / 2 - 1] / 2 + s[s.count / 2] / 2
     }
 }
 

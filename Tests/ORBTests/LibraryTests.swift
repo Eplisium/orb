@@ -45,6 +45,43 @@ struct LibraryQueryTests {
         #expect(q.apply(to: items).isEmpty)
     }
 
+    @Test("Creation history uses local calendar days across DST and clears all filters without changing sort")
+    func historyRange() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        let end = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 14)))
+        let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 4)))
+        let first = item(.image, at: start.timeIntervalSince1970)
+        let before = item(.image, at: start.timeIntervalSince1970 - 1)
+        let today = item(.audio, at: end.timeIntervalSince1970)
+        let history = [before, first, today]
+        var query = LibraryQuery()
+        query.sort = .oldest
+        query.period = .week
+        #expect(query.isFiltering)
+        #expect(query.apply(to: history, now: end, calendar: calendar) == [first, today])
+        query.kinds = [.image]
+        #expect(query.apply(to: history, now: end, calendar: calendar) == [first])
+        query.period = .today
+        #expect(query.apply(to: history, now: end, calendar: calendar).isEmpty)
+        query.clear()
+        #expect(!query.isFiltering)
+        #expect(query.apply(to: history) == history)
+    }
+
+    @Test("A displayed variant and file format narrow a prompt search without indexing storage paths")
+    func variantSearch() {
+        var fox = item(.image, prompt: "Red fox")
+        fox.checksum = "A12b34ff"
+        var query = LibraryQuery()
+        query.text = "#A12b34 png FOX"
+        #expect(query.apply(to: items + [fox]) == [fox])
+        query.text = "ab/cd"
+        #expect(query.apply(to: [fox]).isEmpty)
+        query.text = " \n "
+        #expect(!query.isFiltering)
+    }
+
     @Test("Sort options: oldest first and by model")
     func sorting() {
         var q = LibraryQuery(); q.sort = .oldest
@@ -184,6 +221,16 @@ struct LibraryPreviewTests {
         #expect(LibraryPreview.target(selection: [b.id], visible: [a, b])?.id == b.id)
         #expect(LibraryPreview.target(selection: [a.id, b.id], visible: [a, b])?.id == a.id)
         #expect(LibraryPreview.target(selection: [], visible: [a, b]) == nil)
+    }
+
+    @Test("Preview skips an unplayable anchor only when another visible selection can open")
+    func mixedSelection() {
+        let raw = item(.audio, mime: "audio/pcm")
+        let picture = item(.image)
+        let ids: Set<UUID> = [raw.id, picture.id]
+        #expect(LibraryPreview.target(selection: ids, anchor: raw.id, visible: [raw, picture]) == picture)
+        #expect(LibraryPreview.target(selection: ids, anchor: raw.id, visible: [raw]) == raw)
+        #expect(LibraryPreview.target(selection: ids, anchor: picture.id, visible: []) == nil)
     }
 
     @Test("Quick Look refuses raw PCM and accepts containered audio")

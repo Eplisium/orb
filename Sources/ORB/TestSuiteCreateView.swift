@@ -48,9 +48,26 @@ struct CustomTestDraft: Equatable {
         mode = newMode
     }
 
+    /// Mirror the evaluator's JSON fragment policy and regex grammar so a
+    /// malformed check can be corrected before spending credits on it.
+    var expectationError: String? {
+        guard let check = CustomTestExpectation.make(kind: expectationKind, value: expectationValue) else { return nil }
+        switch check.kind {
+        case .contains: break
+        case .regex:
+            if (try? NSRegularExpression(pattern: check.value)) == nil { return "Enter a valid regular expression." }
+        case .exactJSON:
+            if (try? JSONSerialization.jsonObject(with: Data(check.value.utf8), options: [.fragmentsAllowed])) == nil {
+                return "Enter a valid JSON value. Put quotes around strings."
+            }
+        }
+        return nil
+    }
+
     var canSave: Bool {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && !userPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && expectationError == nil
     }
 
     func makeTest(id: String = UUID().uuidString, createdAt: Date = Date()) -> CustomTest {
@@ -97,7 +114,7 @@ struct CreateTestView: View {
                 ZStack {
                     RoundedRectangle(cornerRadius: 8)
                         .fill(accent.opacity(0.12))
-                    Image(systemName: "plus.app.fill")
+                    Image(systemName: draft.icon)
                         .orbFont(size: 14, weight: .bold)
                         .foregroundStyle(accent)
                 }
@@ -135,125 +152,147 @@ struct CreateTestView: View {
                         .labelsHidden()
                     }
 
-                    // Title
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Title")
-                            .orbFont(size: 11, weight: .semibold)
-                        TextField("e.g. Build a REST API with Express", text: $draft.title)
-                            .textFieldStyle(.roundedBorder)
-                    }
-
-                    // Subtitle
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Subtitle")
-                            .orbFont(size: 11, weight: .semibold)
-                        TextField("Short description shown on the card", text: $draft.subtitle)
-                            .textFieldStyle(.roundedBorder)
-                    }
-
-                    // Category
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Category")
-                            .orbFont(size: 11, weight: .semibold)
-                        Picker("Category", selection: $draft.category) {
-                            ForEach(TestCategory.allCases) { cat in
-                                Label(cat.rawValue, systemImage: cat.icon).tag(cat)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                    }
-
-                    // Icon
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Icon")
-                            .orbFont(size: 11, weight: .semibold)
-                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(36)), count: 7), spacing: 8) {
-                            ForEach(icons, id: \.self) { iconName in
-                                Button {
-                                    draft.icon = iconName
-                                } label: {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 8)
-                                            .fill(draft.icon == iconName ? accent.opacity(0.18) : Color.primary.opacity(0.04))
-                                        Image(systemName: iconName)
-                                            .orbFont(size: 13)
-                                            .foregroundStyle(draft.icon == iconName ? accent : .secondary)
-                                    }
-                                    .frame(width: 36, height: 36)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("Icon: \(iconName)")
-                                .accessibilityAddTraits(draft.icon == iconName ? .isSelected : [])
-                            }
-                        }
-                    }
-
-                    // Prompt
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Task Prompt")
-                            .orbFont(size: 11, weight: .semibold)
-                        Text(
-                            draft.mode == .textResponse
-                                ? "Ask for exactly the answer you want to compare across models."
-                                : "Describe what the AI should build. It writes files in its own project folder; commands need your approval."
-                        )
-                        .orbFont(size: 11)
-                        .foregroundStyle(.secondary)
-                        TextEditor(text: $draft.userPrompt)
-                            .orbFont(size: 12)
-                            .frame(minHeight: 80)
-                            .padding(4)
-                            .background(.orbSurface(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                    }
-
-                    // System prompt
-                    DisclosureGroup("Custom System Prompt") {
-                        TextEditor(text: $draft.systemPrompt)
-                            .orbFont(size: 11)
-                            .frame(minHeight: 60)
-                            .padding(4)
-                            .background(.orbSurface(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                    }
-                    .orbFont(size: 11, weight: .medium)
-
-                    // Expected output
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Expected Output")
-                            .orbFont(size: 11, weight: .semibold)
-                        Text("Optional — checked automatically against the response. Leave blank to review answers yourself.")
-                            .orbFont(size: 11)
-                            .foregroundStyle(.secondary)
-                        HStack {
-                            Picker("Check", selection: $draft.expectationKind) {
-                                ForEach(CustomTestExpectation.Kind.allCases) { Text($0.title).tag($0) }
-                            }
-                            .pickerStyle(.menu)
-                            .labelsHidden()
-                            .fixedSize()
+                    ORBCard {
+                        // Title
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Title · required")
+                                .orbFont(size: 11, weight: .semibold)
                             TextField(
-                                draft.expectationKind == .exactJSON ? #"{"answer": 42}"# : "Expected text or pattern",
-                                text: $draft.expectationValue
+                                draft.mode == .textResponse ? "e.g. Summarize a support ticket" : "e.g. Build a REST API", text: $draft.title, axis: .vertical
                             )
                             .textFieldStyle(.roundedBorder)
                         }
+
+                        // Subtitle
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Subtitle")
+                                .orbFont(size: 11, weight: .semibold)
+                            TextField("Short description shown on the card", text: $draft.subtitle, axis: .vertical)
+                                .textFieldStyle(.roundedBorder)
+                        }
+
+                        DisclosureGroup("Category and icon") {
+                            VStack(alignment: .leading, spacing: 10) {
+                                // Category
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Category")
+                                        .orbFont(size: 11, weight: .semibold)
+                                    Picker("Category", selection: $draft.category) {
+                                        ForEach(TestCategory.allCases) { cat in
+                                            Label(cat.rawValue, systemImage: cat.icon).tag(cat)
+                                        }
+                                    }
+                                    .pickerStyle(.menu)
+                                    .labelsHidden()
+                                }
+
+                                // Icon
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("Icon")
+                                        .orbFont(size: 11, weight: .semibold)
+                                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 36, maximum: 42), spacing: 8)], spacing: 8) {
+                                        ForEach(icons, id: \.self) { iconName in
+                                            Button {
+                                                draft.icon = iconName
+                                            } label: {
+                                                ZStack {
+                                                    RoundedRectangle(cornerRadius: 8)
+                                                        .fill(draft.icon == iconName ? accent.opacity(0.18) : Color.primary.opacity(0.04))
+                                                    Image(systemName: iconName)
+                                                        .orbFont(size: 13)
+                                                        .foregroundStyle(draft.icon == iconName ? accent : .secondary)
+                                                }
+                                                .frame(width: 36, height: 36)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .accessibilityLabel("Icon: \(iconName)")
+                                            .accessibilityAddTraits(draft.icon == iconName ? .isSelected : [])
+                                        }
+                                    }
+                                }
+
+                            }
+                            .padding(.top, 8)
+                        }
+                        .orbFont(.footnote, weight: .medium)
+
                     }
 
-                    // Notes / evaluation criteria
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Evaluation Criteria (one per line)")
-                            .orbFont(size: 11, weight: .semibold)
-                        Text("Optional — shown as review items in the test detail; blank lines are ignored.")
+                    ORBCard {
+                        // Prompt
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Task prompt · required")
+                                .orbFont(size: 11, weight: .semibold)
+                            Text(
+                                draft.mode == .textResponse
+                                    ? "Ask for exactly the answer you want to compare across models."
+                                    : "Describe what the AI should build. It writes files in its own project folder; commands need your approval."
+                            )
                             .orbFont(size: 11)
                             .foregroundStyle(.secondary)
-                        TextEditor(text: $draft.notes)
+                            TextEditor(text: $draft.userPrompt)
+                                .orbFont(size: 12)
+                                .frame(minHeight: 80)
+                                .padding(4)
+                                .background(.orbSurface(0.04))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+
+                        // System prompt
+                        DisclosureGroup("Custom System Prompt") {
+                            TextEditor(text: $draft.systemPrompt)
+                                .orbFont(size: 11)
+                                .frame(minHeight: 60)
+                                .padding(4)
+                                .background(.orbSurface(0.04))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .orbFont(size: 11, weight: .medium)
+
+                    }
+
+                    ORBCard {
+                        // Expected output
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Automatic check")
+                                .orbFont(size: 11, weight: .semibold)
+                            Text("Optional. Checks the response, not project files or overall quality.")
+                                .orbFont(size: 11)
+                                .foregroundStyle(.secondary)
+                            HStack {
+                                Picker("Check", selection: $draft.expectationKind) {
+                                    ForEach(CustomTestExpectation.Kind.allCases) { Text($0.title).tag($0) }
+                                }
+                                .pickerStyle(.menu)
+                                .labelsHidden()
+                                .fixedSize()
+                                TextField(
+                                    draft.expectationKind == .exactJSON ? #"{"answer": 42}"# : "Expected text or pattern",
+                                    text: $draft.expectationValue, axis: .vertical
+                                )
+                                .textFieldStyle(.roundedBorder)
+                            }
+                            if let issue = draft.expectationError {
+                                Label(issue, systemImage: "exclamationmark.triangle").orbFont(.footnote).foregroundStyle(ORBTheme.danger)
+                            }
+                        }
+
+                        // Notes / evaluation criteria
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Manual review criteria")
+                                .orbFont(size: 11, weight: .semibold)
+                            Text(
+                                "Optional, one per line. These are never scored automatically. Text answers with review criteria stay unverified even if the automatic check succeeds."
+                            )
                             .orbFont(size: 11)
-                            .frame(minHeight: 50)
-                            .padding(4)
-                            .background(.orbSurface(0.04))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .foregroundStyle(.secondary)
+                            TextEditor(text: $draft.notes)
+                                .orbFont(size: 11)
+                                .frame(minHeight: 50)
+                                .padding(4)
+                                .background(.orbSurface(0.04))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
                     }
                 }
                 .padding(16)
@@ -265,7 +304,7 @@ struct CreateTestView: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
-                    .buttonStyle(.plain)
+                    .keyboardShortcut(.cancelAction)
                 Button(existing == nil ? "Create Test" : "Save Changes") {
                     let test = existing.map { draft.makeTest(id: $0.id, createdAt: $0.createdAt) } ?? draft.makeTest()
                     onSave(test)
@@ -277,7 +316,7 @@ struct CreateTestView: View {
             }
             .padding(12)
         }
-        .frame(width: 540, height: 620)
+        .frame(minWidth: 460, idealWidth: 540, maxWidth: 680, minHeight: 400, idealHeight: 560, maxHeight: 720)
         .onAppear {
             guard !loadedExisting else { return }
             loadedExisting = true

@@ -41,8 +41,6 @@ struct PlaygroundModelPicker: View {
         )
     }
 
-    private var resultCount: Int { sections.reduce(0) { $0 + $1.models.count } }
-
     private func move(_ delta: Int, in sections: [AgentModelSection]) -> KeyPress.Result {
         let count = ModelPickerKeyboard.flattened(sections).count
         guard count > 0 else { return .ignored }
@@ -51,28 +49,14 @@ struct PlaygroundModelPicker: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let sections = self.sections
+        let resultCount = sections.reduce(0) { $0 + $1.models.count }
+        return VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Choose a model")
-                            .orbFont(size: 15, weight: .semibold)
-                        Text(
-                            defaultModelId == nil
-                                ? "Favorites first, then your most recent models"
-                                : "Pin a model to use it for every new \(defaultLabel ?? "playground") session"
-                        )
-                        .orbFont(size: 11)
-                        .foregroundStyle(.secondary)
-                    }
+                    Text("Choose a model").orbFont(size: 15, weight: .semibold).accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Text("\(resultCount)")
-                        .orbFont(size: 11, weight: .semibold, design: .monospaced)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 4)
-                        .background(.orbSurface(0.05))
-                        .clipShape(Capsule())
+                    Text("\(resultCount) results").monospacedDigit().font(.caption).foregroundStyle(.secondary)
                 }
 
                 HStack(spacing: 8) {
@@ -112,16 +96,14 @@ struct PlaygroundModelPicker: View {
                 HStack(spacing: 8) {
                     sortMenu
                     directionButton
-                    Spacer()
-                }
-
-                if let toolCapableOnly {
-                    Toggle(isOn: toolCapableOnly) {
-                        Label("Only models with function calling", systemImage: "wrench.and.screwdriver")
-                            .orbFont(size: 11, weight: .medium)
+                    Spacer(minLength: 0)
+                    if let toolCapableOnly {
+                        Toggle("Tool support", isOn: toolCapableOnly)
+                            .orbFont(size: 12, weight: .medium)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                            .help("Only show models with function calling")
                     }
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
                 }
             }
             .padding(16)
@@ -141,7 +123,7 @@ struct PlaygroundModelPicker: View {
                 let highlightedRow = rows.indices.contains(highlighted) ? rows[highlighted].rowID : nil
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 7, pinnedViews: [.sectionHeaders]) {
+                        LazyVStack(alignment: .leading, spacing: ORBMetrics.spacingXXS, pinnedViews: [.sectionHeaders]) {
                             ForEach(sections) { section in
                                 Section {
                                     ForEach(section.models) { model in
@@ -158,7 +140,7 @@ struct PlaygroundModelPicker: View {
                                             Image(systemName: "clock.arrow.circlepath")
                                                 .foregroundStyle(.secondary)
                                         }
-                                        Text(section.title.uppercased())
+                                        Text(section.title)
                                         Spacer()
                                         Text("\(section.models.count)")
                                     }
@@ -166,25 +148,38 @@ struct PlaygroundModelPicker: View {
                                     .foregroundStyle(.secondary)
                                     .padding(.horizontal, 4)
                                     .padding(.vertical, 7)
-                                    .background(.regularMaterial)
+                                    .background(ORBTheme.surfaceRaised)
+                                    .accessibilityAddTraits(.isHeader)
                                 }
                             }
                         }
                         .padding(10)
                     }
-                    .onChange(of: highlighted) { _, index in
-                        let rows = ModelPickerKeyboard.flattened(sections)
-                        if rows.indices.contains(index) { proxy.scrollTo(rows[index].rowID) }
+                    .onChange(of: highlightedRow) { _, id in
+                        if let id { proxy.scrollTo(id, anchor: .center) }
                     }
                 }
             }
+            Divider()
+            HStack(spacing: ORBMetrics.spacingSM) {
+                if defaultModelId != nil {
+                    Label("Pin for new \(defaultLabel ?? "playground") sessions", systemImage: "pin")
+                }
+                Spacer(minLength: 0)
+                Text("↑↓ Navigate   ↩ Choose")
+            }
+            .orbFont(size: 11, weight: .medium)
+            .foregroundStyle(.secondary)
+            .padding(ORBMetrics.spacingSM)
         }
-        .frame(width: 440, height: 540)
+        .frame(width: 440, height: 492)
         .onAppear {
             recentIds = ModelRecentsStore().recentIds()
             searchFocused = true
         }
         .onChange(of: searchText) { _, _ in highlighted = 0 }
+        .onChange(of: toolFilter) { _, _ in highlighted = 0 }
+        .onChange(of: favoriteIds) { _, _ in highlighted = 0 }
         .onChange(of: sortField) { _, _ in highlighted = 0 }
         .onChange(of: sortOrder) { _, _ in highlighted = 0 }
     }
@@ -236,6 +231,7 @@ struct PlaygroundModelPicker: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(sortOrder == .ascending ? "Sort descending" : "Sort ascending")
         .help(sortOrder == .ascending ? "Ascending (click for descending)" : "Descending (click for ascending)")
     }
 
@@ -248,19 +244,12 @@ struct PlaygroundModelPicker: View {
                 select(model)
             } label: {
                 HStack(spacing: 10) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 7)
-                            .fill(selected ? accent.opacity(0.18) : Color.primary.opacity(0.05))
-                        Text(String(model.provider.prefix(1)).uppercased())
-                            .orbFont(size: 11, weight: .bold)
-                            .foregroundStyle(selected ? accent : .secondary)
-                    }
-                    .frame(width: 30, height: 30)
+                    ProviderMark(provider: model.provider, fallback: String(model.provider.prefix(1)).uppercased(), size: 30)
 
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 5) {
                             Text(model.name)
-                                .orbFont(size: 11, weight: .semibold)
+                                .orbFont(size: 13, weight: .semibold)
                                 .lineLimit(1)
                             if model.isFree {
                                 Text("FREE")
@@ -269,14 +258,14 @@ struct PlaygroundModelPicker: View {
                             }
                         }
                         HStack(spacing: 6) {
-                            Text(model.provider)
+                            Text(model.provider).lineLimit(1)
                             Text("•")
                             Text(model.contextLengthFormatted)
                             if model.supportsTools {
-                                Image(systemName: "wrench.and.screwdriver")
+                                Image(systemName: "wrench.and.screwdriver").accessibilityLabel("Tool support")
                             }
                             if model.supportsReasoning {
-                                Image(systemName: "brain")
+                                Image(systemName: "brain").accessibilityLabel("Reasoning support")
                             }
                         }
                         .orbFont(size: 11, weight: .medium)
@@ -291,6 +280,8 @@ struct PlaygroundModelPicker: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .help(model.id)
 
             if let defaultModelId {
                 Button {
@@ -299,10 +290,11 @@ struct PlaygroundModelPicker: View {
                     Image(systemName: isDefault ? "pin.fill" : "pin")
                         .orbFont(size: 11, weight: .semibold)
                         .foregroundStyle(isDefault ? accent : Color.secondary)
-                        .frame(width: 26, height: 26)
+                        .frame(width: ORBMetrics.minHitTarget, height: ORBMetrics.minHitTarget)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isDefault ? "Clear default, \(model.name)" : "Set \(model.name) as default")
                 .help(isDefault ? "Clear \(defaultLabel ?? "playground") default" : "Set as \(defaultLabel ?? "playground") default")
             }
 
@@ -312,23 +304,24 @@ struct PlaygroundModelPicker: View {
                 Image(systemName: favorite ? "star.fill" : "star")
                     .orbFont(size: 11, weight: .semibold)
                     .foregroundStyle(favorite ? Color.yellow : Color.secondary)
-                    .frame(width: 26, height: 26)
+                    .frame(width: ORBMetrics.minHitTarget, height: ORBMetrics.minHitTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(favorite ? "Remove \(model.name) from Favorites" : "Add \(model.name) to Favorites")
             .help(favorite ? "Remove from Favorites" : "Add to Favorites")
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 7)
-        .background(selected ? accent.opacity(0.10) : isHighlighted ? accent.opacity(0.06) : Color.primary.opacity(0.025))
+        .background(selected ? ORBTheme.selection : isHighlighted ? ORBTheme.accentSubtle : Color.clear)
         .overlay {
             RoundedRectangle(cornerRadius: 9)
                 .stroke(
-                    isHighlighted ? accent.opacity(0.65) : selected ? accent.opacity(0.28) : Color.primary.opacity(0.045),
+                    isHighlighted ? accent.opacity(0.65) : selected ? accent.opacity(0.28) : Color.clear,
                     lineWidth: isHighlighted ? 1.5 : 1)
         }
         .clipShape(RoundedRectangle(cornerRadius: 9))
-        .accessibilityAddTraits(isHighlighted ? .isSelected : [])
+
     }
 }
 

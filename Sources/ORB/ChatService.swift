@@ -541,8 +541,10 @@ final class ChatService {
             }
             guard let calls = copy.messages[index].toolCalls, calls.contains(where: \.isExecuting) else { continue }
             copy.messages[index].toolCalls = calls.map { call in
+                guard call.isExecuting else { return call }
                 var call = call
                 call.isExecuting = false
+                call.isInterrupted = true
                 return call
             }
         }

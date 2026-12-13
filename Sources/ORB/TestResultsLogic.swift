@@ -41,9 +41,10 @@ enum TestVerdictKind: String, CaseIterable, Sendable {
         switch self {
         case .passed:
             return
-                "Every automatic check for this run succeeded. For project builds that means the expected files exist; their contents and builds are not verified. Text probes pass only when exact checks cover the whole rubric."
+                "Automatic checks passed. For projects, file evidence is checked; correctness and builds are not verified. Text probes can pass defined response checks."
         case .unverified: return "The model answered, but the scenario's rubric was not graded. Read the response yourself."
-        case .failed: return "A check failed, the run errored, or it was cancelled or truncated."
+        case .failed:
+            return "A check failed or the run errored. Partial (limit reached) and cancelled attempts are listed separately here; both export as failed."
         }
     }
 
@@ -58,10 +59,12 @@ enum TestVerdictKind: String, CaseIterable, Sendable {
 
     /// Short label for detail headers and per-model lists, scoped to what was checked.
     static func headline(_ result: TestRunResult) -> String {
-        switch of(result) {
-        case .passed: return result.outputPath == nil ? "Exact Checks Passed" : "Expected Files Present"
+        switch TestRunOutcome.of(result) {
+        case .passed: return result.outputPath == nil ? "Response Checks Passed" : "File Checks Passed"
         case .unverified: return "Text Response — Needs Review"
-        case .failed: return TestResultsTable.isCancelled(result) ? "Cancelled" : "Test Failed"
+        case .failed: return "Test Failed"
+        case .partial: return "Partial Run — Stopped at a Limit"
+        case .cancelled: return "Cancelled"
         }
     }
 
@@ -78,6 +81,22 @@ enum ScenarioCardBadge {
 
 /// Side-by-side output comparison for one scenario (TESTS-11).
 enum ScenarioComparison {
+    struct Highlights {
+        let cells: [String: TestRunResult]
+        let latencyMs: Int?
+        let cost: Double?
+
+        init(rows: [TestRunResult], scenarioID: String) {
+            let latest = ScenarioComparison.latestPerModel(rows, scenarioID: scenarioID, limit: rows.count)
+            cells = Dictionary(uniqueKeysWithValues: latest.map { ($0.modelId, $0) })
+            let passed = latest.filter(\.success)
+            let latencies = passed.map(\.latencyMs).filter { $0 > 0 }
+            let costs = passed.compactMap { TestModelMetrics.positive($0.cost) }
+            latencyMs = latencies.count > 1 ? latencies.min() : nil
+            cost = costs.count > 1 ? costs.min() : nil
+        }
+    }
+
     /// The newest result per model for `scenarioID`, newest first, capped.
     static func latestPerModel(
         _ results: [TestRunResult], scenarioID: String,
@@ -100,20 +119,21 @@ enum TestResultsTable {
     static func isCancelled(_ result: TestRunResult) -> Bool { result.errorMessage == cancelledMessage }
 
     static func ttftText(_ ms: Int?) -> String {
-        guard let ms else { return "—" }
+        guard let ms, ms >= 0 else { return "—" }
         return ms < 1_000 ? "\(ms) ms" : String(format: "%.1f s", Double(ms) / 1_000)
     }
 
     static func throughputText(_ tokensPerSec: Double?) -> String {
         guard let tokensPerSec, tokensPerSec.isFinite, tokensPerSec > 0 else { return "—" }
-        return tokensPerSec >= 100 ? "\(Int(tokensPerSec.rounded())) tok/s" : String(format: "%.1f tok/s", tokensPerSec)
+        if tokensPerSec < 0.1 { return "<0.1 tok/s" }
+        return String(format: tokensPerSec >= 100 ? "%.0f tok/s" : "%.1f tok/s", tokensPerSec)
     }
 
     /// Exact latency plus streaming speed. The table has no room for more
     /// fixed columns at 960 pt, so TTFT and throughput live here, in the
     /// detail metrics, the side-by-side view and the CSV.
     static func latencyHelp(_ r: TestRunResult) -> String {
-        var text = "\(r.latencyMs.formatted()) ms, excluding time waiting on approvals"
+        var text = r.latencyMs > 0 ? "\(r.latencyMs.formatted()) ms, excluding time waiting on approvals" : "Run latency not measured"
         if r.ttftMs != nil || r.tokensPerSec != nil {
             text += " · first token \(ttftText(r.ttftMs)) · \(throughputText(r.tokensPerSec))"
         }
@@ -212,7 +232,12 @@ enum TestResultsTable {
             case .latency: return Double(r.latencyMs)
             case .tokens: return Double(r.totalTokens)
             case .when: return r.timestamp.timeIntervalSince1970
-            case .verdict: return Double(TestVerdictKind.of(r).rank)
+            case .verdict:
+                switch TestRunOutcome.of(r) {
+                case .partial: return 3
+                case .cancelled: return 4
+                default: return Double(TestVerdictKind.of(r).rank)
+                }
             case .scenario, .model: return 0
             }
         }
@@ -251,16 +276,19 @@ enum TestResultsTable {
     struct Total: Equatable {
         let amount: Double
         let isLowerBound: Bool
-        var text: String { (isLowerBound ? "≥ " : "") + TestResultsTable.costText(amount, zeroAsDash: false) }
+        var text: String { amount > 0 && amount.isFinite ? (isLowerBound ? "≥ " : "") + TestResultsTable.costText(amount) : "—" }
     }
 
     /// A zero cost means "unreported", so any zero makes the total a floor.
     static func totalCost(_ rows: [TestRunResult]) -> Total {
-        Total(amount: rows.reduce(0) { $0 + $1.cost }, isLowerBound: rows.contains { $0.cost <= 0 })
+        let costs = rows.compactMap { TestModelMetrics.positive($0.cost) }
+        return Total(amount: costs.reduce(0, +), isLowerBound: costs.count < rows.count)
     }
 
     static func costText(_ value: Double, zeroAsDash: Bool = true) -> String {
-        if value <= 0 { return zeroAsDash ? "—" : "$0.00" }
+        guard value.isFinite, value >= 0 else { return "—" }
+        if value == 0 { return zeroAsDash ? "—" : "$0.00" }
+        if value < 0.0001 { return String(format: "$%.3g", value) }
         return value < 0.01 ? String(format: "$%.4f", value) : String(format: "$%.2f", value)
     }
 }
@@ -302,41 +330,54 @@ struct TestResultsTableView: View {
     var onRerun: ((TestRunResult) -> Void)? = nil
     @State private var field: TestResultsTable.Field = .when
     @State private var ascending = false
-    @State private var verdict: TestVerdictKind?
+    @State private var verdict: TestRunOutcome?
+    @State private var compact = true
+    @Environment(\.orbTextScale) private var scale
 
     private var rows: [TestRunResult] {
-        TestResultsTable.sorted(TestResultsTable.filter(results, verdict: verdict), by: field, ascending: ascending)
+        let filtered = verdict.map { selected in results.filter { TestRunOutcome.of($0) == selected } } ?? results
+        return TestResultsTable.sorted(filtered, by: field, ascending: ascending)
     }
 
     var body: some View {
-        // Filtered and sorted once per render.
         let rows = self.rows
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("RESULTS").font(ORBFont.caption.weight(.bold)).foregroundStyle(.secondary)
-                Text(TestResultsTable.summary(results)).font(ORBFont.caption).foregroundStyle(.secondary)
+                Text("Run history").orbFont(.headline)
                 Spacer()
-                Text("Spend " + TestResultsTable.totalCost(results).text)
-                    .font(ORBFont.caption.monospacedDigit()).foregroundStyle(.secondary)
-                    .help("A dash means the provider reported no cost, so the total is a lower bound.")
                 Picker("Show", selection: $verdict) {
-                    Text("All").tag(TestVerdictKind?.none)
-                    ForEach(TestVerdictKind.allCases, id: \.self) { Text($0.label).tag(TestVerdictKind?.some($0)) }
+                    Text("All results").tag(TestRunOutcome?.none)
+                    ForEach(TestRunOutcome.allCases, id: \.self) { Text($0.rawValue).tag(TestRunOutcome?.some($0)) }
                 }
                 .pickerStyle(.menu).fixedSize()
             }
-            header
-            // Lazy: the overview scrolls, and "Show all" can hold thousands
-            // of rows. Same spacing and width as the enclosing stack.
-            if !rows.isEmpty {
-                LazyVStack(alignment: .leading, spacing: 10) {
-                    ForEach(rows) { r in
-                        row(r)
+            if compact || scale > 1 {
+                HStack {
+                    Picker("Sort by", selection: $field) {
+                        ForEach(TestResultsTable.Field.allCases) { Text($0.title).tag($0) }
+                    }.pickerStyle(.menu).fixedSize()
+                    Button {
+                        ascending.toggle()
+                    } label: {
+                        Label(ascending ? "Ascending" : "Descending", systemImage: ascending ? "arrow.up" : "arrow.down")
                     }
                 }
+            } else {
+                header
             }
-            DisclosureGroup("What do these results mean?") { TestVerdictLegend().padding(.top, 6) }
-                .font(ORBFont.footnote)
+            if rows.isEmpty {
+                Text("No matching runs.").orbFont(.footnote).foregroundStyle(.secondary)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    ForEach(rows) { row($0) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: Bool.self) { proxy in
+            proxy.size.width < 730
+        } action: { narrow in
+            compact = narrow
         }
     }
 
@@ -366,39 +407,58 @@ struct TestResultsTableView: View {
     }
 
     private func row(_ r: TestRunResult) -> some View {
-        Button {
-            onOpen(r)
-        } label: {
-            HStack(spacing: 8) {
-                Text(r.scenarioTitle).lineLimit(1).resultsColumn(.scenario)
-                Text(shortModelName(r.modelId)).lineLimit(1).resultsColumn(.model)
-                TestVerdictPill(kind: .of(r)).resultsColumn(.verdict)
-                Text(TestResultsTable.costText(r.cost)).monospacedDigit().lineLimit(1).resultsColumn(.cost)
-                Text(TestResultsTable.latencyText(r.latencyMs)).monospacedDigit().lineLimit(1).resultsColumn(.latency)
-                    .help(TestResultsTable.latencyHelp(r))
-                Text(r.totalTokens.formatted(.number.notation(.compactName))).monospacedDigit().lineLimit(1)
-                    .resultsColumn(.tokens)
-                    .help("\(r.totalTokens.formatted()) tokens")
-                Text(TestResultsTable.whenText(r.timestamp)).lineLimit(1).resultsColumn(.when)
-                    .help(r.timestamp.formatted(date: .complete, time: .shortened))
-                if let onRerun {
-                    Button {
-                        onRerun(r)
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
+        HStack(spacing: 8) {
+            Button {
+                onOpen(r)
+            } label: {
+                Group {
+                    if compact || scale > 1 {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(r.scenarioTitle).orbFont(.body, weight: .semibold)
+                                Spacer(minLength: 4)
+                                TestOutcomeLabel(result: r)
+                            }
+                            Text(r.modelId).orbFont(.footnote)
+                            Text(
+                                "\(TestResultsTable.costText(r.cost)) · \(TestResultsTable.latencyText(r.latencyMs)) · \(tokenText(r)) tokens · \(TestResultsTable.whenText(r.timestamp))"
+                            )
+                            .orbFont(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            Text(r.scenarioTitle).resultsColumn(.scenario)
+                            Text(r.modelId).resultsColumn(.model)
+                            TestOutcomeLabel(result: r).resultsColumn(.verdict)
+                            Text(TestResultsTable.costText(r.cost)).monospacedDigit().resultsColumn(.cost)
+                            Text(TestResultsTable.latencyText(r.latencyMs)).monospacedDigit().resultsColumn(.latency)
+                                .help(TestResultsTable.latencyHelp(r))
+                            Text(tokenText(r)).monospacedDigit().resultsColumn(.tokens)
+                            Text(TestResultsTable.whenText(r.timestamp)).resultsColumn(.when)
+                        }
                     }
-                    .buttonStyle(.borderless)
-                    .help("Rerun this scenario with this model")
-                    .accessibilityLabel("Rerun \(r.scenarioTitle) with \(shortModelName(r.modelId))")
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .font(ORBFont.footnote)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(.orbSurface(0.03), in: RoundedRectangle(cornerRadius: 8))
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .help("\(r.timestamp.formatted()) · \(TestVerdictKind.headline(r)) · \(TestResultsTable.latencyHelp(r))")
+            if let onRerun {
+                Button {
+                    onRerun(r)
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .frame(width: 16)
+                .buttonStyle(.borderless)
+                .help("Rerun this scenario with this model")
+                .accessibilityLabel("Rerun \(r.scenarioTitle) with \(r.modelId)")
+            }
         }
-        .buttonStyle(.plain)
-        .help(TestVerdictKind.of(r).explanation)
+        .orbFont(.footnote)
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(.orbSurface(0.03), in: RoundedRectangle(cornerRadius: 8))
         .contextMenu {
             if let onRerun {
                 Button("Rerun") { onRerun(r) }
@@ -406,6 +466,10 @@ struct TestResultsTableView: View {
             }
             Button("Delete Result", role: .destructive) { onDelete(r) }
         }
+    }
+
+    private func tokenText(_ r: TestRunResult) -> String {
+        r.totalTokens > 0 ? r.totalTokens.formatted(.number.notation(.compactName)) : "—"
     }
 }
 

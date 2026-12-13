@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Rounded, softly outlined container for grouped content.
 package struct ORBCard<Content: View>: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     var title: String?
     var padding: CGFloat = ORBMetrics.spacingMD
     @ViewBuilder var content: () -> Content
@@ -17,13 +18,17 @@ package struct ORBCard<Content: View>: View {
     }
 
     package var body: some View {
+        let shape = RoundedRectangle(cornerRadius: ORBMetrics.cardRadius, style: .continuous)
+        let increased = contrast == .increased
         VStack(alignment: .leading, spacing: ORBMetrics.spacingSM) {
             if let title { ORBSectionHeader(title) }
             content()
         }
         .padding(padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ORBTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: ORBMetrics.radiusLG))
-        .overlay { RoundedRectangle(cornerRadius: ORBMetrics.radiusLG).stroke(ORBTheme.stroke, lineWidth: 0.5) }
+        .background(ORBTheme.surfaceRaised, in: shape)
+        .overlay {
+            shape.strokeBorder(increased ? ORBTheme.textSecondary : ORBTheme.stroke, lineWidth: ORBContrast.borderWidth(increased: increased))
+        }
     }
 }

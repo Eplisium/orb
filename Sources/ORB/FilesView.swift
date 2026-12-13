@@ -34,7 +34,7 @@ struct FilesView: View {
             if showingCreations {
                 SavedCreationsLibraryView()
             } else if listing.isFetchingPage && listing.files.isEmpty {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                ProgressView("Loading remote files…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if listing.files.isEmpty {
                 emptyState.studioFileDrop(kind: .anyFile, isTargeted: $dropTargeted) { upload($0) }
             } else {
@@ -69,17 +69,18 @@ struct FilesView: View {
     private var headerBar: some View {
         HStack(spacing: 12) {
             StudioHeader(
-                title: showingCreations ? "Library" : "Files",
+                title: showingCreations ? "Media Library" : "Uploaded Files",
                 subtitle: showingCreations
-                    ? "Everything you created · stored on this Mac"
-                    : "Remote uploads for chat · drop files here to upload",
+                    ? "Creation history on this Mac"
+                    : "OpenRouter chat references · drop files to upload",
                 icon: showingCreations ? "square.stack.fill" : "folder.fill", accent: accent)
-            Picker("Library", selection: $showingCreations) {
-                Text("Library").tag(true)
-                Text("Uploaded files").tag(false)
+            Picker("Storage location", selection: $showingCreations) {
+                Text("Local Library").tag(true)
+                Text("Remote uploads").tag(false)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .accessibilityLabel("Storage location")
             .fixedSize()
             if !showingCreations && listing.isFetchingPage {
                 ProgressView().controlSize(.small)
@@ -91,36 +92,38 @@ struct FilesView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Refresh files")
+                .accessibilityLabel("Refresh remote uploads")
             }
             if !showingCreations {
+                let hasKey = KeychainManager.hasAPIKey
                 Button(action: upload) {
                     Label(isUploading ? "Uploading…" : "Upload", systemImage: "square.and.arrow.up")
                 }
                 .buttonStyle(StudioChipButtonStyle())
-                .disabled(isUploading || !KeychainManager.hasAPIKey)
+                .disabled(isUploading || !hasKey)
                 .help(
-                    KeychainManager.hasAPIKey
+                    hasKey
                         ? "Upload files to reference in chat"
                         : "Uploading needs an OpenRouter API key (Settings → Accounts & Keys). The Library works without one.")
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 11)
+        .padding(.horizontal, ORBMetrics.spacingMD)
+        .padding(.vertical, ORBMetrics.spacingSM)
         .background(.ultraThinMaterial.opacity(0.45))
     }
 
     private var emptyState: some View {
         VStack(spacing: 14) {
             StudioEmptyState(
-                icon: "tray", title: "No remote uploads yet",
-                message:
-                    "Upload files (max 100 MiB) to reference them in chat. Uploaded files cannot be downloaded through the OpenRouter Files API; keep your original. Generated media is in Saved creations.",
+                icon: "tray", title: listing.pageError == nil ? "No remote uploads yet" : "Couldn’t load remote uploads",
+                message: "Upload files up to 100 MiB for chat. Keep the originals: OpenRouter’s Files API doesn’t support downloading them.",
                 accent: accent)
+            Button("View Local Library") { showingCreations = true }
             if let errorMessage {
                 PlaygroundErrorBanner(message: errorMessage) { self.errorMessage = nil }
                     .frame(maxWidth: 520)
             } else if let error = listing.pageError ?? service.lastError {
-                Text(error).font(.caption).foregroundStyle(.orange)
+                SettingsNotice(kind: .error, message: error).frame(maxWidth: 520)
             }
             if listing.hasMore {
                 Button(listing.isFetchingPage ? "Loading…" : "Load more") { Task { await listing.loadMore() } }
@@ -137,7 +140,7 @@ struct FilesView: View {
                 Text(
                     "Showing loaded remote files. Uploads are chat references, not backups: uploaded content cannot be downloaded through the Files API. Keep your originals."
                 )
-                .font(.caption).foregroundStyle(.secondary)
+                .orbFont(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let error = listing.pageError ?? service.lastError {
                     PlaygroundErrorBanner(message: error) {
@@ -170,10 +173,10 @@ struct FilesView: View {
                     .orbFont(size: 12, weight: .medium)
                     .lineLimit(1)
                 HStack(spacing: 8) {
-                    Text(file.id).orbFont(size: 11, design: .monospaced).foregroundStyle(.tertiary)
+                    Text(file.id).orbFont(size: 11, design: .monospaced).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     if let bytes = file.sizeBytes {
                         Text(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .orbFont(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -181,17 +184,17 @@ struct FilesView: View {
             Button {
                 AppToasts.copy(file.id, what: "File ID")
             } label: {
-                Image(systemName: "doc.on.doc").font(.caption)
+                Image(systemName: "doc.on.doc").orbFont(.body).frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
-            .help("Copy file ID")
+            .help("Copy file ID").accessibilityLabel("Copy file ID for \(file.filename ?? file.id)")
             Button(role: .destructive) {
                 pendingDelete = file
             } label: {
-                Image(systemName: "trash").font(.caption)
+                Image(systemName: "trash").orbFont(.body).frame(width: 28, height: 28)
             }
             .buttonStyle(.plain)
-            .help("Delete file")
+            .help("Delete file").accessibilityLabel("Delete remote file \(file.filename ?? file.id)")
         }
         .padding(12)
         .background(.orbSurface(0.035), in: RoundedRectangle(cornerRadius: 11))

@@ -10,6 +10,11 @@ import SwiftUI
 struct SettingsView: View {
     @LazyState private var account = AccountService()
     @State private var directory = DirectoryService()
+    // Separate from public provider discovery. A replaced key gets a fresh
+    // response target so in-flight details cannot appear under the new key.
+    @State private var keyDirectory = DirectoryService()
+    @State private var loadingKeyInfo = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var keySave = SaveFeedback(what: "API key")
     @State private var managementSave = SaveFeedback(what: "Management key")
     @LazyState private var storage = StorageDiagnosticsModel()
@@ -46,9 +51,9 @@ struct SettingsView: View {
             ForEach(SettingsPane.allCases) { item in
                 ScrollView {
                     paneContent(item)
-                        .padding(24)
+                        .padding(ORBMetrics.spacingLG)
                         .frame(maxWidth: 760, alignment: .leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity)
                 }
                 .tabItem { Label(item.title, systemImage: item.symbol) }
                 .tag(item)
@@ -58,14 +63,21 @@ struct SettingsView: View {
         .task {
             reloadInferenceKey()
             reloadPendingLegacyCount()
-            await refreshAccount()
+            await refreshKeyInfo()
         }
-        .onChange(of: account.hasManagementKey) { _, has in
-            if has { Task { await refreshAccount() } }
+        .task(id: account.credentialRevision) {
+            // A replacement changes revision even when presence stays true.
+            guard account.hasManagementKey else { return }
+            async let credits: Void = account.fetchCredits()
+            async let activity: Void = account.fetchActivity()
+            _ = await (credits, activity)
         }
+        .onChange(of: paneRaw) { _, _ in showKey = false }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { showKey = false } }
+        .onDisappear { showKey = false }
         .onChange(of: signIn.completedCount) { _, _ in
             reloadInferenceKey()
-            Task { await refreshAccount() }
+            resetKeyInfo()
         }
         .confirmationDialog(
             "Remove the OpenRouter API key?",
@@ -79,7 +91,7 @@ struct SettingsView: View {
                     // Only the inference key's own panel is cleared. Credits
                     // and activity belong to the management key, which is
                     // still configured.
-                    directory.keyInfo = nil
+                    resetKeyInfo()
                     AppToasts.center.show("API key removed", kind: .success, duration: 2)
                 }
             }
@@ -108,43 +120,46 @@ struct SettingsView: View {
     private func paneContent(_ pane: SettingsPane) -> some View {
         switch pane.visiblePane {
         case .general:
-            VStack(alignment: .leading, spacing: 24) {
-                AppearanceSettingsSection()
-                Divider()
-                PriceUnitSettingsSection()
-                Divider()
-                NotificationSettingsSection()
-                Divider()
-                securitySection
-                Divider()
-                updatesSection
-                Divider()
+            VStack(alignment: .leading, spacing: ORBMetrics.spacingMD) {
+                ORBCard { AppearanceSettingsSection() }
+                ORBCard {
+                    PriceUnitSettingsSection()
+                    Divider()
+                    NotificationSettingsSection()
+                }
+                ORBCard { securitySection }
+                ORBCard { updatesSection }
                 AboutPane()
             }
         case .accounts:
-            VStack(alignment: .leading, spacing: 24) {
-                apiKeySection
-                Divider()
-                managementKeySection
-                Divider()
-                keyInfoSection
+            VStack(alignment: .leading, spacing: ORBMetrics.spacingMD) {
+                ORBCard { apiKeySection }
+                ORBCard { managementKeySection }
+                if panelAvailable(.keyInfo) { ORBCard { keyInfoSection } }
             }
         case .usage:
-            VStack(alignment: .leading, spacing: 24) {
-                creditsSection
-                Divider()
-                activitySection
-                Divider()
+            VStack(alignment: .leading, spacing: ORBMetrics.spacingMD) {
+                if panelAvailable(.credits) {
+                    ORBCard { creditsSection }
+                    ORBCard { activitySection }
+                } else {
+                    ORBCard {
+                        SettingsSectionHeader(
+                            "OpenRouter Account", symbol: "wallet.bifold",
+                            subtitle: "An optional management key unlocks account-wide balance and activity. Local usage is available without one."
+                        )
+                        Button("Open Accounts & Keys") { self.pane.wrappedValue = .accounts }
+                    }
+                }
                 UsageSettingsView(accent: ORBTheme.accent)
+                    .padding(.top, ORBMetrics.spacingXS)
             }
-        case .mcp: MCPSettingsView(accent: .accentColor)
+        case .mcp: MCPSettingsView(accent: ORBTheme.accent)
         case .advanced, .network:
-            VStack(alignment: .leading, spacing: 24) {
-                NetworkTimeoutsView()
-                Divider()
-                storageSection
-                Divider()
-                providersSection
+            VStack(alignment: .leading, spacing: ORBMetrics.spacingMD) {
+                ORBCard { NetworkTimeoutsView() }
+                ORBCard { storageSection }
+                ORBCard { providersSection }
             }
         }
     }
@@ -294,6 +309,8 @@ struct SettingsView: View {
                     }
                     .textFieldStyle(.roundedBorder)
                     .orbFont(size: 13, design: .monospaced)
+                    .privacySensitive()
+                    .accessibilityLabel("Inference key")
                     .onSubmit(saveInferenceKey)
 
                     Button {
@@ -347,7 +364,7 @@ struct SettingsView: View {
             failure = KeychainManager.saveAPIKey(trimmed); return failure
         }) {
             inference.didSave(masked: KeychainManager.maskedKey)
-            Task { await refreshAccount() }
+            resetKeyInfo()
         } else {
             inference.actionError = failure
         }
@@ -380,6 +397,8 @@ struct SettingsView: View {
                 SecureField("sk-or-...", text: $management.draftKey)
                     .textFieldStyle(.roundedBorder)
                     .orbFont(size: 13, design: .monospaced)
+                    .privacySensitive()
+                    .accessibilityLabel("Management key")
                     .onSubmit(saveManagementKey)
 
                 if let hint = management.formatHint {
@@ -423,7 +442,6 @@ struct SettingsView: View {
         // A newly-authorized role can now load the locked panels.
         if management.showSaved {
             managementSave.succeed()
-            Task { await refreshAccount() }
         } else if let reason = management.actionError {
             managementSave.fail(reason)
         } else {
@@ -444,47 +462,32 @@ struct SettingsView: View {
                 }
             }
 
-            if !panelAvailable(.credits) {
-                SettingsNotice(kind: .info, message: AccountPanel.credits.missingKeyMessage)
+            if account.credits == nil && account.isLoadingCredits {
+                ORBSkeletonRow().accessibilityLabel("Loading balance")
             } else if let error = account.creditsError {
                 SettingsNotice(kind: .error, message: error)
             } else if let credits = account.credits {
-                let usedShare = credits.totalCredits > 0 ? min(credits.totalUsage / credits.totalCredits, 1) : 0
+                let usedShare = credits.totalCredits > 0 ? max(0, min(credits.totalUsage / credits.totalCredits, 1)) : 0
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                     CreditCard(
                         title: "Remaining", value: ORBMoney.format(credits.remaining), icon: "wallet.bifold.fill",
                         color: credits.remaining > 0 ? ORBTheme.success : ORBTheme.danger)
                     CreditCard(title: "Total purchased", value: ORBMoney.format(credits.totalCredits), icon: "banknote.fill", color: ORBTheme.accent)
-                    CreditCard(
-                        title: "Used (all time)", value: ORBMoney.format(credits.totalUsage), icon: "chart.line.downtrend.xyaxis", color: ORBTheme.warning)
-                    CreditCard(
-                        title: "Used share", value: credits.totalCredits > 0 ? String(format: "%.1f%%", usedShare * 100) : "—",
-                        icon: "percent", color: ORBTheme.info)
                 }
-
-                if credits.totalCredits > 0 {
-                    VStack(alignment: .leading, spacing: 4) {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                RoundedRectangle(cornerRadius: 4).fill(.quaternary)
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(credits.remaining > 0 ? ORBTheme.accent : ORBTheme.danger)
-                                    .frame(width: geo.size.width * CGFloat(usedShare))
-                            }
-                        }
-                        .frame(height: 8)
-                        .accessibilityElement()
-                        .accessibilityLabel("Credits used")
-                        .accessibilityValue(String(format: "%.0f percent", usedShare * 100))
-                        HStack {
-                            Text("0%").orbFont(.caption).foregroundStyle(.tertiary)
-                            Spacer()
-                            Text("Used \(String(format: "%.1f%%", usedShare * 100))").orbFont(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Text("100%").orbFont(.caption).foregroundStyle(.tertiary)
-                        }
+                HStack {
+                    Text("Used (all time)").foregroundStyle(.secondary)
+                    Spacer()
+                    Text(ORBMoney.format(credits.totalUsage)).monospacedDigit()
+                    if credits.totalCredits > 0 {
+                        Text(usedShare.formatted(.percent.precision(.fractionLength(1))))
+                            .monospacedDigit().foregroundStyle(.secondary)
                     }
-                    .padding(.top, 4)
+                }
+                .orbFont(.footnote).accessibilityElement(children: .combine)
+                if credits.totalCredits > 0 {
+                    ProgressView(value: usedShare).progressViewStyle(.linear)
+                        .tint(credits.remaining > 0 ? ORBTheme.accent : ORBTheme.danger)
+                        .accessibilityLabel("Credits used")
                 }
             } else {
                 Text(ManagementKeyPanel.creditsEmptyMessage)
@@ -507,8 +510,8 @@ struct SettingsView: View {
                 }
             }
 
-            if !panelAvailable(.activity) {
-                SettingsNotice(kind: .info, message: AccountPanel.activity.missingKeyMessage)
+            if account.activity.isEmpty && account.isLoadingActivity {
+                ORBSkeletonRow().accessibilityLabel("Loading activity")
             } else if let error = account.activityError {
                 SettingsNotice(kind: .error, message: error)
             } else if account.activity.isEmpty && !account.isLoadingActivity {
@@ -516,18 +519,19 @@ struct SettingsView: View {
                     .orbFont(.footnote)
                     .foregroundStyle(.secondary)
             } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                let models = account.topModels
+                let daily = account.dailySpend
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], spacing: ORBMetrics.spacingSM) {
                     CreditCard(title: "Spend · 30 days", value: ORBMoney.format(account.totalSpend), icon: "dollarsign.circle", color: ORBTheme.warning)
-                    CreditCard(title: "Requests · 30 days", value: "\(account.totalRequests)", icon: "arrow.left.arrow.right", color: ORBTheme.info)
-                    CreditCard(title: "Models used", value: "\(account.topModels.count)", icon: "cpu", color: ORBTheme.accent)
+                    CreditCard(title: "Requests · 30 days", value: account.totalRequests.formatted(), icon: "arrow.left.arrow.right", color: ORBTheme.info)
+                    CreditCard(title: "Models used", value: models.count.formatted(), icon: "cpu", color: ORBTheme.accent)
                 }
 
-                if !account.topModels.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        SettingsSubheading("Top models")
-                        ForEach(account.topModels.prefix(10), id: \.model) { item in
+                if !models.isEmpty {
+                    DisclosureGroup("Spend by model (\(models.count))") {
+                        ForEach(models, id: \.model) { item in
                             HStack {
-                                Text(item.model)
+                                Text(item.model).help(item.model)
                                     .orbFont(size: 12, design: .monospaced)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
@@ -545,10 +549,9 @@ struct SettingsView: View {
                     .padding(.top, 8)
                 }
 
-                if !account.dailySpend.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        SettingsSubheading("Daily spend")
-                        ForEach(account.dailySpend.prefix(14), id: \.date) { item in
+                if !daily.isEmpty {
+                    DisclosureGroup("Daily spend (UTC)") {
+                        ForEach(daily, id: \.date) { item in
                             HStack {
                                 Text(item.date)
                                     .orbFont(size: 12, design: .monospaced)
@@ -571,15 +574,19 @@ struct SettingsView: View {
         panel.isAvailable(hasInferenceKey: inference.hasKey, hasManagementKey: account.hasManagementKey)
     }
 
-    private func refreshAccount() async {
-        let panels = AccountPanel.panelsToRefresh(
-            hasInferenceKey: inference.hasKey, hasManagementKey: account.hasManagementKey
-        )
-        // Three independent requests: side by side, not one after another.
-        async let credits: Void = panels.contains(.credits) ? account.fetchCredits() : ()
-        async let activity: Void = panels.contains(.activity) ? account.fetchActivity() : ()
-        async let keyInfo: Void = panels.contains(.keyInfo) ? directory.fetchKeyInfo() : ()
-        _ = await (credits, activity, keyInfo)
+    private func resetKeyInfo() {
+        showKey = false
+        keyDirectory = DirectoryService()
+        loadingKeyInfo = false
+        if inference.hasKey { Task { await refreshKeyInfo() } }
+    }
+
+    private func refreshKeyInfo() async {
+        guard panelAvailable(.keyInfo), !loadingKeyInfo else { return }
+        let target = keyDirectory
+        loadingKeyInfo = true
+        await target.fetchKeyInfo()
+        if keyDirectory === target { loadingKeyInfo = false }
     }
 
     // MARK: - Key Info (`GET /key`)
@@ -590,16 +597,16 @@ struct SettingsView: View {
                 "Current Inference Key", symbol: "gauge.with.dots.needle.67percent",
                 subtitle: "Limits and spend OpenRouter reports for the inference key above."
             ) {
-                SettingsRefreshButton(isLoading: false, help: "Refresh key info") {
-                    Task { await directory.fetchKeyInfo() }
+                SettingsRefreshButton(isLoading: loadingKeyInfo, help: "Refresh key info") {
+                    Task { await refreshKeyInfo() }
                 }
             }
 
-            if !panelAvailable(.keyInfo) {
-                SettingsNotice(kind: .info, message: AccountPanel.keyInfo.missingKeyMessage)
-            } else if let error = directory.lastError, directory.keyInfo == nil {
+            if loadingKeyInfo && keyDirectory.keyInfo == nil {
+                ORBSkeletonRow().accessibilityLabel("Loading key limits")
+            } else if let error = keyDirectory.lastError, keyDirectory.keyInfo == nil {
                 SettingsNotice(kind: .error, message: error)
-            } else if let info = directory.keyInfo {
+            } else if let info = keyDirectory.keyInfo {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 16) {
                     CreditCard(title: "Label", value: info.label ?? ORBMoney.unknown, icon: "tag.fill", color: ORBTheme.info)
                     CreditCard(
@@ -814,6 +821,7 @@ struct InferenceKeyPanel: Equatable {
     mutating func didRemove(success: Bool) {
         if success {
             actionError = nil
+            draft = ""
             status = .removed
         } else {
             actionError = "The API key could not be removed from Keychain."
@@ -913,13 +921,13 @@ struct CreditCard: View {
                     .foregroundStyle(.secondary)
             }
             Text(value)
-                .orbFont(size: 18, weight: .semibold, design: .monospaced)
-                .lineLimit(1)
+                .orbFont(.title2, weight: .semibold, design: .rounded)
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                .truncationMode(.middle)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(color.opacity(ORBPalette.subtleFillAlpha))
-        .clipShape(RoundedRectangle(cornerRadius: ORBMetrics.radiusMD))
+        .padding(ORBMetrics.spacingSM)
+        .background(.orbSurface(0.04), in: RoundedRectangle(cornerRadius: ORBMetrics.radiusMD))
         .accessibilityElement(children: .combine)
     }
 }

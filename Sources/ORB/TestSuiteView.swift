@@ -3,6 +3,29 @@ import ORBCore
 import ORBDesign
 import SwiftUI
 
+/// One catalog backs both layouts. Search is applied
+/// after category selection, including to saved custom scenarios.
+struct TestScenarioLibrary {
+    let scenarios: [TestScenario]
+
+    init(custom: [CustomTest]) {
+        scenarios = (custom.map { $0.toScenario() } + TestCatalog.availableScenarios)
+            .sorted { $0.difficulty.sortOrder < $1.difficulty.sortOrder }
+    }
+
+    func filtered(category: TestCategory?, query: String) -> [TestScenario] {
+        let terms = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        return scenarios.filter { item in
+            if let category, item.category != category { return false }
+            if terms.isEmpty { return true }
+            let source = item.id.hasPrefix("custom-") ? "Custom" : item.difficulty.rawValue
+            let mode = item.evaluationMode == .textResponse ? "Text probe" : "Project build"
+            let fields = [item.title, item.subtitle, item.category.rawValue, source, mode, item.userPrompt] + item.evaluationCriteria
+            return terms.allSatisfy { term in fields.contains { $0.localizedStandardContains(term) } }
+        }
+    }
+}
+
 /// Text-only models receive a response check; tool models build projects.
 struct TestSuiteView: View {
     var viewModel: BrowserViewModel
@@ -11,6 +34,11 @@ struct TestSuiteView: View {
     @StudioState("TestSuiteView.selectedCategory") private var selectedCategory: TestCategory? = nil
     @StudioState("TestSuiteView.selectedScenario") private var selectedScenario: TestScenario? = nil
     @StudioState("TestSuiteView.selectedModelId") private var selectedModelId = ""
+    @StudioState("TestSuiteView.query") private var query = ""
+    @StudioState("TestSuiteView.listMode") private var listMode = false
+    @StudioState("TestSuiteView.showResults") private var showResults = false
+    @StudioState("TestSuiteView.openedResultID") private var openedResultID: UUID? = nil
+    @State private var resultScenarioID: String?
     @State private var showModelPicker = false
     @State private var approvalHostID = UUID()
     @StudioState("TestSuiteView.modelSearchText") private var modelSearchText = ""
@@ -35,6 +63,8 @@ struct TestSuiteView: View {
     @State private var batchOpenedFromHandoff = false
     @State private var editingTest: CustomTest?
     @State private var pendingDeleteTest: CustomTest?
+
+    private var library: TestScenarioLibrary { TestScenarioLibrary(custom: customTests) }
 
     private var leaderboard: [ModelLeaderboardRow] {
         ModelLeaderboard.rows(ModelLeaderboard.summaries(leaderboardRecords, mode: leaderboardMode))
@@ -91,8 +121,14 @@ struct TestSuiteView: View {
         }
         .onChange(of: testRunner.totalResultCount) { _, _ in reloadLeaderboard() }
         .onChange(of: selectedScenario?.id) { _, _ in
+            if selectedScenario == nil { openedResultID = nil }
             // Input is scoped to the run the user is looking at.
             userInstructions = ""
+        }
+        .onChange(of: selectedModelId) { _, newID in
+            if let openedResultID, !testRunner.results.contains(where: { $0.id == openedResultID && $0.modelId == newID }) {
+                self.openedResultID = nil
+            }
         }
         .sheet(isPresented: $showBatchPicker) { batchPicker }
         .sheet(item: $editingTest) { test in
@@ -303,13 +339,15 @@ struct TestSuiteView: View {
                 testRunner.batchNotice = "This test no longer exists."
                 return
             }
+            let instructions = TestBatchLaunchPlan.instructions(userInstructions, from: selectedScenario?.id, for: scenario.id)
             if selectedScenario?.id != scenario.id {
                 selectedScenario = scenario
                 selectedCategory = nil
             }
+            openedResultID = nil
             testRunner.start(
                 scenario: scenario, modelIDs: ids, models: viewModel.api.models,
-                userInput: userInstructions, ceilingUSD: ceiling)
+                userInput: instructions, ceilingUSD: ceiling)
         case let blocked:
             testRunner.batchNotice = blocked.blockedReason
         }
@@ -372,25 +410,30 @@ struct TestSuiteView: View {
     }
 
     private var modelSelector: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "cpu")
-                .foregroundStyle(accent)
-            Text(shortModelName(currentModelId))
-                .lineLimit(1)
-            Image(systemName: "chevron.down")
-                .orbFont(size: 11, weight: .bold)
-                .foregroundStyle(.tertiary)
-        }
-        .orbFont(size: 11, weight: .semibold)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(.orbSurface(0.05))
-        .clipShape(RoundedRectangle(cornerRadius: controlRadius))
-        .contentShape(Rectangle())
-        .onTapGesture {
+        Button {
             modelSearchText = ""
             showModelPicker = true
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "cpu")
+                    .foregroundStyle(accent)
+                Text(currentModelId.isEmpty ? "Choose a model" : shortModelName(currentModelId))
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.down")
+                    .orbFont(size: 11, weight: .bold)
+                    .foregroundStyle(.tertiary)
+            }
+            .orbFont(size: 11, weight: .semibold)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(.orbSurface(0.05))
+            .clipShape(RoundedRectangle(cornerRadius: controlRadius))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Choose test model")
+        .accessibilityValue(currentModelId)
+        .help(currentModelId)
         .popover(isPresented: $showModelPicker, arrowEdge: .bottom) {
             PlaygroundModelPicker(
                 models: viewModel.api.models,
@@ -461,25 +504,33 @@ struct TestSuiteView: View {
     private func customTestButton(_ test: CustomTest) -> some View {
         let isSelected = selectedScenario?.id == "custom-\(test.id)"
 
-        return HStack(spacing: 6) {
-            Image(systemName: test.icon)
-                .orbFont(size: 11, weight: .semibold)
-                .foregroundStyle(isSelected ? accent : .secondary)
-            Text(test.title)
-                .orbFont(size: 12, weight: isSelected ? .semibold : .medium)
-                .lineLimit(1)
-            Spacer(minLength: 0)
+        return Button {
+            showResults = false
+            openedResultID = nil
+            selectedScenario = test.toScenario()
+            selectedCategory = nil
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: test.icon)
+                    .orbFont(size: 11, weight: .semibold)
+                    .foregroundStyle(isSelected ? accent : .secondary)
+                Text(test.title)
+                    .orbFont(size: 12, weight: isSelected ? .semibold : .medium)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .background(isSelected ? accent.opacity(0.14) : Color.primary.opacity(0.025))
+            .overlay {
+                RoundedRectangle(cornerRadius: controlRadius)
+                    .stroke(isSelected ? accent.opacity(0.34) : Color.primary.opacity(0.04), lineWidth: 1)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: controlRadius))
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .background(isSelected ? accent.opacity(0.14) : Color.primary.opacity(0.025))
-        .overlay {
-            RoundedRectangle(cornerRadius: controlRadius)
-                .stroke(isSelected ? accent.opacity(0.34) : Color.primary.opacity(0.04), lineWidth: 1)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: controlRadius))
+        .buttonStyle(.plain)
         .contextMenu {
             Button("Edit…") { editingTest = test }
             Button("Delete…", role: .destructive) { pendingDeleteTest = test }
@@ -489,22 +540,18 @@ struct TestSuiteView: View {
                 ? "Custom text test — right-click to edit or delete"
                 : "Custom project test — right-click to edit or delete"
         )
-        .onTapGesture {
-            selectedScenario = test.toScenario()
-            selectedCategory = nil
-        }
     }
 
     private func categoryButton(_ category: TestCategory?) -> some View {
-        let isSelected = selectedCategory == category && selectedScenario == nil
+        let isSelected = !showResults && selectedCategory == category && selectedScenario == nil
         let title = category?.rawValue ?? "All Tests"
         let icon = category?.icon ?? "checkmark.seal"
         let count =
-            category == nil
-            ? TestCatalog.availableScenarios.count
-            : TestCatalog.scenarios(in: category!).count
+            TestCatalog.availableScenarios.filter { category == nil || $0.category == category }.count
+            + customTests.filter { category == nil || $0.category == category }.count
 
         return Button {
+            showResults = false
             selectedCategory = category
             selectedScenario = nil
         } label: {
@@ -553,12 +600,12 @@ struct TestSuiteView: View {
 
             if !testRunner.results.isEmpty {
                 HStack {
-                    Label("\(testRunner.results.count)", systemImage: "checkmark.circle")
+                    Text("Loaded spend")
                     Spacer()
-                    Text(testRunner.formattedTotalCost)
+                    Text(TestResultsTable.totalCost(testRunner.results).text).monospacedDigit()
                 }
-                .orbFont(size: 11, weight: .medium, design: .monospaced)
-                .foregroundStyle(.secondary)
+                .orbFont(.caption).foregroundStyle(.secondary)
+                .help("Reported subtotals only. Zero or unreported costs are not treated as free.")
             }
         }
         .padding(.horizontal, 14)
@@ -575,7 +622,7 @@ struct TestSuiteView: View {
         if testRunner.isRunning {
             return testRunner.activityLabel.isEmpty ? "Running test…" : testRunner.activityLabel
         }
-        if !testRunner.results.isEmpty { return "\(testRunner.results.count) results saved" }
+        if !testRunner.results.isEmpty { return "\(testRunner.totalResultCount) results saved" }
         return KeychainManager.hasAPIKey ? "Ready to test" : "API key needed"
     }
 
@@ -593,10 +640,16 @@ struct TestSuiteView: View {
             // own Cancel row) this banner is the only way to stop it.
             if testRunner.isRunning, selectedScenario == nil {
                 runBanner
+            } else if selectedScenario == nil, let notice = testRunner.batchNotice {
+                Label(notice, systemImage: "exclamationmark.triangle")
+                    .orbFont(.footnote).foregroundStyle(ORBTheme.warning)
+                    .padding(.horizontal, 18).padding(.top, 8)
             }
 
             if let scenario = selectedScenario {
                 scenarioDetail(scenario)
+            } else if showResults {
+                resultsPage
             } else {
                 scenarioGrid
             }
@@ -632,27 +685,34 @@ struct TestSuiteView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
         .background(ORBTheme.accentSubtle)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Test run in progress. \(testRunner.activityLabel)")
     }
 
     private var testHeader: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(selectedCategory?.rawValue ?? "All Tests")
-                    .orbFont(size: 16, weight: .semibold)
-                if let cat = selectedCategory {
-                    Text(cat.description)
-                        .orbFont(size: 11, weight: .medium)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text("\(TestCatalog.availableScenarios.count) prompts — project tasks use tools when available; text probes do not")
-                        .orbFont(size: 11, weight: .medium)
-                        .foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            if selectedScenario != nil {
+                Button {
+                    selectedScenario = nil
+                } label: {
+                    Label(showResults ? "Results" : "Scenarios", systemImage: "chevron.left")
                 }
+                .buttonStyle(.borderless)
+            } else {
+                Text(showResults ? "Results" : selectedCategory?.rawValue ?? "All Tests")
+                    .orbFont(.title3, weight: .semibold)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 16)
+            Spacer(minLength: 4)
+            if selectedScenario == nil || !showResults {
+                Button {
+                    showResults.toggle()
+                    selectedScenario = nil
+                } label: {
+                    Label(showResults ? "Scenarios" : "Results (\(testRunner.totalResultCount))", systemImage: showResults ? "square.grid.2x2" : "chart.bar")
+                }
+                .fixedSize()
+            }
 
             // Always available: hiding it until a custom test existed made
             // the first custom test impossible to create from "All Tests".
@@ -681,6 +741,8 @@ struct TestSuiteView: View {
             CreateTestView(accent: accent) { newTest in
                 DatabaseManager.shared.saveCustomTest(newTest)
                 customTests = DatabaseManager.shared.loadCustomTests()
+                showResults = false
+                openedResultID = nil
                 selectedScenario = newTest.toScenario()
                 selectedCategory = nil
             }
@@ -690,72 +752,109 @@ struct TestSuiteView: View {
     // MARK: - Scenario Grid
 
     private var scenarioGrid: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                // Saved results
-                if !testRunner.results.isEmpty {
-                    savedResultsSection
-                } else if !leaderboardRecords.isEmpty {
-                    // Clear All deletes results but keeps experiment records;
-                    // the leaderboard built from them stays reachable.
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("MODEL LEADERBOARD").orbFont(size: 11, weight: .bold).foregroundStyle(.secondary)
-                        leaderboardSection
+        let scenarios = library.filtered(category: selectedCategory, query: query)
+        let model = currentModelId
+        let latest = Dictionary(testRunner.results.lazy.filter { $0.modelId == model }.map { ($0.scenarioId, $0) }, uniquingKeysWith: { first, _ in first })
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search scenarios, prompts or categories", text: $query)
+                        .textFieldStyle(.plain)
+                        .accessibilityLabel("Search scenarios")
+                    if !query.isEmpty {
+                        Button {
+                            query = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
                     }
-                    .frame(maxWidth: 880, alignment: .leading)
                 }
-
-                // Scenario cards
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("AVAILABLE TESTS")
-                        .orbFont(size: 11, weight: .bold)
-                        .foregroundStyle(.secondary)
-
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        ForEach(filteredScenarios) { scenario in
-                            scenarioCard(scenario)
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(ORBTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: controlRadius))
+                .overlay { RoundedRectangle(cornerRadius: controlRadius).stroke(ORBTheme.stroke, lineWidth: 0.5) }
+                Picker("Scenario layout", selection: $listMode) {
+                    Label("Grid", systemImage: "square.grid.2x2").tag(false)
+                    Label("Compact list", systemImage: "list.bullet").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden().labelStyle(.iconOnly).fixedSize()
+            }
+            .padding(.horizontal, 18).padding(.top, 14)
+            Text(
+                "\(scenarios.count) scenarios · " + (selectedCategory?.description ?? "Project tasks use tools when available. Text probes run without tools.")
+            )
+            .orbFont(.footnote).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 18)
+            if scenarios.isEmpty {
+                ORBEmptyState(
+                    title: "No matching scenarios", systemImage: "magnifyingglass", message: "Try another search or category.", actionTitle: "Show all tests"
+                ) {
+                    selectedCategory = nil
+                    query = ""
+                }
+            } else {
+                ScrollView {
+                    let columns = listMode ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 244), spacing: 12, alignment: .top)]
+                    LazyVGrid(columns: columns, spacing: listMode ? 6 : 12) {
+                        ForEach(scenarios) { scenario in
+                            scenarioCard(scenario, result: latest[scenario.id])
                         }
                     }
+                    .padding(.horizontal, 18).padding(.bottom, 18)
                 }
-                .frame(maxWidth: 880)
+                .id(selectedCategory?.rawValue ?? "all")
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 28)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var resultsPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if !testRunner.results.isEmpty {
+                    savedResultsSection
+                } else {
+                    ORBEmptyState(
+                        title: "No saved results", systemImage: "chart.bar", message: "Run a scenario to compare its checks, speed and cost.",
+                        actionTitle: "Browse scenarios"
+                    ) {
+                        showResults = false
+                    }
+                    if !leaderboardRecords.isEmpty {
+                        Text("Model leaderboard · retained experiments").orbFont(.headline)
+                        leaderboardSection
+                    }
+                }
+            }
+            .padding(18).frame(maxWidth: 1100, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
     }
 
     private var savedResultsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("RECENT RESULTS")
-                    .orbFont(size: 11, weight: .bold)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                let rerunBatches = TestRerunPlanner.batches(from: testRunner.results)
+        let latest = Dictionary(testRunner.results.map { ($0.scenarioId, $0) }, uniquingKeysWith: { first, _ in first })
+        let selected = resultScenarioID.flatMap { latest[$0] }
+        let rows = selected.map { scenario in testRunner.results.filter { $0.scenarioId == scenario.scenarioId } } ?? testRunner.results
+        let rerunBatches = TestRerunPlanner.batches(from: rows)
+        return VStack(alignment: .leading, spacing: 14) {
+            FlowLayout(spacing: 10) {
                 if !rerunBatches.isEmpty {
                     Button("Rerun failed/unverified (\(TestRerunPlanner.modelCount(rerunBatches)))") {
                         confirmRerun(rerunBatches)
                     }
                     .disabled(testRunner.isRunning)
-                    .help("Reruns the latest failed or unverified result for each scenario and model.")
+                    .help("Reruns the latest unsuccessful or unverified attempt per scenario and model, including stopped runs.")
                 }
-                Menu("Export") {
+                Menu("Export all") {
                     Button("Results as CSV…") { exportResultsCSV() }
                     Button("Results with Responses as CSV…") { exportResultsCSV(includeResponses: true) }
                     Button("Experiment Records as JSON…") { exportExperimentJSON() }
                 }
                 .menuStyle(.borderlessButton).fixedSize()
-                Button {
-                    showClearConfirmation = true
-                } label: {
-                    Text("Clear All")
-                        .orbFont(size: 11, weight: .medium)
-                        .foregroundStyle(.red)
-                }
-                .buttonStyle(.plain)
+                Button("Clear All", role: .destructive) { showClearConfirmation = true }
+                    .disabled(testRunner.isRunning)
             }
-
             if let notice = TestResultsPaging.notice(shown: testRunner.results.count, total: testRunner.totalResultCount) {
                 HStack {
                     Text(notice).orbFont(size: 11).foregroundStyle(.secondary)
@@ -766,13 +865,29 @@ struct TestSuiteView: View {
                 PlaygroundErrorBanner(message: resultsNotice) { self.resultsNotice = nil }
             }
 
-            Text("Older saved passes may predate artifact checks; rerun to verify them. — cost means zero or unreported; totals are lower bounds.")
-                .orbFont(size: 11).foregroundStyle(.secondary)
-
-            DisclosureGroup("Compare models side by side") {
-                CompareMatrixView(results: testRunner.results).padding(.top, 6)
+            HStack {
+                Picker("Scenario", selection: Binding(get: { selected?.scenarioId }, set: { resultScenarioID = $0 })) {
+                    Text("All loaded scenarios").tag(String?.none)
+                    ForEach(latest.values.sorted { $0.scenarioTitle < $1.scenarioTitle }) { row in
+                        Text(row.scenarioTitle).tag(String?.some(row.scenarioId))
+                    }
+                }
+                .pickerStyle(.menu).frame(maxWidth: 340)
+                Spacer(minLength: 4)
+                Text("Reported \(TestResultsTable.totalCost(rows).text)").orbFont(.footnote, weight: .medium).monospacedDigit()
             }
-            .font(ORBFont.footnote)
+            if let selected {
+                Text(selected.scenarioTitle).orbFont(.headline).fixedSize(horizontal: false, vertical: true)
+            }
+            TestResultsDashboard(results: rows)
+            Text("A dash means unmeasured or zero/unreported cost. Reported spend can be partial. Older passes may predate artifact checks.")
+                .orbFont(.caption).foregroundStyle(.secondary)
+            DisclosureGroup("What do these results mean?") { TestVerdictLegend().padding(.top, 6) }
+                .orbFont(.footnote)
+            DisclosureGroup("Compare models side by side") {
+                TestResultsMatrix(results: rows).padding(.top, 6)
+            }
+            .orbFont(.footnote)
 
             DisclosureGroup("Model leaderboard (all recorded runs)") {
                 leaderboardSection.padding(.top, 6)
@@ -780,9 +895,10 @@ struct TestSuiteView: View {
             .font(ORBFont.footnote)
 
             TestResultsTableView(
-                results: testRunner.results,
+                results: rows,
                 onOpen: { result in
                     if let scenario = scenario(id: result.scenarioId) {
+                        openedResultID = result.id
                         selectedScenario = scenario
                         selectedModelId = result.modelId
                     } else {
@@ -798,7 +914,7 @@ struct TestSuiteView: View {
                 }
             )
         }
-        .frame(maxWidth: 880, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var leaderboardSection: some View {
@@ -813,94 +929,64 @@ struct TestSuiteView: View {
         }
     }
 
-    private var filteredScenarios: [TestScenario] {
-        if let category = selectedCategory {
-            return TestCatalog.scenarios(in: category).sorted { $0.difficulty.sortOrder < $1.difficulty.sortOrder }
-        }
-        return TestCatalog.availableScenarios.sorted { $0.difficulty.sortOrder < $1.difficulty.sortOrder }
-    }
-
-    private func scenarioCard(_ scenario: TestScenario) -> some View {
-        let result = testRunner.results.first { $0.scenarioId == scenario.id && $0.modelId == currentModelId }
-
+    private func scenarioCard(_ scenario: TestScenario, result: TestRunResult?) -> some View {
+        let custom = scenario.id.hasPrefix("custom-")
         return Button {
+            openedResultID = nil
             selectedScenario = scenario
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(accent.opacity(0.10))
-                        Image(systemName: scenario.icon)
-                            .orbFont(size: 14, weight: .semibold)
-                            .foregroundStyle(accent)
+            VStack(alignment: .leading, spacing: listMode ? 4 : 10) {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: scenario.icon)
+                        .orbFont(.headline)
+                        .foregroundStyle(accent)
+                        .frame(width: listMode ? 24 : 32, height: listMode ? 24 : 32)
+                        .background(accent.opacity(0.10), in: RoundedRectangle(cornerRadius: controlRadius))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(scenario.title).orbFont(.headline)
+                        Text(scenario.category.rawValue).orbFont(.caption).foregroundStyle(.secondary)
                     }
-                    .frame(width: 34, height: 34)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(scenario.title)
-                            .orbFont(size: 13, weight: .semibold)
-                            .lineLimit(1)
-                            // Long titles truncate at the default width; the
-                            // full name stays one hover away.
-                            .help(scenario.title)
-                        Text(scenario.category.rawValue)
-                            .orbFont(size: 11, weight: .medium)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-
-                    if let result {
-                        resultBadge(result)
-                    }
-                }
-
-                Text(scenario.subtitle)
-                    .orbFont(size: 11)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-
-                HStack(spacing: 8) {
-                    difficultyTag(scenario.difficulty)
-                    Label("\(scenario.estimatedSeconds)s", systemImage: "clock")
-                        .orbFont(size: 11, weight: .medium)
-                        .foregroundStyle(.tertiary)
-                    if ScenarioCardBadge.showsBuilt(result) {
-                        Label("Built", systemImage: "folder.badge.checkmark")
-                            .orbFont(size: 11, weight: .medium)
-                            .foregroundStyle(.green)
-                    }
-                    Spacer()
+                    Image(systemName: "chevron.right").orbFont(.caption).foregroundStyle(.secondary)
                 }
+                if !listMode {
+                    Text(scenario.subtitle).orbFont(.footnote).foregroundStyle(.secondary)
+                }
+                FlowLayout(spacing: 8) {
+                    if custom {
+                        Text("Custom").foregroundStyle(accent)
+                    } else {
+                        difficultyTag(scenario.difficulty)
+                    }
+                    Text(scenario.evaluationMode == .textResponse ? "Text probe" : "Project").foregroundStyle(.secondary)
+                    if !custom { Text("~\(scenario.estimatedSeconds)s").monospacedDigit().foregroundStyle(.secondary) }
+                    if let result {
+                        TestOutcomeLabel(result: result)
+                        if ScenarioCardBadge.showsBuilt(result) {
+                            Label("Files present", systemImage: "folder").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .orbFont(.caption, weight: .medium)
             }
-            .padding(14)
+            .multilineTextAlignment(.leading)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(listMode ? 10 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.orbSurface(0.032))
-            .overlay {
-                RoundedRectangle(cornerRadius: cardRadius)
-                    .stroke(.orbSurface(0.06), lineWidth: 1)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: cardRadius))
+            .background(ORBTheme.surfaceRaised, in: RoundedRectangle(cornerRadius: cardRadius))
+            .overlay { RoundedRectangle(cornerRadius: cardRadius).stroke(ORBTheme.stroke, lineWidth: 0.5) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // Browsing other tests stays possible during a run; only Run is disabled.
-    }
-
-    private func resultBadge(_ result: TestRunResult) -> some View {
-        let unverified = result.errorMessage == TestRunner.unverifiedMessage
-        return HStack(spacing: 3) {
-            Image(systemName: unverified ? "questionmark.circle.fill" : result.success ? "checkmark.circle.fill" : "xmark.circle.fill")
-                .orbFont(size: 11)
-            Text(unverified ? "Review" : result.success ? "Pass" : "Fail")
-                .orbFont(size: 11, weight: .bold)
+        .help(scenario.subtitle)
+        .accessibilityElement(children: .combine)
+        .contextMenu {
+            if let test = customTests.first(where: { "custom-\($0.id)" == scenario.id }) {
+                Button("Edit…") { editingTest = test }
+                Button("Delete…", role: .destructive) { pendingDeleteTest = test }
+            }
         }
-        .foregroundStyle(unverified ? Color.orange : result.success ? Color.green : Color.red)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background((unverified ? Color.orange : result.success ? Color.green : Color.red).opacity(0.10))
-        .clipShape(Capsule())
     }
 
     private func difficultyTag(_ difficulty: TestDifficulty) -> some View {
@@ -925,23 +1011,17 @@ struct TestSuiteView: View {
     // MARK: - Scenario Detail
 
     private func scenarioDetail(_ scenario: TestScenario) -> some View {
-        let result = testRunner.results.first { $0.scenarioId == scenario.id && $0.modelId == currentModelId }
+        let model = currentModelId
+        let latest = testRunner.results.first { $0.scenarioId == scenario.id && $0.modelId == model }
+        let result = openedResultID.flatMap { id in testRunner.results.first { $0.id == id && $0.scenarioId == scenario.id && $0.modelId == model } } ?? latest
         let isThisRunning = testRunner.isRunning && testRunner.runningScenarioId == scenario.id
-        let isEligible = viewModel.api.models.contains { $0.id == currentModelId && TestModelRoute.resolve($0) != nil }
+        let route = viewModel.api.models.first { $0.id == model }.flatMap { TestModelRoute.resolve($0) }
+        let isEligible = route != nil
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // Header
                 HStack(spacing: 12) {
-                    Button {
-                        selectedScenario = nil
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .orbFont(size: 12, weight: .semibold)
-                    }
-                    .buttonStyle(.plain)
-                    .help("Back to all tests")
-
                     ZStack {
                         RoundedRectangle(cornerRadius: 8)
                             .fill(accent.opacity(0.10))
@@ -959,30 +1039,47 @@ struct TestSuiteView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    Spacer()
-                    difficultyTag(scenario.difficulty)
                 }
-                .frame(maxWidth: 820)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 820, alignment: .leading)
 
-                // Meta
-                HStack(spacing: 14) {
+                FlowLayout(spacing: 12) {
+                    if !scenario.id.hasPrefix("custom-") {
+                        difficultyTag(scenario.difficulty)
+                        Label("\(scenario.estimatedSeconds)s est.", systemImage: "clock")
+                    }
                     Label(scenario.category.rawValue, systemImage: scenario.category.icon)
-                    Label("\(scenario.estimatedSeconds)s est.", systemImage: "clock")
+                    Text(scenario.evaluationMode == .textResponse ? "Text probe" : "Project task")
                     Label("\(scenario.evaluationCriteria.count) review criteria", systemImage: "checklist")
-                    Spacer()
                 }
-                .orbFont(size: 11, weight: .medium)
+                .orbFont(.caption, weight: .medium)
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: 820)
+                .frame(maxWidth: 820, alignment: .leading)
+
+                if isEligible {
+                    Text(
+                        scenario.evaluationMode == .projectBuild && route == .project
+                            ? "This model can write project files. Commands require approval. File checks do not verify that the project works."
+                            : "This model will answer without tools. Response checks do not verify a working project."
+                    )
+                    .orbFont(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 820, alignment: .leading)
+                }
 
                 // Evaluation Criteria
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("REVIEW CRITERIA — NOT AUTOMATICALLY SCORED")
-                        .orbFont(size: 11, weight: .bold)
-                        .foregroundStyle(.secondary)
-                    ForEach(scenario.evaluationCriteria, id: \.self) { criterion in
+                    if let expectation = customTests.first(where: { "custom-\($0.id)" == scenario.id })?.expectation {
+                        Text("Automatic response check · " + expectation.kind.title).orbFont(.footnote, weight: .medium)
+                        Text(expectation.value).orbFont(.footnote, design: .monospaced).textSelection(.enabled)
+                    }
+                    if !scenario.evaluationCriteria.isEmpty {
+                        Text("Review criteria · not automatically scored")
+                            .orbFont(size: 11, weight: .bold)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(Array(scenario.evaluationCriteria.enumerated()), id: \.offset) { _, criterion in
                         HStack(spacing: 6) {
-                            Image(systemName: "checkmark.circle")
+                            Image(systemName: "circle")
                                 .orbFont(size: 11)
                                 .foregroundStyle(accent)
                             Text(criterion)
@@ -1078,21 +1175,28 @@ struct TestSuiteView: View {
 
                 let latestPerModel = ScenarioComparison.latestPerModel(testRunner.results, scenarioID: scenario.id, limit: 10)
                 if !latestPerModel.isEmpty {
+                    if latestPerModel.count >= 2 {
+                        TestResultsDashboard(results: latestPerModel, initialMetric: .latency)
+                            .frame(maxWidth: 820)
+                        Text("Latest loaded run per model, up to 10 models. Prompts and run conditions may differ.")
+                            .orbFont(.caption).foregroundStyle(.secondary)
+                    }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("LATEST RESULT BY MODEL").orbFont(size: 11, weight: .bold)
                         ForEach(latestPerModel) { entry in
                             Button {
+                                openedResultID = nil
                                 selectedModelId = entry.modelId
                             } label: {
                                 HStack {
-                                    Text(entry.modelId).lineLimit(1)
+                                    Text(entry.modelId).fixedSize(horizontal: false, vertical: true)
                                     Spacer()
-                                    TestVerdictPill(kind: .of(entry))
-                                    Text(testRunner.formattedCost(entry.cost)).monospacedDigit()
+                                    TestOutcomeLabel(result: entry)
+                                    Text(TestResultsTable.costText(entry.cost)).monospacedDigit()
                                 }
                                 .orbFont(size: 11)
                                 .padding(5)
-                                .background(entry.modelId == currentModelId ? accent.opacity(0.10) : Color.clear)
+                                .background(entry.id == result?.id ? accent.opacity(0.10) : Color.clear)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -1122,6 +1226,9 @@ struct TestSuiteView: View {
 
                 // Result
                 if let result {
+                    if result.id != latest?.id {
+                        Button("Viewing an older run · Show latest") { openedResultID = nil }.buttonStyle(.link)
+                    }
                     testResultView(result)
                 }
 
@@ -1251,32 +1358,13 @@ struct TestSuiteView: View {
     private func testResultView(_ result: TestRunResult) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
-                Image(
-                    systemName: result.errorMessage == TestRunner.unverifiedMessage
-                        ? "questionmark.circle.fill" : result.success ? "checkmark.seal.fill" : "xmark.seal.fill"
-                )
-                .orbFont(size: 14)
-                .foregroundStyle(result.errorMessage == TestRunner.unverifiedMessage ? .orange : result.success ? .green : .red)
-                Text(TestVerdictKind.headline(result))
-                    .orbFont(size: 13, weight: .semibold)
+                let outcome = TestRunOutcome.of(result)
+                Image(systemName: outcome.symbol).foregroundStyle(outcome.tone)
+                Text(TestVerdictKind.headline(result)).orbFont(.headline)
                 Spacer()
             }
-
-            // Metrics row
-            HStack(spacing: 14) {
-                Label("\(result.promptTokens + result.completionTokens) tokens", systemImage: "text.word.spacing")
-                Label(TestResultsTable.latencyText(result.latencyMs), systemImage: "clock")
-                    .help(TestResultsTable.latencyHelp(result))
-                if let ttft = result.ttftMs {
-                    Label("TTFT " + TestResultsTable.ttftText(ttft), systemImage: "bolt")
-                }
-                if result.tokensPerSec != nil {
-                    Label(TestResultsTable.throughputText(result.tokensPerSec), systemImage: "speedometer")
-                }
-                Label(testRunner.formattedCost(result.cost), systemImage: "dollarsign.circle")
-            }
-            .orbFont(size: 11, weight: .medium, design: .monospaced)
-            .foregroundStyle(.secondary)
+            Text("\(result.modelId) · \(result.timestamp.formatted())").orbFont(.footnote).foregroundStyle(.secondary)
+            TestRunMeasurements(result: result)
 
             if let error = result.errorMessage {
                 let needsReview = error == TestRunner.unverifiedMessage
@@ -1474,12 +1562,15 @@ struct TestSuiteView: View {
     }
 
     private func runScenario(_ scenario: TestScenario) {
+        openedResultID = nil
+        let instructions = TestBatchLaunchPlan.instructions(userInstructions, from: selectedScenario?.id, for: scenario.id)
+        let modelID = currentModelId
         Task {
             await testRunner.run(
                 scenario: scenario,
-                modelId: currentModelId,
+                modelId: modelID,
                 models: viewModel.api.models,
-                userInput: userInstructions
+                userInput: instructions
             )
         }
     }

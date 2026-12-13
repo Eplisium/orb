@@ -690,6 +690,19 @@ struct W1StudioFileTests {
 
 @Suite("W1 studio: shared layout contracts (STUDIO-1/2, V-2, V-3)")
 struct W1StudioLayoutContractTests {
+    @Test("New embedding and ranking submissions remove stale results before dispatch")
+    func resultsClearOnSubmit() throws {
+        let source = try w1StudioSource("EmbeddingsView.swift")
+        for (action, fields) in [
+            ("embed", ["embedUsage = nil", "summary = .empty"]),
+            ("rerank", ["rerankUsage = nil", "rerankProvider = nil", "rankedDocuments = []", "rerankResults = []"]),
+        ] {
+            let start = try #require(source.range(of: "private func \(action)() {")).upperBound
+            let dispatch = try #require(source[start...].range(of: "Task {")).lowerBound
+            for field in fields { #expect(source[start..<dispatch].contains(field)) }
+        }
+    }
+
     @Test("Errors sit in the pinned footer in every studio")
     func errorsInFooter() throws {
         for file in ["ImagesView.swift", "VideoView.swift", "SpeechView.swift", "EmbeddingsView.swift"] {

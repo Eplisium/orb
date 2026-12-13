@@ -28,6 +28,25 @@ struct DesignSystemTests {
         #expect(a.blended(over: b, alpha: 0) == b)
     }
 
+    @Test("Graphite and light layers separate the canvas, navigation, and raised content", arguments: ORBAppearance.allCases)
+    func surfaceHierarchy(appearance: ORBAppearance) {
+        let layers = [ORBPalette.surfaceSunken, ORBPalette.navigation, ORBPalette.surface, ORBPalette.surfaceRaised]
+        let luminance = layers.map { $0.rgb(appearance).luminance }
+        #expect(luminance == luminance.sorted())
+        #expect(Set(luminance).count == layers.count)
+    }
+
+    @Test("Navigation labels and symbols stay legible on the selection tint", arguments: ORBAppearance.allCases)
+    func navigationContrast(appearance: ORBAppearance) {
+        for choice in AccentChoice.allCases {
+            let base = ORBPalette.navigation.rgb(appearance)
+            let fill = choice.palette.rgb(appearance).blended(over: base, alpha: ORBPalette.selectionAlpha)
+            for ink in [ORBPalette.textPrimary, ORBPalette.textSecondary, choice.linkPalette] {
+                #expect(ORBRGB.contrast(ink.rgb(appearance), fill) >= ORBPalette.minimumTextContrast)
+            }
+        }
+    }
+
     // MARK: Semantic text pairs
 
     @Test("Every text token pair reaches 4.5:1 in light and dark", arguments: ORBAppearance.allCases)
@@ -224,6 +243,18 @@ struct DesignSystemTests {
         for s in symbols { #expect(NSImage(systemSymbolName: s, accessibilityDescription: nil) != nil, "\(s)") }
     }
 
+    @MainActor
+    @Test("Each icon-only rail destination has a distinct system symbol and shortcut hint")
+    func railSymbols() {
+        var names = Set<String>()
+        for section in ShellShortcuts.sidebarOrder {
+            let inserted = names.insert(section.icon).inserted
+            #expect(inserted)
+            #expect(NSImage(systemSymbolName: section.icon, accessibilityDescription: nil) != nil, "\(section.title)")
+            #expect(ShellShortcuts.sidebarHelp(for: section).contains("⌘"))
+        }
+    }
+
     @Test("Status pill symbols exist and are distinct")
     func statusSymbols() {
         var seen = Set<String>()
@@ -240,6 +271,8 @@ struct DesignSystemTests {
     @Test("Shared components build and render")
     func componentsRender() {
         let gallery = VStack {
+            ORBMark()
+            Button("Selected") {}.buttonStyle(ORBNavigationStyle(selected: true))
             ORBCard(title: "Card") { Text("x") }
             ORBChipGroup {
                 ORBChip(title: "A", isSelected: true, action: {}); ORBChip(title: "B")

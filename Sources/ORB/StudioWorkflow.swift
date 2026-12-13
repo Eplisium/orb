@@ -118,7 +118,12 @@ struct StudioReusePlan: Equatable {
     @MainActor
     func apply(store: StudioStore? = nil) {
         let store = store ?? .shared
+        // A Library action supersedes an unresolved browser handoff, including
+        // when the target studio is already visible in a different mode.
         for (key, value) in values {
+            if key.hasSuffix("ModelId") || key.hasSuffix(".modelId") {
+                store.box(key + ".intent", initial: { StudioModelIntent() }).value.clear()
+            }
             store.box(key, initial: { "" }).value = value
         }
         if let speechMode { store.box("SpeechView.mode", initial: { SpeechView.Mode.tts }).value = speechMode }
@@ -370,7 +375,13 @@ final class StudioAudioPlayback {
     func play() {
         guard let engine else { return }
         isPlaying = engine.play()
-        if isPlaying { startTimer() }
+        if isPlaying {
+            error = nil
+            failedID = nil
+            startTimer()
+        } else if let loadedID {
+            fail(loadedID, message: "Playback failed. Try again or export this clip.")
+        }
     }
 
     func pause() {
@@ -464,7 +475,8 @@ struct StudioAudioPlayerBar: View {
                 .font(ORBFont.caption.monospacedDigit()).foregroundStyle(ORBTheme.textSecondary)
         }
         .buttonStyle(.borderless)
-        .controlSize(.small)
+        .controlSize(.regular)
+        .padding(.vertical, 6)
     }
 
     private func start(loaded: Bool) {
@@ -472,7 +484,10 @@ struct StudioAudioPlayerBar: View {
         do {
             let url = try CreationActions.stagedFileURL(for: creation, in: store)
             let adapter = try AVAudioEngineAdapter(url: url)
-            adapter.onFinish = { [weak playback] in playback?.finished() }
+            let clipID = creation.id
+            adapter.onFinish = { [weak playback] in
+                if playback?.loadedID == clipID { playback?.finished() }
+            }
             playback.load(adapter, id: creation.id)
             playback.play()
         } catch {
@@ -495,5 +510,30 @@ enum LocalFileRead {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             return try Data(contentsOf: url)
         }.value
+    }
+}
+/// Retain paid output on local failure. Retrying writes the existing bytes;
+/// starting a new paid run requires explicitly discarding the pending result.
+struct StudioSaveRecovery: View {
+    let item: String
+    let retry: @MainActor () async -> Void
+    let discard: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            StudioNotice(text: "Unsaved \(item). Retry saving without another request.", tone: .warning)
+            HStack {
+                Button("Retry save") { Task { await retry() } }
+                Button("Discard…", role: .destructive) { confirming = true }
+            }
+            .controlSize(.small)
+        }
+        .confirmationDialog("Discard unsaved \(item)?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Discard", role: .destructive, action: discard)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This result won’t be saved to your Library. A new request may incur another charge.")
+        }
     }
 }
